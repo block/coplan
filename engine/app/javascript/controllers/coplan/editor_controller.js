@@ -854,8 +854,10 @@ export default class extends Controller {
   }
   prepareContentPicker(event) {
     if (event.newState !== "open") return
-    this.componentChoicesTarget.hidden = true
-    this.componentChoiceButtonTarget.setAttribute("aria-expanded", "false")
+    if (this.hasComponentChoicesTarget) {
+      this.componentChoicesTarget.hidden = true
+      this.componentChoiceButtonTarget.setAttribute("aria-expanded", "false")
+    }
     this.richEditor.captureSelection()
     this.positionContentPicker(true)
   }

@@ -21,14 +21,17 @@ then start the previous application version.
 
 ## Interactive document components
 
-In a Markdown plan, an author can use a JavaScript component region. Coplan supplies an opaque-origin frame on the existing host. If the host sets its own Content Security Policy, its `frame-src` must permit the engine’s `/_/component-frame` URL, including any mount prefix. Host policy still applies to the plan page. To show component source only, set `config.components_enabled = false` in `Coplan.configure`.
+Interactive components are off by default in the engine. Plans show their JavaScript source, the editor hides the insert action, and the component frame endpoint returns 404. This repository’s demo host explicitly enables execution.
 
-The shell blocks remote resources and fetch, disables peer connections, and sends a deny-all connection policy where supported. Browser support for complete network isolation varies. A host that requires guaranteed zero egress can use source-only rendering.
+Before enabling components in another host, verify the deployment in a staging browser. The host page’s enforced Content Security Policy must allow the mounted `/_/component-frame` URL in `frame-src`. Confirm that the frame response reaches the browser with the engine’s enforced `Content-Security-Policy`, including `sandbox allow-scripts`, `default-src 'none'`, and `connect-src 'none'`. Preserve the iframe’s `sandbox="allow-scripts"` and the frame response headers through your proxy. The frame uses an opaque origin on the existing host.
+
+The shell blocks remote resources and fetch, disables peer connections, and sends a deny-all connection policy where supported. Check the browsers your readers use. Complete network isolation varies by browser, and author code can consume CPU in the reader’s tab. Hosts that require guaranteed zero egress can keep source-only rendering.
 
 Base is the only built-in component type and uses standard browser JavaScript. Hosts can register additional types and browser-ready ES modules at boot. The catalog, examples, and registered source appear in the public `/agent-instructions/components` guide. Bundle only code intended for delivery to readers. A type may export async `setup({root, title})` returning its declared bindings and `mount({root, ...bindings})` to render the result. Both run inside the same frame as the author script.
 
 ```ruby
 Coplan.configure do |config|
+  config.components_enabled = true
   config.component_catalog.library("backoff@1",
     source: "export const delay = n => 2 ** n", example: 'const { delay } = await import("backoff")')
   config.component_catalog.type("retry", uses: [ "backoff@1" ], bindings: [ "delay" ],

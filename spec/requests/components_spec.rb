@@ -24,6 +24,19 @@ RSpec.describe "Document components", type: :request do
     catalog.library("maths@1", source: "export const delay = n => n * 10", example: "delay(2)")
   end
 
+  it "requires host opt-in and hides the insert action on a source-only host" do
+    expect(Coplan::Configuration.new.components_enabled).to be(false)
+    expect(Coplan.configuration.components_enabled).to be(true)
+    sign_in_as(user)
+    plan = Coplan::Plans::Create.call(content:, user:, actor_type: "human")
+    allow(Coplan.configuration).to receive(:components_enabled).and_return(false)
+    get plan_edit_page_path(plan)
+    expect(response).to have_http_status(:ok)
+    expect(response.body).to include("coplan--editor#insertPresentation")
+    expect(response.body).not_to include("coplan--editor#toggleComponentChoices")
+    expect(Nokogiri::HTML.fragment(response.body).at_css("figure#retry pre").text).to include("showDelay")
+  end
+
   it "serves a fixed sandbox even on a direct visit" do
     get component_frame_path, params: { source: "ignored-component-input" }
     expect(response).to have_http_status(:ok)

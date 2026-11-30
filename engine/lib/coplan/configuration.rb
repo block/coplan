@@ -177,7 +177,7 @@ module Coplan
 
     def initialize
       @component_catalog = ComponentCatalog.new
-      @components_enabled = true
+      @components_enabled = false
       @authenticate = nil
       @ui_locales = %i[en].freeze
       @ui_default_locale = :en
