@@ -18,28 +18,28 @@
     </div>
 
     <div class="history-split__detail">
-      <div class="history-comparison" role="group" aria-label="Compare versions">
+      <div class="history-comparison" role="group" aria-label="<%= t("coplan.versions.compare_versions") %>">
         <div class="history-comparison__range">
           <div class="history-comparison__endpoint">
-            <%= label_tag :history_base, "From" %>
-            <%= select_tag :history_base, options_for_select(revision_options.select { |_, revision| revision < @version.revision } + [["Empty document", 0]], base_revision),
+            <%= label_tag :history_base, t("coplan.versions.from") %>
+            <%= select_tag :history_base, options_for_select(revision_options.select { |_, revision| revision < @version.revision } + [[t("coplan.client.history.empty_document"), 0]], base_revision),
                   class: "history-comparison__select", data: { coplan__history_target: "base", action: "coplan--history#changeBase" } %>
           </div>
           <span class="history-comparison__arrow" aria-hidden="true">→</span>
           <div class="history-comparison__endpoint">
-            <%= label_tag :history_head, "To" %>
+            <%= label_tag :history_head, t("coplan.versions.to") %>
             <%= select_tag :history_head, options_for_select(revision_options.select { |_, revision| revision > base_revision }, @version.revision),
                   class: "history-comparison__select", data: { coplan__history_target: "head", action: "coplan--history#changeHead" } %>
           </div>
         </div>
         <div class="history-comparison__feedback">
           <span class="text-sm text-muted" role="status" data-coplan--history-target="status"></span>
-          <button type="button" class="btn btn--ghost btn--sm" hidden data-coplan--history-target="retry" data-action="coplan--history#load">Retry comparison</button>
-          <%= link_to "View v#{@version.revision}", plan_version_browse_path(plan, @version, from: @first_version.revision),
+          <button type="button" class="btn btn--ghost btn--sm" hidden data-coplan--history-target="retry" data-action="coplan--history#load"><%= t("coplan.versions.retry_comparison") %></button>
+          <%= link_to t("coplan.client.history.view_version", revision: @version.revision), plan_version_browse_path(plan, @version, from: @first_version.revision),
                 class: "text-sm", data: { coplan__history_target: "snapshot" } %>
         </div>
       </div>
-      <div class="history-split__diff" role="region" aria-label="Version differences" tabindex="0">
+      <div class="history-split__diff" role="region" aria-label="<%= t("coplan.versions.version_differences") %>" tabindex="0">
         <%= render template: "coplan/plan_versions/diff" %>
       </div>
     </div>

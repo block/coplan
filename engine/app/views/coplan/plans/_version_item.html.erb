@@ -10,7 +10,7 @@
       <span class="history-split__version">v<%= version.revision %></span>
       <% if line_changes %>
         <% added, removed = line_changes %>
-        <% description = "#{pluralize(added, 'line')} added, #{pluralize(removed, 'line')} removed" %>
+        <% description = [t("coplan.versions.lines_added", count: added), t("coplan.versions.lines_removed", count: removed)].join(", ") %>
         <span class="history-split__stats" title="<%= description %>">
           <span class="visually-hidden"><%= description %></span>
           <span class="history-split__added" aria-hidden="true">+<%= number_with_delimiter(added) %></span>
@@ -28,6 +28,6 @@
     <% if version.change_summary.present? %>
       <div class="history-split__summary"><%= version.change_summary %></div>
     <% end %>
-    <div class="history-split__time"><%= time_ago_in_words(version.created_at) %> ago</div>
+    <div class="history-split__time"><%= relative_ui_time(version.created_at) %></div>
   <% end %>
 </div>

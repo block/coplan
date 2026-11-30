@@ -1,15 +1,15 @@
 <turbo-frame id="version-diff" data-coplan--history-target="frame">
   <div class="version-diff-preview">
     <div class="version-diff-preview__header version-diff-preview__standalone">
-      <h3><%= @previous_version ? "v#{@previous_version.revision}" : "Empty document" %> → v<%= @version.revision %></h3>
-      <%= link_to "View v#{@version.revision}", plan_version_browse_path(@plan, @version, from: @first_version.revision), class: "text-sm", data: { turbo_frame: "_top" } %>
+      <h3><%= @previous_version ? "v#{@previous_version.revision}" : t("coplan.client.history.empty_document") %> → v<%= @version.revision %></h3>
+      <%= link_to t("coplan.client.history.view_version", revision: @version.revision), plan_version_browse_path(@plan, @version, from: @first_version.revision), class: "text-sm", data: { turbo_frame: "_top" } %>
     </div>
     <% if @first_version == @version %>
       <div class="version-diff-preview__header text-sm">
         <span class="version-diff-preview__byline text-muted">
           <%= user_avatar(@version.actor_user) if @version.actor_user %>
           <span><%= @version.actor_user ? history_actor_name(@version) : @version.agent_name.presence || @version.actor_type %> ·
-            <time datetime="<%= @version.created_at.iso8601 %>"><%= time_ago_in_words(@version.created_at) %> ago</time>
+            <time datetime="<%= @version.created_at.iso8601 %>"><%= relative_ui_time(@version.created_at) %></time>
           </span>
         </span>
         <% if @version.change_summary.present? %>
@@ -24,7 +24,7 @@
       </div>
     <% else %>
       <div class="text-sm text-muted" style="padding: var(--space-lg) 0;">
-        No document text changed across these revisions.
+        <%= t("coplan.versions.no_text_changed") %>
       </div>
     <% end %>
   </div>

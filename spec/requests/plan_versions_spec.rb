@@ -149,6 +149,27 @@ RSpec.describe "Plan versions", type: :request do
         expect(doc.at_css("a[href*='/history?']")["href"]).to include("from=2", "to=3")
       end
 
+      it "localizes the range, accessible labels and client messages in Spanish" do
+        allow(Coplan.configuration).to receive(:ui_locales).and_return(%i[en es])
+        headers = { "Accept-Language" => "es" }
+
+        get plan_history_page_path(plan, from: 1, to: 3), headers: headers
+
+        expect(response).to have_http_status(:ok)
+        doc = Nokogiri::HTML(response.body)
+        expect(doc.at_css(".history-heading h1").text).to eq("Historial")
+        expect(doc.at_css('label[for="history_base"]').text).to eq("Desde")
+        expect(doc.at_css('#history_base option[selected]').text).to eq("Documento vacío")
+        expect(doc.at_css(".history-comparison__feedback a").text).to eq("Ver v3")
+        expect(doc.at_css("[data-revision='1'] .history-split__stats").text).to include("líneas añadidas, 0 líneas eliminadas")
+        messages = JSON.parse(doc.at_css("body")["data-coplan-client-messages"]).fetch("history")
+        expect(messages.fetch("view_version")).to eq("Ver v%{revision}")
+
+        get plan_version_diff_page_path(plan, v3, from: 1), headers: headers
+
+        expect(Nokogiri::HTML(response.body).at_css("#version-diff h3").text).to eq("Documento vacío → v3")
+      end
+
       it "rejects a missing end revision on history" do
         get plan_history_page_path(plan, from: 2, to: 99)
         expect(response).to have_http_status(:not_found)

@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import { commandFor, registerShortcuts } from "coplan/shortcuts"
+import { t } from "coplan/ui_messages"
 
 export default class extends Controller {
   static targets = ["item", "base", "head", "snapshot", "frame", "status", "retry"]
@@ -86,7 +87,7 @@ export default class extends Controller {
 
   setOptions(select, revisions, selected) {
     select.replaceChildren(...revisions.map(revision =>
-      new Option(revision === 0 ? "Empty document" : `v${revision}`, revision, revision === selected, revision === selected)
+      new Option(revision === 0 ? t("coplan.client.history.empty_document") : `v${revision}`, revision, revision === selected, revision === selected)
     ))
   }
 
@@ -98,7 +99,7 @@ export default class extends Controller {
     const snapshot = new URL(this.linkFor(this.toValue).href)
     snapshot.searchParams.set("from", this.fromValue)
     this.snapshotTarget.href = snapshot.href
-    this.snapshotTarget.textContent = `View v${this.toValue}`
+    this.snapshotTarget.textContent = t("coplan.client.history.view_version", { revision: this.toValue })
 
     this.itemTargets.forEach(item => {
       const revision = Number(item.dataset.revision)
@@ -135,7 +136,7 @@ export default class extends Controller {
     const url = new URL(this.linkFor(this.toValue).dataset.diffUrl, window.location.origin)
     url.searchParams.set("from", this.fromValue)
     const request = this.request = new AbortController()
-    this.statusTarget.textContent = "Loading comparison…"
+    this.statusTarget.textContent = t("coplan.client.history.loading_comparison")
     this.frameTarget.setAttribute("aria-busy", "true")
 
     try {
@@ -153,7 +154,7 @@ export default class extends Controller {
     } catch (error) {
       if (request.signal.aborted) return
       this.frameTarget.hidden = true
-      this.statusTarget.textContent = "Couldn't load this comparison. Try again."
+      this.statusTarget.textContent = t("coplan.client.history.comparison_error")
       this.retryTarget.hidden = false
     } finally {
       if (this.request === request) this.frameTarget.removeAttribute("aria-busy")
