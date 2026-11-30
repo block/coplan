@@ -19,6 +19,52 @@ RSpec.describe "Interactive components", type: :system do
     expect(page).to have_current_path(root_path)
   end
 
+  it "ignores invalid frame identities, reused handshakes, selections and snapshot headers" do
+    plan = Coplan::Plans::Create.call(content: source, user: author, actor_type: "human")
+    visit plan_page_path(plan)
+    figure = find("figure[data-render-ms]", match: :first)
+    result = page.evaluate_async_script(<<~JS, figure)
+      const [figure, done] = arguments
+      const controller = window.Stimulus.getControllerForElementAndIdentifier(figure, "coplan--component")
+      const port = controller.port
+      const frame = controller.frameTarget
+      const event = {source: frame.contentWindow, origin: "null", data: {component: "test"}, ports: [{}]}
+      const rejected = [{source: null}, {origin: location.origin}, {data: {}}, {ports: []}, {ports: [{}, {}]}].map(change => {
+        // Isolate the pending handshake from the live channel. No window messages are sent.
+        const pending = {frameTarget: frame, challenge: "test"}
+        controller.ready.call(pending, {...event, ...change})
+        return pending.challenge === "test" && !pending.port
+      })
+      controller.ready(event)
+      const replayIgnored = controller.port === port && controller.challenge === null
+      frame.focus()
+      let selection
+      figure.addEventListener("coplan--component:text-selection", e => selection = e.detail.selection, {once: true})
+      port.onmessage({data: {startComment: true, textSelection: {
+        x: frame.clientWidth, y: 0, w: 1, h: 1, width: frame.clientWidth, height: frame.clientHeight, quote: "Status"
+      }}})
+
+      const header = [0x89504e47, 0x0d0a1a0a, 13, 0x49484452, 1, 1]
+      const png = (offset, value) => {
+        const data = new DataView(new ArrayBuffer(24))
+        header.forEach((word, index) => data.setUint32(index * 4, index === offset ? value : word))
+        return new Blob([data], {type: "image/png"})
+      }
+      const invalid = [new Blob(["text"], {type: "text/plain"}), new Blob([], {type: "image/png"}),
+        new Blob([new Uint8Array(4 * 1024 * 1024 + 1)], {type: "image/png"}),
+        png(0, 0), png(2, 12), png(3, 0), png(4, 0), png(5, 1537)]
+      const decode = window.createImageBitmap
+      let decoded = false
+      window.createImageBitmap = () => { decoded = true; throw new Error("Unexpected decode") }
+      Promise.all(invalid.map(blob => controller.markSnapshot(blob, {}))).then(images =>
+        done({rejected, replayIgnored, selectionIgnored: selection === null, decoded, imagesIgnored: images.every(image => !image)})
+      ).finally(() => window.createImageBitmap = decode)
+    JS
+    expect(result).to eq("rejected" => [ true ] * 5, "replayIgnored" => true, "selectionIgnored" => true,
+      "decoded" => false, "imagesIgnored" => true)
+    expect(page).to have_no_css(".source-comments textarea", visible: true)
+  end
+
   it "draws the inline SVG, runs interactive JS, and opens a component discussion" do
     plan = Coplan::Plans::Create.call(title: "Components", content: source, user: author, actor_type: "human")
     visit plan_page_path(plan)

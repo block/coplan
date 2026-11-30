@@ -59,7 +59,13 @@ export default class extends Controller {
         this.element.dataset.startupMs = Math.round(performance.now() - this.started)
       }
     }
-    this.port.postMessage({...program, theme: this.theme()})
+    const bundle = digest => {
+      const element = this.element.getRootNode().querySelector(`template[data-component-bundle="${CSS.escape(digest)}"]`)
+      return JSON.parse(element.dataset.source)
+    }
+    const libraries = Object.fromEntries(Object.entries(program.libraries).map(([name, digest]) => [name, bundle(digest)]))
+    const wrapper = program.wrapper && {bindings: program.wrapper.bindings, source: bundle(program.wrapper.sha256)}
+    this.port.postMessage({...program, libraries, wrapper, theme: this.theme()})
   }
 
   textSelection(region, start) {
@@ -214,7 +220,8 @@ export default class extends Controller {
     try {
       const header = new DataView(await blob.slice(0, 24).arrayBuffer())
       if (header.getUint32(0) !== 0x89504e47 || header.getUint32(4) !== 0x0d0a1a0a ||
-          header.getUint32(16) > 1536 || header.getUint32(20) > 1536) return
+          header.getUint32(8) !== 13 || header.getUint32(12) !== 0x49484452 ||
+          !header.getUint32(16) || header.getUint32(16) > 1536 || !header.getUint32(20) || header.getUint32(20) > 1536) return
       const image = await createImageBitmap(blob)
       const canvas = document.createElement("canvas")
       canvas.width = image.width

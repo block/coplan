@@ -46,8 +46,9 @@ RSpec.describe "Document components", type: :request do
     block = Nokogiri::HTML.fragment(response.body).at_css("figure#retry")
     payload = JSON.parse(block["data-coplan--component-program-value"])
     expect(payload.fetch("libraries").keys).to contain_exactly("units", "maths")
-    expect(payload.dig("libraries", "maths")).to include("* 10")
-    expect(first.component_catalog.dig("libraries", "maths@1", "sha256")).to eq(Digest::SHA256.hexdigest(payload.dig("libraries", "maths")))
+    digest = payload.dig("libraries", "maths")
+    expect(JSON.parse(Nokogiri::HTML.fragment(response.body).at_css("template[data-component-bundle='#{digest}']")["data-source"])).to include("* 10")
+    expect(first.component_catalog.dig("libraries", "maths@1", "sha256")).to eq(digest)
     expect(block.at_css("iframe")["sandbox"]).to eq("allow-scripts")
     target = JSON.parse(block.at_css("button")["data-source-target"])
     resolved = Coplan::Plans::SourceTargets.resolve(target["token"], first.content_markdown)
@@ -59,15 +60,75 @@ RSpec.describe "Document components", type: :request do
     Coplan::Plans::ReplaceContent.call(plan:, new_content: content.sub("delay(2)", "delay(3)"), granularity: :character, base_revision: plan.current_revision,
       actor_type: "human", actor_id: user.id)
     expect(thread.reload).not_to be_out_of_date
-    expect(thread.anchor_text).to include("delay(3)")
-    expect(plan.reload.current_plan_version.component_catalog.dig("libraries", "maths@1", "source")).to include("* 20")
+    expect(thread.anchor_text).to eq("Component")
+    updated = plan.reload.current_plan_version.component_catalog.dig("libraries", "maths@1")
+    expect(Coplan::ComponentBundle.find(updated.fetch("sha256")).source).to include("* 20")
+    expect(updated.keys).to eq([ "sha256" ])
     allow(Coplan.configuration).to receive(:component_catalog).and_return(Coplan::ComponentCatalog.new)
     get plan_version_page_path(plan, first)
     historical = Nokogiri::HTML.fragment(response.body).at_css("figure#retry")
     saved = JSON.parse(historical["data-coplan--component-program-value"])
     expect(saved.dig("wrapper", "bindings")).to eq([ "showDelay" ])
-    expect(saved.dig("libraries", "maths")).to include("* 10")
-    expect(first.reload.component_catalog.dig("libraries", "maths@1", "source")).to include("* 10")
+    expect(saved.dig("libraries", "maths")).to eq(digest)
+    expect(JSON.parse(Nokogiri::HTML.fragment(response.body).at_css("template[data-component-bundle='#{digest}']")["data-source"])).to include("* 10")
+  end
+
+  it "shares host bundles across components and versions, including legacy inline catalogs" do
+    sign_in_as(user)
+    source = "// shared bundle " + "x" * 64.kilobytes
+    catalog.library("large@1", source:, example: "example for authors")
+    markdown = ([ "# Shared" ] + Array.new(5, "::: {.component uses=\"large@1\"}\n\nawait import('large')\n\n:::")).join("\n\n")
+    plan = Coplan::Plans::Create.call(content: markdown, user:, actor_type: "human")
+    first = plan.current_plan_version
+    expect(first.component_catalog.to_json.bytesize).to be < 200
+    expect {
+      Coplan::Plans::ReplaceContent.call(plan:, new_content: markdown + "\n\nMore prose.", granularity: :character,
+        base_revision: plan.current_revision, actor_type: "human", actor_id: user.id)
+    }.not_to change(Coplan::ComponentBundle, :count)
+    get plan_page_path(plan)
+    expect(response.body.scan(source).size).to eq(1)
+    expect(Nokogiri::HTML.fragment(response.body).css("iframe").size).to eq(5)
+
+    legacy = catalog.snapshot(Coplan::ContentRegions::Split.call(markdown).regions.select { |region| region.kind == :component })
+    Coplan::PlanVersion.where(id: first.id).update_all(component_catalog: legacy)
+    Coplan::ComponentBundle.where(id: Digest::SHA256.hexdigest(source)).delete_all
+    get plan_version_page_path(plan, first)
+    expect(response.body.scan(source).size).to eq(1)
+  end
+
+  it "keeps component comment targets bounded when a large program is edited" do
+    sign_in_as(user)
+    markdown = content.sub("showDelay(delay(2));", "// " + "x" * 66.kilobytes + "\nshowDelay(delay(2));")
+    plan = Coplan::Plans::Create.call(content: markdown, user:, actor_type: "human")
+    get plan_page_path(plan)
+    target = JSON.parse(Nokogiri::HTML.fragment(response.body).at_css("#retry button[data-source-target]")["data-source-target"])
+    expect(target.to_json.bytesize).to be < 2000
+    post plan_comment_threads_path(plan), params: { comment_thread: { source_token: target.fetch("token"), body_markdown: "Look here" } }
+    thread = plan.comment_threads.sole
+    expect(thread.anchor_text).to eq("Component")
+    Coplan::Plans::ReplaceContent.call(plan:, new_content: markdown.sub("delay(2)", "delay(123)"), granularity: :character,
+      base_revision: plan.current_revision, actor_type: "human", actor_id: user.id)
+    expect(thread.reload).not_to be_out_of_date
+    create(:api_token, user:, raw_token: "large-anchor")
+    get api_v1_plan_comment_path(plan, thread), headers: { "Authorization" => "Bearer large-anchor" }
+    expect(response.parsed_body).to include("anchor_context" => "**Retry flow**", "anchor_text" => "Component",
+      "anchor_end" => target["end"] + 2)
+    expect(response.body.bytesize).to be < 5000
+  end
+
+  it "counts only visible copies of an API prose quote around component code" do
+    markdown = "# Résumé\r\n\r\n::: {.component}\r\n\r\n// é Repeat hidden-only\r\n\r\n:::\r\n\r\nRepeat and Repeat."
+    plan = Coplan::Plans::Create.call(content: markdown, user:, actor_type: "human")
+    create(:api_token, user:, raw_token: "prose-agent")
+    headers = { "Authorization" => "Bearer prose-agent" }
+    [ 1, 2 ].each do |occurrence|
+      post api_v1_plan_comments_path(plan), params: { body_markdown: "Here", anchor_text: "Repeat", anchor_occurrence: occurrence }, headers:, as: :json
+      expect(response).to have_http_status(:created)
+      expected = occurrence == 1 ? plan.current_content.index("Repeat and") : plan.current_content.rindex("Repeat")
+      expect(plan.comment_threads.order(:created_at).last.anchor_start).to eq(expected)
+    end
+    post api_v1_plan_comments_path(plan), params: { body_markdown: "Here", anchor_text: "hidden-only" }, headers:, as: :json
+    expect(response).to have_http_status(:unprocessable_content)
   end
 
   it "uses the saved type's text comment preference with per-block overrides" do
@@ -125,6 +186,42 @@ RSpec.describe "Document components", type: :request do
       expect(deleted.fetch("attachments")).to be_empty
       expect(deleted).not_to have_key("component_selection")
       get attachment.fetch("download_url"), headers: headers
+      expect(response).to have_http_status(:not_found)
+    end
+
+    it "revalidates snapshots through the web and API after checking access, thread membership and deletion" do
+      post plan_comment_threads_path(plan), params: { comment_thread: form.merge(component_snapshot: fixture_file_upload("sample.png", "image/png")) }
+      comment = plan.comments.sole
+      web = snapshot_plan_comment_thread_comment_path(plan, comment.comment_thread, comment)
+      api = api_v1_plan_comment_snapshot_path(plan, comment)
+      create(:api_token, user:, raw_token: "snapshot-reader")
+      headers = { "Authorization" => "Bearer snapshot-reader" }
+      [ [ web, {} ], [ api, headers ] ].each do |path, auth|
+        get path, headers: auth
+        expect(response).to have_http_status(:ok)
+        expect(response.body.b).to eq(file_fixture("sample.png").binread)
+        expect(response.headers.fetch("Cache-Control")).to include("private", "must-revalidate")
+        get path, headers: auth.merge("If-None-Match" => response.headers.fetch("ETag"))
+        expect(response).to have_http_status(:not_modified)
+        expect(response.body).to be_empty
+      end
+      cached = { "If-None-Match" => response.headers.fetch("ETag") }
+      other_thread = create(:comment_thread, plan:, plan_version: plan.current_plan_version, created_by_user: user)
+      get snapshot_plan_comment_thread_comment_path(plan, other_thread, comment), headers: cached
+      expect(response).to have_http_status(:not_found)
+      outsider = create(:coplan_user)
+      sign_in_as(outsider)
+      # The example host lets all signed-in readers follow a plan link.
+      # Exercise a host policy that denies this specific reader.
+      allow(Coplan::PlanPolicy).to receive(:new).and_call_original
+      allow(Coplan::PlanPolicy).to receive(:new).with(outsider, plan).and_return(instance_double(Coplan::PlanPolicy, show?: false))
+      get web, headers: cached
+      expect(response).to have_http_status(:not_found)
+      sign_in_as(user)
+      comment.soft_delete!
+      get web, headers: cached
+      expect(response).to have_http_status(:not_found)
+      get api, headers: headers.merge(cached)
       expect(response).to have_http_status(:not_found)
     end
 

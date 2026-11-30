@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_23_151500) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_170543) do
   create_table "active_admin_comments", id: { type: :string, limit: 36 }, charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.bigint "author_id"
     t.string "author_type"
@@ -183,6 +183,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_23_151500) do
     t.index [ "agent_harness_id" ], name: "index_coplan_comments_on_agent_harness_id"
     t.index [ "api_token_id" ], name: "index_coplan_comments_on_api_token_id"
     t.index [ "comment_thread_id", "created_at" ], name: "index_coplan_comments_on_comment_thread_id_and_created_at"
+  end
+
+  create_table "coplan_component_bundles", id: { type: :string, limit: 64 }, charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.text "source", size: :long, null: false
   end
 
   create_table "coplan_edit_leases", id: { type: :string, limit: 36 }, charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|

@@ -7,6 +7,7 @@ module Coplan
     # Tokens are signed and content-bound so cached HTML is safe to reuse,
     # but a selection from an older document cannot silently move elsewhere.
     class SourceTargets
+      COMPONENT_ANCHOR = "Component".freeze
       KINDS = %w[table_cell mermaid_node mermaid_edge mermaid_diagram component].freeze
 
       def self.verifier
@@ -41,7 +42,7 @@ module Coplan
           result.regions.select { |region| region.kind == :component }.each do |region|
             start = @offsets.fetch(region.start_line - 2)
             closing = @offsets.fetch(region.end_line - 1)
-            @components[region.start_line] = target("component", start, closing + 3, region.attributes["title"].presence || "Component")
+            @components[region.start_line] = target("component", start, closing + 3, region.attributes["title"].presence&.truncate(160) || COMPONENT_ANCHOR)
           end
         end
         collect_positions(Coplan::Markdown.parse(@visible_source, options: { extension: MarkdownHelper::EXTENSION_OPTIONS }))
@@ -141,7 +142,7 @@ module Coplan
 
       def target(kind, s, e, label)
         data = { "digest" => @digest, "kind" => kind, "start" => s, "end" => e, "label" => label }
-        data.merge("text" => @content[s...e], "token" => self.class.verifier.generate(data, purpose: "comment"))
+        data.merge("text" => kind == "component" ? COMPONENT_ANCHOR : @content[s...e], "token" => self.class.verifier.generate(data, purpose: "comment"))
       end
 
       # Deliberately bounded grammar. If any statement is not understood,

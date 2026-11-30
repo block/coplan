@@ -122,8 +122,6 @@ module Coplan
             small_change = prefix + suffix >= original.length - 8
             raise Plans::TransformRange::Conflict if selected.blank? || !(insertion_inside || deletion_inside || small_change)
             selected
-          elsif touched && thread.anchor_kind == "component"
-            new_version.content_markdown[new_range[0]...new_range[1]]
           end
           thread.update_columns(
             anchor_start: new_range[0],
@@ -254,6 +252,7 @@ module Coplan
 
     def anchor_context_with_highlight(chars: 100)
       return nil unless anchored? && anchor_start.present?
+      return "**#{anchor_context.presence || Plans::SourceTargets::COMPONENT_ANCHOR}**" if anchor_kind == "component"
 
       content = plan.current_content
 
@@ -335,7 +334,7 @@ module Coplan
         if data
           self.anchor_start, self.anchor_end = data.values_at("start", "end")
           self.anchor_kind = data["kind"]
-          self.anchor_text = plan.current_content[anchor_start...anchor_end]
+          self.anchor_text = anchor_kind == "component" ? Plans::SourceTargets::COMPONENT_ANCHOR : plan.current_content[anchor_start...anchor_end]
           self.anchor_context = data["label"]
           self.anchor_revision = plan.current_revision
         end
@@ -351,7 +350,8 @@ module Coplan
 
       # Browser occurrences count rendered text, never hidden notes or link
       # destinations. API callers may still quote exact Markdown source.
-      ranges = anchor_from_rendered_text ? [] : find_all_occurrences(content, anchor_text)
+      visible_source = ContentRegions::Split.component_mask(content)
+      ranges = anchor_from_rendered_text ? [] : find_all_occurrences(visible_source, anchor_text)
 
       # Browser selections and source quotes without an exact match may span
       # Markdown formatting
@@ -403,7 +403,7 @@ module Coplan
         # exact, unique source quotes working; repeated quotes stay unpinned
         # rather than guessing which hidden or visible copy was selected.
         if range.nil?
-          exact = find_all_occurrences(content, anchor_text)
+          exact = find_all_occurrences(visible_source, anchor_text)
           range = exact.first if exact.one?
         end
         if range

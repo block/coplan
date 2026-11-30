@@ -55,6 +55,21 @@ module Coplan
       { "types" => selected, "libraries" => libraries.slice(*keys) }
     end
 
+    def pin(regions)
+      catalog = snapshot(regions)
+      ComponentBundle.pin(catalog.values.flat_map(&:values))
+      catalog.transform_values { |entries| entries.transform_values { |entry| entry.except("source", "example") } }
+    end
+
+    # Draft previews and older saved revisions carry inline source. New
+    # revisions pin digests. A single read supplies every frame in this render.
+    def self.sources(catalog)
+      entries = catalog.values.flat_map(&:values)
+      inline, pinned = entries.partition { |entry| entry.key?("source") }
+      inline.to_h { |entry| entry.values_at("sha256", "source") }
+        .merge(ComponentBundle.where(id: pinned.pluck("sha256").uniq).pluck(:id, :source).to_h)
+    end
+
     def self.resolve(attributes, snapshot)
       name = attributes["type"]
       wrapper = snapshot.fetch("types")[name]
@@ -67,9 +82,9 @@ module Coplan
         return { error: "Unknown component library: #{key}" } unless entry
         specifier = key.split("@").first
         return { error: "Conflicting versions of #{specifier}" } if modules.key?(specifier)
-        modules[specifier] = entry.fetch("source")
+        modules[specifier] = entry.fetch("sha256")
       end
-      { libraries: modules, wrapper: wrapper&.slice("source", "bindings") }
+      { libraries: modules, wrapper: wrapper&.slice("sha256", "bindings") }
     end
 
     private

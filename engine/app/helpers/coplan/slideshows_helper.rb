@@ -70,10 +70,12 @@ module Coplan
       return render_markdown(content, interactive:, footnotes: :exclude, source_comments: true) unless result.regions.any? { |region| region.kind != :document }
 
       definitions = Slideshows::Split.call(result.canonical_source).definition_blocks
+      components = result.regions.select { |region| region.kind == :component }
+      catalog = version ? version.component_catalog : Coplan.configuration.component_catalog.snapshot(components)
       deck_number = 0
       fragments = result.regions.map do |region|
         if region.kind == :component
-          render_component_region(region, version:, interactive:)
+          render_component_region(region, catalog:, interactive:)
         elsif region.kind == :presentation
           deck_number += 1
           split_result = Slideshows::Split.call(region.source)
@@ -105,6 +107,11 @@ module Coplan
           preamble = deck_preamble(definitions, fragment)
           render_markdown(preamble + region.source, interactive:, footnotes: :exclude, retain_sourcepos: interactive,
                           line_offset: region.start_line - 1 - preamble.count("\n"))
+        end
+      end
+      if components.any? && catalog && Coplan.configuration.components_enabled
+        ComponentCatalog.sources(catalog).each do |digest, source|
+          fragments << tag.template(data: { component_bundle: digest, source: source.to_json })
         end
       end
       rendered = Nokogiri::HTML::DocumentFragment.parse(safe_join(fragments))

@@ -2,6 +2,7 @@ module Coplan
   module Api
     module V1
       class CommentsController < BaseController
+        include ComponentSnapshotDownload
         include CommentSerialization
 
         before_action :set_plan
@@ -21,10 +22,7 @@ module Coplan
         end
 
         def attachment
-          comment = @plan.comments.kept.find_by(id: params[:id])
-          return head :not_found unless comment&.component_snapshot&.attached?
-          response.headers["Cache-Control"] = "private, no-store"
-          send_data comment.component_snapshot.download, type: "image/png", disposition: "inline"
+          send_component_snapshot(@plan.comments.kept.find_by(id: params[:id]))
         end
 
         def create

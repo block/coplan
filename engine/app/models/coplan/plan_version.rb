@@ -97,7 +97,7 @@ module Coplan
       return unless content_markdown.include?(ContentRegions::Split::COMPONENT_PREFIX)
 
       components = ContentRegions::Split.call(content_markdown).regions.select { |region| region.kind == :component }
-      self.component_catalog = Coplan.configuration.component_catalog.snapshot(components) if components.any?
+      self.component_catalog = Coplan.configuration.component_catalog.pin(components) if components.any?
     end
 
     def capture_writing_provenance
