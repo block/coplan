@@ -373,19 +373,19 @@ RSpec.describe Coplan::SlideshowsHelper, type: :helper do
       expect(doc.css("h1").map { |h| h["id"] }).to eq(%w[section-1 section-1-2])
     end
 
-    it "aligns numbered aliases across slides while keeping their heading ids" do
+    it "aligns numbered aliases across slides while keeping their heading ids", :heading_slug_ids do
       doc = deck(<<~MARKDOWN)
         See [the second section](#section-4-1-2).
 
-        <h2 id="first-review">4.1. First review</h2>
+        ## 4.1. First review
 
         ---
 
-        <h2 id="later-review">4.1. Later review</h2>
+        ## 4.1. Later review
       MARKDOWN
 
-      expect(doc.at_css('h2#first-review > #section-4-1[data-heading-alias]')).to be_present
-      expect(doc.at_css('h2#later-review > #section-4-1-2[data-heading-alias]')).to be_present
+      expect(doc.at_css('h2[id="41-first-review"] > #section-4-1[data-heading-alias]')).to be_present
+      expect(doc.at_css('h2[id="41-later-review"] > #section-4-1-2[data-heading-alias]')).to be_present
       expect(doc.at_css('a.reference-anchor--section[href="#section-4-1-2"]')).to be_present
     end
 
@@ -500,22 +500,20 @@ RSpec.describe Coplan::SlideshowsHelper, type: :helper do
       expect(doc.at_css("#foo-bar").parent.text.squish).to eq("Foo Bar")
     end
 
-    it "drops a numbered alias from the wrong heading when alignment is skipped" do
+    it "drops a numbered alias from the wrong heading when alignment is skipped", :heading_slug_ids do
+      # The fallback still has to protect links when the heading sequences cannot be aligned.
+      allow(helper).to receive(:align_heading_ids)
       doc = deck(<<~MARKDOWN)
-        <h2 id="alpha">1. Alpha</h2>
-
-        <section data-footnotes>
+        ## 1. Alpha
 
         ---
 
-        <h2 id="beta">1. Beta</h2>
+        ## 1. Beta
 
-        <h2 id="gamma">1. Gamma</h2>
-
-        </section>
+        ## 1. Gamma
       MARKDOWN
 
-      expect(doc.at_css("#section-1").parent["id"]).to eq("alpha")
+      expect(doc.at_css("#section-1").parent["id"]).to eq("1-alpha")
       expect(doc.at_css("#section-1-2")).to be_nil
     end
 

@@ -174,21 +174,25 @@ RSpec.describe Coplan::MarkdownHelper, type: :helper do
       expect(doc.at_css("#section-3-1")).to satisfy { |target| target == heading || target&.parent == heading }
     end
 
-    it "keeps heading ids and assigns unique numbered aliases" do
+    it "keeps heading ids and assigns unique numbered aliases", :heading_slug_ids do
       doc = Nokogiri::HTML.fragment(helper.render_markdown(<<~MARKDOWN))
-        <h2 id="section-3-1">3.1 Existing target</h2>
+        ## 3.1 Existing target
 
-        <h3 id="31-rollout">3.1 Rollout</h3>
+        ### 3.1 Rollout
 
         Read the [number](#section-3-1-2) or the [slug](#31-rollout).
-
-        <span id="author-anchor" data-heading-alias></span>
       MARKDOWN
 
-      expect(doc.css("#section-3-1").map(&:name)).to eq([ "h2" ])
+      expect(doc.at_css('h2[id="31-existing-target"] > #section-3-1[data-heading-alias]')).to be_present
       expect(doc.css("#section-3-1-2").size).to eq(1)
       expect(doc.at_css('h3[id="31-rollout"] > #section-3-1-2[data-heading-alias]')).to be_present
       expect(doc.css("p a.reference-anchor--section").map { |link| link["href"] }).to eq([ "#section-3-1-2", "#31-rollout" ])
+    end
+
+    it "strips the alias marker from author HTML" do
+      html = '<span id="author-anchor" data-heading-alias></span>'
+      doc = Nokogiri::HTML.fragment(helper.render_markdown(html))
+
       expect(doc.at_css("#author-anchor")["data-heading-alias"]).to be_nil
     end
 

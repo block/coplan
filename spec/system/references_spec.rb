@@ -34,7 +34,7 @@ RSpec.describe "Plan references", type: :system do
     expect(page).to have_current_path(/#section-1\z/, url: true)
   end
 
-  it "previews and follows numbered and slug links to the same heading" do
+  it "previews and follows numbered and slug links to the same heading", :heading_slug_ids do
     padding = ("A paragraph to make the jump visible.\n\n" * 25).strip
     document = Coplan::Plans::Create.call(user: user, actor_type: "human", content: <<~MARKDOWN)
       # Section link check
@@ -43,7 +43,7 @@ RSpec.describe "Plan references", type: :system do
 
       #{padding}
 
-      <h3 id="41-findings">4.1. Findings</h3>
+      ### 4.1. Findings
 
       This is the findings preview.
 
@@ -71,7 +71,7 @@ RSpec.describe "Plan references", type: :system do
     JS
   end
 
-  it "previews a numbered alias on another slide and opens that slide" do
+  it "previews a numbered alias on another slide and opens that slide", :heading_slug_ids do
     document = Coplan::Plans::Create.call(user: user, actor_type: "human", content: <<~MARKDOWN)
       # Deck section links
 
@@ -79,13 +79,13 @@ RSpec.describe "Plan references", type: :system do
 
       ::: {.presentation}
 
-      <h2 id="first-review">4.1. First review</h2>
+      ## 4.1. First review
 
       First slide details.
 
       ---
 
-      <h2 id="later-review">4.1. Later review</h2>
+      ## 4.1. Later review
 
       Second slide details.
 
@@ -99,7 +99,7 @@ RSpec.describe "Plan references", type: :system do
     expect(page).to have_css(".reference-preview__body", text: "Second slide details.", visible: true)
     link.click
     expect(page).to have_current_path(/#section-4-1-2\z/, url: true)
-    expect(page).to have_css(".deck-slide--current h2#later-review", visible: true)
+    expect(page).to have_css('.deck-slide--current h2[id="41-later-review"]', visible: true)
   end
 
   # References live under the document as a footnote section — same page as
