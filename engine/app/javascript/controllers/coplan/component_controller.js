@@ -1,3 +1,4 @@
+import { t } from "coplan/ui_messages"
 import { Controller } from "@hotwired/stimulus"
 
 // Only one embedded view can be under the pointer. Some browsers omit a
@@ -284,7 +285,7 @@ export default class extends Controller {
   }
 
   updateExpandControl(expanded) {
-    const label = expanded ? "Collapse component" : "Expand component"
+    const label = expanded ? t("coplan.client.components.collapse") : t("coplan.client.components.expand")
     this.expandTarget.title = label
     this.expandTarget.setAttribute("aria-label", label)
     this.expandTarget.setAttribute("aria-expanded", String(expanded))

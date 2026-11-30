@@ -1,3 +1,4 @@
+import { t } from "coplan/ui_messages"
 import { Controller } from "@hotwired/stimulus"
 import { captureReactionFocus } from "coplan/reaction_focus"
 import { commentWindowTop } from "coplan/comment_window"
@@ -58,7 +59,7 @@ export default class extends Controller {
   }
 
   focusClose() {
-    Array.from(this.panelTarget.querySelectorAll('[aria-label="Close element comments"]'))
+    Array.from(this.panelTarget.querySelectorAll('[data-action~="coplan--source-comments#dismiss"]'))
       .find(button => button.getClientRects().length)?.focus({ preventScroll: true })
   }
 
@@ -212,17 +213,17 @@ export default class extends Controller {
     event.preventDefault()
     this.postAfterCapture = true
     this.imageStatusTarget.classList.remove("visually-hidden")
-    this.imageStatusTarget.textContent = "Posting when ready…"
+    this.imageStatusTarget.textContent = t("coplan.client.components.posting")
   }
 
   renderAnnotation() {
     const {region, capture, png} = this.annotation
     this.regionTarget.value = JSON.stringify(region)
     this.regionTarget.disabled = false
-    const area = region.w || region.h ? `${region.w} × ${region.h} at (${region.x}, ${region.y})` : `Point (${region.x}, ${region.y})`
-    this.quoteTarget.textContent = [this.selection.label, region.quote || region.label, area, !capture && !png && "Image unavailable"].filter(Boolean).join(" · ")
+    const area = region.w || region.h ? t("coplan.client.components.area", region) : t("coplan.client.components.point", region)
+    this.quoteTarget.textContent = [this.selection.label, region.quote || region.label, area, !capture && !png && t("coplan.client.components.image_unavailable")].filter(Boolean).join(" · ")
     this.imageStatusTarget.classList.add("visually-hidden")
-    this.imageStatusTarget.textContent = capture ? "Preparing image…" : ""
+    this.imageStatusTarget.textContent = capture ? t("coplan.client.components.preparing") : ""
     this.attachmentTarget.hidden = !capture && !png
     this.attachmentTarget.style.aspectRatio = `${region.width} / ${region.height}`
     if (!png) return
@@ -499,7 +500,7 @@ export default class extends Controller {
   refresh() {
     const outdatedCount = this.outdatedThreads().length
     this.outdatedTarget.hidden = outdatedCount === 0
-    this.outdatedTarget.textContent = `Outdated element comments (${outdatedCount})`
+    this.outdatedTarget.textContent = t("coplan.client.discussions.outdated_discussions", { count: outdatedCount })
     // Badges are derived from the shared thread data on each broadcast;
     // expanded clones and document elements consequently share identity.
     this.element.querySelectorAll("[data-source-badge], .source-edge-badges").forEach(el => el.remove())
@@ -512,13 +513,13 @@ export default class extends Controller {
         element.hidden = !element.classList.contains("has-source-comments") &&
           !element.closest(".is-comment-mode")
       }
-      element.setAttribute("aria-label", `${target.label}. ${threads.length} discussions. Press C or Enter to comment.`)
+      element.setAttribute("aria-label", t("coplan.client.discussions.element_discussions", { label: target.label, count: threads.length }))
       if (target.kind === "component" && element.parentElement.querySelector("[data-component-discussions]")) {
         const count = element.parentElement.querySelector("[data-component-discussions]")
         count.hidden = threads.length === 0
         count.textContent = String(threads.length)
-        count.setAttribute("aria-label", `Open ${threads.length} discussions on ${target.label}`)
-        element.setAttribute("aria-label", `Comment on ${target.label}`)
+        count.setAttribute("aria-label", t("coplan.client.components.open_discussions", {count: threads.length, label: target.label}))
+        element.setAttribute("aria-label", t("coplan.client.components.comment_on", {label: target.label}))
         return
       }
       // Measure before inserting badges so subsequent markers don't shift
@@ -553,7 +554,7 @@ export default class extends Controller {
     // is comment_thread_<uuid>, the same identity used by prose marks.
     badge.dataset.threadId = thread.id
     badge.classList.add("source-thread-badge", "anchor-highlight", `anchor-highlight--${thread.dataset.threadStatus}`)
-    badge.setAttribute("aria-label", `Open discussion ${index + 1}`)
+    badge.setAttribute("aria-label", t("coplan.client.discussions.open_discussion", { position: index + 1 }))
     if (svg) {
       const path = element.matches("path") ? element : null
       let point = { x: bounds.x + bounds.width + index * 18, y: bounds.y }

@@ -1,4 +1,4 @@
-<aside class="source-comments comment-form comment-window" popover="manual" role="dialog" aria-label="Element comments"
+<aside class="source-comments comment-form comment-window" popover="manual" role="dialog" aria-label="<%= t("coplan.discussions.element_comments") %>"
        data-controller="coplan--composer"
        data-coplan--source-comments-target="panel"
        data-action="input->coplan--composer#fitDraft focusin->coplan--composer#fitDraft resize@window->coplan--composer#constrain scroll@window->coplan--composer#constrain coplan:editor-ready@document->coplan--composer#constrain coplan:editor-closed@document->coplan--composer#constrain toggle->coplan--composer#toggled coplan:composer-close->coplan--composer#closed toggle->coplan--source-comments#panelToggled focusin@document->coplan--source-comments#browseFocus pointerdown@document->coplan--source-comments#dismissFromOutside:capture keydown@document->coplan--source-comments#discussionKey:capture turbo:submit-end->coplan--source-comments#submitted resize@window->coplan--source-comments#positionPanel scroll@document->coplan--source-comments#positionPanel:capture">
@@ -8,17 +8,17 @@
   <%= form_with url: plan_comment_threads_path(plan), method: :post, multipart: true, data: { controller: "coplan--comment-submit", action: "submit->coplan--source-comments#waitForImage turbo:submit-start->coplan--comment-submit#started turbo:before-fetch-response->coplan--comment-submit#response turbo:fetch-request-error->coplan--comment-submit#failed turbo:submit-end->coplan--comment-submit#finished", "coplan--source-comments-target": "composer" } do %>
     <input type="hidden" name="comment_thread[source_token]" data-coplan--source-comments-target="token">
     <div class="comment-form__anchor">
-      <span class="text-sm text-muted">Commenting on:</span>
+      <span class="text-sm text-muted"><%= t("coplan.discussions.commenting_on") %></span>
       <blockquote class="comment-form__quote" data-coplan--source-comments-target="quote"></blockquote>
     </div>
     <input type="hidden" disabled name="comment_thread[component_selection]" data-coplan--source-comments-target="region">
     <input type="file" disabled hidden name="comment_thread[component_snapshot]" data-coplan--source-comments-target="file">
-    <button type="button" hidden class="comment-window__action" data-coplan--source-comments-target="discard" data-action="coplan--source-comments#discardAnnotation">Discard annotation</button>
+    <button type="button" hidden class="comment-window__action" data-coplan--source-comments-target="discard" data-action="coplan--source-comments#discardAnnotation"><%= t("coplan.client.components.discard") %></button>
     <div class="source-comments__attachment" hidden data-coplan--source-comments-target="attachment">
       <span role="status" class="source-comments__capture-status text-sm text-muted">
         <span class="visually-hidden" data-coplan--source-comments-target="imageStatus"></span>
       </span>
-      <img class="component-snapshot" hidden alt="Selected area of the component" data-coplan--source-comments-target="preview">
+      <img class="component-snapshot" hidden alt="<%= t("coplan.client.components.selected_area") %>" data-coplan--source-comments-target="preview">
     </div>
     <%= render "coplan/comment_threads/composer_fields",
           plan: plan, field_id: "source-comment-body", error_id: "source-comment-error",
@@ -28,4 +28,4 @@
 
 <button type="button" hidden class="btn btn--secondary source-comments-outdated"
         data-coplan--source-comments-target="outdated"
-        data-action="coplan--source-comments#showOutdated">Outdated element comments</button>
+        data-action="coplan--source-comments#showOutdated"><%= t("coplan.discussions.outdated_element_comments") %></button>

@@ -1,3 +1,4 @@
+import { t } from "coplan/ui_messages"
 import { loadHljs, loadLanguage } from "coplan/syntax_highlight"
 
 // Region parsing has already identified the first and last lines as markers.
@@ -36,13 +37,13 @@ export function componentNodeView(node, getPos, preview, settled, catalog) {
   const modes = document.createElement("div")
   modes.className = "document-editor__mode document-editor__component-mode"
   modes.setAttribute("role", "group")
-  modes.setAttribute("aria-label", "Component view")
+  modes.setAttribute("aria-label", t("coplan.client.components.view"))
   header.append(modes)
-  const buttons = ["Preview", "Edit"].map(label => {
+  const buttons = ["preview", "edit"].map(mode => {
     const button = document.createElement("button")
     button.type = "button"
-    button.textContent = label
-    button.dataset.componentView = label.toLowerCase()
+    button.textContent = mode === "preview" ? t("coplan.client.editor.preview") : t("coplan.client.components.edit")
+    button.dataset.componentView = mode
     button.dataset.action = "coplan--editor#switchComponentView"
     modes.append(button)
     return button
@@ -53,7 +54,7 @@ export function componentNodeView(node, getPos, preview, settled, catalog) {
   const settings = document.createElement("div")
   settings.className = "document-editor__component-settings"
   const typeLabel = document.createElement("label")
-  typeLabel.append("Type ")
+  typeLabel.append(t("coplan.client.components.type") + " ")
   const type = document.createElement("select")
   type.dataset.action = "change->coplan--editor#componentFieldChanged"
   typeLabel.append(type)
@@ -64,11 +65,11 @@ export function componentNodeView(node, getPos, preview, settled, catalog) {
   libraries.className = "document-editor__module-picker"
   libraries.popover = "auto"
   libraries.setAttribute("role", "group")
-  libraries.setAttribute("aria-label", "JavaScript modules")
+  libraries.setAttribute("aria-label", t("coplan.client.components.js_modules"))
   moduleButton.popoverTargetElement = libraries
   const help = document.createElement("button")
   help.type = "button"
-  help.textContent = "Quick guide"
+  help.textContent = t("coplan.client.components.quick_guide")
   help.className = "document-editor__component-help"
   help.dataset.action = "coplan--editor#openComponentGuide"
   help.setAttribute("aria-haspopup", "dialog")
@@ -77,7 +78,7 @@ export function componentNodeView(node, getPos, preview, settled, catalog) {
   const script = document.createElement("textarea")
   script.className = "document-editor__block-source"
   script.spellcheck = false
-  script.setAttribute("aria-label", "Component JavaScript")
+  script.setAttribute("aria-label", t("coplan.client.components.javascript"))
   script.dataset.action = "input->coplan--editor#componentFieldChanged keydown->coplan--editor#blockKeydown"
   const sourceBox = document.createElement("div")
   sourceBox.className = "document-editor__component-code"
@@ -150,7 +151,7 @@ export function componentNodeView(node, getPos, preview, settled, catalog) {
     if (Array.isArray(typeModules)) typeModules.forEach(name => choices.delete(name))
     moduleButton.hidden = choices.size === 0
     const selectedCount = parts.libraries.filter(name => choices.has(name)).length
-    moduleButton.textContent = selectedCount ? `Modules (${selectedCount})` : "Modules"
+    moduleButton.textContent = selectedCount ? t("coplan.client.components.modules_count", {count: selectedCount}) : t("coplan.client.components.modules")
     for (const input of libraries.querySelectorAll("input")) {
       if (!choices.has(input.value)) input.parentElement.remove()
     }
@@ -182,7 +183,7 @@ export function componentNodeView(node, getPos, preview, settled, catalog) {
     if (source === displayedSource) return
     displayedSource = null
     const request = ++generation
-    output.textContent = "Loading preview…"
+    output.textContent = t("coplan.client.editor.loading_preview")
     try {
       if (!preview) throw new Error()
       const html = await preview(source)
@@ -191,7 +192,7 @@ export function componentNodeView(node, getPos, preview, settled, catalog) {
       displayedSource = source
       settled(output)
     } catch {
-      if (request === generation) output.textContent = "Preview unavailable. Choose Preview to retry."
+      if (request === generation) output.textContent = t("coplan.client.components.retry_preview")
     }
   }
   dom.coplanComponentView = mode => {

@@ -1,7 +1,7 @@
 module Coplan
   module ComponentsHelper
     def render_component_region(region, catalog:, interactive:)
-      title = region.attributes["title"].presence || region.attributes["type"]&.capitalize || "Component"
+      title = region.attributes["title"].presence || region.attributes["type"]&.capitalize || t("coplan.client.components.name")
       modules = ComponentCatalog.resolve(region.attributes, catalog) if catalog
       issue = modules&.fetch(:error, nil)
       enabled = Coplan.configuration.components_enabled && modules && !issue

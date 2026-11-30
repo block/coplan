@@ -55,9 +55,9 @@ module Coplan
 
     def selection_description
       return unless component_annotation?
-      point = "(#{component_selection["x"]}, #{component_selection["y"]})"
       w, h = component_selection.values_at("w", "h")
-      area = w.zero? && h.zero? ? "Point #{point}" : "#{w} × #{h} at #{point}"
+      area = w.zero? && h.zero? ? I18n.t("coplan.client.components.point", **component_selection.slice("x", "y").symbolize_keys) :
+        I18n.t("coplan.client.components.area", **component_selection.slice("x", "y", "w", "h").symbolize_keys)
       [ component_selection["quote"].presence || component_selection["label"].presence, area ].compact.join(" · ")
     end
 

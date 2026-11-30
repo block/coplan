@@ -73,15 +73,15 @@ module Coplan
     def self.resolve(attributes, snapshot)
       name = attributes["type"]
       wrapper = snapshot.fetch("types")[name]
-      return { error: "Unknown component type: #{name}" } if name && !wrapper
+      return { error: I18n.t("coplan.client.components.unknown_type", name: name) } if name && !wrapper
 
       keys = (attributes.fetch("uses", "").split + Array(wrapper&.fetch("uses"))).uniq
       modules = {}
       keys.each do |key|
         entry = snapshot.fetch("libraries")[key]
-        return { error: "Unknown component library: #{key}" } unless entry
+        return { error: I18n.t("coplan.client.components.unknown_library", name: key) } unless entry
         specifier = key.split("@").first
-        return { error: "Conflicting versions of #{specifier}" } if modules.key?(specifier)
+        return { error: I18n.t("coplan.client.components.conflict", name: specifier) } if modules.key?(specifier)
         modules[specifier] = entry.fetch("sha256")
       end
       { libraries: modules, wrapper: wrapper&.slice("sha256", "bindings") }

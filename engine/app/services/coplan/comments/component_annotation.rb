@@ -51,7 +51,7 @@ module Coplan
           @blob.upload_without_unfurling(png.io)
         rescue StandardError => error
           Rails.error.report(error, handled: true)
-          raise UploadError, "Could not save the component image. Your draft is still here. Try again."
+          raise UploadError, I18n.t("coplan.client.components.save_failed")
         end
         @comment.component_snapshot.attach(@blob)
       rescue CanvasPng::Invalid
@@ -59,7 +59,7 @@ module Coplan
       end
 
       def invalid!
-        @comment.errors.add(:base, "The component annotation is invalid. Select the area again.")
+        @comment.errors.add(:base, I18n.t("coplan.client.components.invalid"))
         raise ActiveRecord::RecordInvalid, @comment
       end
     end
