@@ -223,6 +223,22 @@ RSpec.describe "Collapsible document outline", type: :system do
       expect_expanded("3. Architecture", false)
     end
 
+    it "unfolds a numbered alias target and its parent in the outline", :heading_slug_ids do
+      replace_content(long_content.sub("### 4.2 Correctness detail 2",
+        "#### Retry ownership\n\nDetails.\n\n### 4.2 Correctness detail 2"))
+      visit plan_page_path(plan)
+      expect_expanded("4. Correctness", false)
+      expect(page).to have_css('h3[id="41-correctness-detail-1"] [id="section-4-1"][data-heading-alias]', visible: :all)
+
+      visit root_path
+      visit "#{plan_page_path(plan)}#section-4-1"
+
+      expect_expanded("4. Correctness", true)
+      expect_expanded("4.1 Correctness detail 1", true)
+      expect_entry_visible("Retry ownership", true)
+      expect_expanded("3. Architecture", false)
+    end
+
     it "remembers the reader's toggles across reloads and Turbo navigation, ignoring stale keys" do
       visit plan_page_path(plan)
       chevron("3. Architecture").click
