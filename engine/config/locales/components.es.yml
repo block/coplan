@@ -18,7 +18,7 @@ es:
         guide_close: "Cerrar la guía rápida"
         available: "Disponible aquí: %{bindings}"
         dom: "Introducción al DOM en MDN"
-        root_guide: "Aquí se usa JavaScript estándar del navegador. root es el elemento <main> dentro del marco del componente. Usa root.style para cambiar su aspecto y root.append(element) para añadir un elemento hijo."
+        root_guide: "Aquí se usa JavaScript estándar del navegador. root es el elemento %{root_element} dentro del marco del componente. Usa root.style para cambiar su aspecto y root.append(element) para añadir un elemento hijo."
         base_guide: "Usa un color del tema para el fondo como en el ejemplo, o prueba un color CSS como \"lavender\". Usa root.textContent para mostrar texto sin formato."
         retry_preview: "Vista previa no disponible. Selecciona Vista previa para volver a intentarlo."
         expand: "Ampliar componente"

@@ -147,7 +147,7 @@
       <h2 id="coplan-component-guide-title"></h2>
       <button type="button" aria-label="<%= t("coplan.client.components.guide_close") %>" data-action="coplan--editor#closeComponentGuide">×</button>
     </div>
-    <p><%= t("coplan.client.components.root_guide") %>
+    <p><%= t("coplan.client.components.root_guide", root_element: "<main>") %>
       <%= link_to t("coplan.client.components.dom"), Coplan::ComponentCatalog::DOM_REFERENCE_URL, target: "_blank", rel: "noopener noreferrer" %></p>
     <p data-guide-description></p>
     <pre><code data-guide-example></code></pre>

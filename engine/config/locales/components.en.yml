@@ -18,7 +18,7 @@ en:
         guide_close: "Close quick guide"
         available: "Available here: %{bindings}"
         dom: "DOM basics on MDN"
-        root_guide: "You write regular browser JavaScript here. root is the <main> element inside this component’s frame. Use root.style to change its appearance and root.append(element) to add a child."
+        root_guide: "You write regular browser JavaScript here. root is the %{root_element} element inside this component’s frame. Use root.style to change its appearance and root.append(element) to add a child."
         base_guide: "Set the background to a theme color as shown below, or try a CSS color such as \"lavender\". Use root.textContent for plain text."
         retry_preview: "Preview unavailable. Choose Preview to retry."
         expand: "Expand component"
