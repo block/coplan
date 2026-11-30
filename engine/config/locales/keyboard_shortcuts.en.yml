@@ -15,6 +15,11 @@ en:
           save: Save pending changes (otherwise autosaved)
         help:
           show: Show keyboard shortcuts
+        history:
+          extend-newer: Move the range selection toward newer versions
+          extend-older: Move the range selection toward older versions
+          newer: Select a newer version
+          older: Select an older version
         library:
           home: Clear filters or return to the library root
           next: Select the next item
@@ -64,6 +69,7 @@ en:
         editing: Editing
         everywhere: Everywhere
         expanded_tables: Expanded tables
+        history: History
         library: Library
         plan: Plan
         presentations: Presentations

@@ -15,7 +15,6 @@ es:
       attention_count: Requiere atención (%{count})
       by_author_html: de %{author}
       changes_requested_review: Cambios solicitados
-      changes_since_version: Cambios desde la v%{revision}
       changes_version: Se solicitaron cambios en la v%{revision}
       classic_description: Lexend, paneles translúcidos y tarjeta de documento.
       classic_name: Clásico

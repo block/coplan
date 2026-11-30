@@ -1,22 +1,25 @@
-<% use_coplan_client_messages(:reader) %>
+<% use_coplan_client_messages(:reader, :history) %>
 <% content_for(:title, t("coplan.documents.messages.history_title_coplan", title: @plan.title)) %>
+
+<% content_for :nav_title do %>
+  <span class="site-nav__plan-context site-nav__plan-context--visible site-nav__plan-context--settling">
+    <%= link_to plan_browse_path(@plan), class: "site-nav__doc-title" do %>
+      <%= plan_type_icon(@plan, size: :sm) %>
+      <span class="site-nav__doc-title-text"><%= @plan.title %></span>
+    <% end %>
+  </span>
+<% end %>
 
 <%# New versions/events broadcast into #plan-history-list while you watch. %>
 <%= coplan_plan_streams @plan %>
 
-<div data-controller="coplan--plan-keys"
+<div class="history-screen" data-controller="coplan--plan-keys"
      data-coplan--plan-keys-fallback-url-value="<%= plan_browse_path(@plan) %>">
-  <div class="page-header page-header--plan">
+  <div class="page-header history-heading">
     <%= link_to plan_browse_path(@plan), class: "history-back", title: t("coplan.documents.messages.back_to_the_document_backspace"), aria: { label: t("coplan.documents.messages.back_to_title", title: @plan.title) } do %>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
     <% end %>
-    <%= plan_type_icon(@plan, size: :lg) %>
-    <div class="page-header__text">
-      <h1 class="page-header__title"><%= link_to @plan.title, plan_browse_path(@plan), class: "history-title-link" %></h1>
-      <div class="page-header__byline text-sm text-muted">
-        <%= t("coplan.display.history_overview") %> · <span class="section-count" id="history-count"><%= t("coplan.display.entries", count: @plan.plan_versions.count + @plan.plan_events.count) %></span>
-      </div>
-    </div>
+    <h1 class="page-header__title"><%= t("coplan.documents.history") %></h1>
   </div>
 
   <div class="card history-page">

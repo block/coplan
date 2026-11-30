@@ -15,6 +15,11 @@ es:
           save: Guardar los cambios pendientes (los demás se guardan automáticamente)
         help:
           show: Mostrar atajos de teclado
+        history:
+          extend-newer: Mover la selección hacia versiones más recientes
+          extend-older: Mover la selección hacia versiones anteriores
+          newer: Seleccionar una versión más reciente
+          older: Seleccionar una versión anterior
         library:
           home: Borrar los filtros o volver a la raíz de la biblioteca
           next: Seleccionar el siguiente elemento
@@ -64,6 +69,7 @@ es:
         editing: Edición
         everywhere: En cualquier lugar
         expanded_tables: Tablas ampliadas
+        history: Historial
         library: Biblioteca
         plan: Plan
         presentations: Presentaciones

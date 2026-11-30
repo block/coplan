@@ -15,10 +15,6 @@ en:
       device_added: Added %{when}
       device_last_notified: last notified %{when}
       empty: empty
-      entries:
-        one: "%{count} entry"
-        other: "%{count} entries"
-      history_overview: History — every version and change
       items:
         one: "%{count} item"
         other: "%{count} items"
