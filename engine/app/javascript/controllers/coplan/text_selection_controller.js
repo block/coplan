@@ -491,7 +491,7 @@ export default class extends Controller {
     const source = this.element.querySelector(".inline-editor textarea[name=content]")?.value || ""
 
     for (const thread of this.threadsTarget.querySelectorAll("[data-anchor-text][data-anchor-start]")) {
-      if (thread.dataset.threadOutOfDate === "true") continue
+      if (thread.dataset.anchorKind === "component" || thread.dataset.threadOutOfDate === "true") continue
       const start = Number.parseInt(thread.dataset.anchorStart, 10)
       const end = Number.parseInt(thread.dataset.anchorEnd, 10)
       if (!Number.isFinite(start) || !Number.isFinite(end) || start < from || end > to) continue

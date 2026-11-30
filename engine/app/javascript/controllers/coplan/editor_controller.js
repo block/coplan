@@ -581,7 +581,7 @@ export default class extends Controller {
     this.richEditor?.focusTitle()
   }
   comments() {
-    return Array.from(document.querySelectorAll('#plan-threads [data-anchor-text]:not([data-thread-out-of-date="true"])'), thread => ({
+    return Array.from(document.querySelectorAll('#plan-threads [data-anchor-text]:not([data-anchor-kind="component"], [data-thread-out-of-date="true"])'), thread => ({
       id: thread.id, text: thread.dataset.anchorText,
       occurrence: Number.parseInt(thread.dataset.anchorOccurrence || "0", 10) || 0,
       status: thread.dataset.threadStatus || "open"

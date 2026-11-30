@@ -8,6 +8,18 @@ module Coplan
       insert_all(rows) if rows.any?
     end
 
+    def self.sources_for(digests)
+      sources = where(id: digests).pluck(:id, :source).to_h
+      missing = digests - sources.keys
+      # Under repeatable read, a concurrent insert can win the primary-key
+      # race after this transaction took its snapshot. A locking read sees
+      # the committed row even before this revision's transaction ends.
+      if missing.any?
+        sources.merge!(where(id: missing).order(:id).lock.pluck(:id, :source).to_h)
+      end
+      sources
+    end
+
     def self.ransackable_attributes(_auth_object = nil)
       %w[id]
     end

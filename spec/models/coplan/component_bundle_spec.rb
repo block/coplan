@@ -15,14 +15,19 @@ RSpec.describe Coplan::ComponentBundle do
     end
     workers = 2.times.map do
       Thread.new do
-        ActiveRecord::Base.connection_pool.with_connection { described_class.transaction { described_class.pin([ entry ]) } }
+        ActiveRecord::Base.connection_pool.with_connection do
+          described_class.transaction do
+            described_class.pin([ entry ])
+            described_class.sources_for([ digest ])
+          end
+        end
       end
     end
     Timeout.timeout(10) { 2.times { ready.pop } }
     2.times { release << true }
     workers.each do |worker|
       expect(worker.join(10)).to be_present
-      worker.value
+      expect(worker.value).to eq(digest => source)
     end
     expect(described_class.where(id: digest).pluck(:source)).to eq([ source ])
   ensure

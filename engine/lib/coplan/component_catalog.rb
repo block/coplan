@@ -62,12 +62,12 @@ module Coplan
     end
 
     # Draft previews and older saved revisions carry inline source. New
-    # revisions pin digests. A single read supplies every frame in this render.
+    # revisions pin digests. Load the bundle sources together for the whole render.
     def self.sources(catalog)
       entries = catalog.values.flat_map(&:values)
       inline, pinned = entries.partition { |entry| entry.key?("source") }
       inline.to_h { |entry| entry.values_at("sha256", "source") }
-        .merge(ComponentBundle.where(id: pinned.pluck("sha256").uniq).pluck(:id, :source).to_h)
+        .merge(ComponentBundle.sources_for(pinned.pluck("sha256").uniq))
     end
 
     def self.resolve(attributes, snapshot)

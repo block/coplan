@@ -362,7 +362,7 @@ RSpec.describe "Interactive components", type: :system do
   end
 
   it "keeps repeated captions and source out of prose discussion and writing highlights" do
-    markdown = "# Demo\n\n::: {.component title=\"Later passage\"}\n\nroot.textContent = 'Later passage';\n\n:::\n\nLater passage\n"
+    markdown = "# Demo\n\n::: {.component title=\"Later passage\"}\n\nroot.textContent = 'Later passage';\n\n:::\n\nComponent notes.\n\nLater passage\n"
     plan = Coplan::Plans::Create.call(title: "Demo", content: markdown, user: author, actor_type: "human")
     visit plan_page_path(plan)
     find(".writing-provenance__trigger").click
@@ -387,8 +387,12 @@ RSpec.describe "Interactive components", type: :system do
     expect(plan.comment_threads.reload.sole.anchor_start).to eq(markdown.rindex("Later passage"))
     visit plan_page_path(plan)
     expect(page).to have_css("#plan-content-body p mark", text: "Later passage")
+    token = JSON.parse(find("button[data-source-target]", visible: :all)["data-source-target"]).fetch("token")
+    component_thread = plan.comment_threads.create!(created_by_user: author, plan_version: plan.current_plan_version, source_token: token)
+    create(:comment, comment_thread: component_thread, author_id: author.id)
     visit plan_edit_page_path(plan)
-    expect(page).to have_css(".inline-editor .ProseMirror p mark", text: "Later passage")
+    expect(page).to have_css(".inline-editor .ProseMirror p mark", text: "Later passage", wait: 20)
+    expect(page).to have_no_css(".inline-editor .ProseMirror p mark", text: "Component")
   end
 
   it "opens on the rendered component and runs edited JavaScript when Preview is chosen" do
