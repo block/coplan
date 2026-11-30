@@ -134,6 +134,7 @@ function applyContent(target, fragment, incomingRevision, changedKeys, sectionUp
   const viewport = captureViewport(target)
   const oldSections = snapshotSections(target, changedKeys)
   const deckPositions = captureDeckPositions(target)
+  target.dispatchEvent(new CustomEvent("coplan:before-content-replaced", { bubbles: true }))
   target.replaceChildren(fragment)
   restoreDeckPositions(target, deckPositions)
   if (incomingRevision) target.setAttribute("data-coplan--live-update-revision-value", String(incomingRevision))

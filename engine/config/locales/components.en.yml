@@ -14,6 +14,8 @@ en:
         discard: Discard annotation
         dom: DOM basics on MDN
         edit: Edit
+        error_block: 'Component error (block at line %{line}): %{message}'
+        error_line: 'Component error (line %{line}): %{message}'
         expand: Expand component
         guide_close: Close quick guide
         guide_title: "%{label} quick guide"

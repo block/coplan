@@ -206,6 +206,38 @@ RSpec.describe "Interactive components", type: :system do
     expect(page).to have_css("#new-comment-form textarea:focus")
   end
 
+  it "keeps component discussions available across a live revision while the panel is expanded" do
+    plan = Coplan::Plans::Create.call(content: source, user: author, actor_type: "human")
+    visit plan_page_path(plan)
+    figure = find("figure:has(iframe[title='Payment path'])")
+    figure.hover
+    figure.find('button[aria-label="Expand component"]').click
+    figure.find("button[data-source-target]").click
+    figure.find(".document-component__selection").send_keys(:enter)
+    expect(figure).to have_css(".source-comments textarea:focus")
+    page.evaluate_async_script(<<~JS, content_body_plan_path(plan))
+      const [url, done] = arguments
+      const response = await fetch(url)
+      const stream = document.createElement("turbo-stream")
+      stream.setAttribute("action", "coplan-replace-if-clean")
+      stream.setAttribute("target", "plan-content-body")
+      stream.setAttribute("data-revision", "#{plan.current_revision + 1}")
+      const template = document.createElement("template")
+      template.innerHTML = await response.text()
+      template.content.querySelector("figure:has(iframe[title='Payment path'])").remove()
+      stream.append(template)
+      document.body.append(stream)
+      done(true)
+    JS
+    expect(page).to have_no_css("iframe[title='Payment path']")
+    expect(page).to have_css(".source-comments", visible: :hidden, count: 1)
+    remaining = find("figure.document-component")
+    remaining.find(".document-component__tab").hover
+    remaining.find("button[data-source-target]").click
+    remaining.find(".document-component__selection").send_keys(:enter)
+    expect(page).to have_css(".source-comments textarea:focus")
+  end
+
   def comment_with_delayed_image
     plan = Coplan::Plans::Create.call(content: source, user: author, actor_type: "human")
     visit plan_page_path(plan)
@@ -361,8 +393,43 @@ RSpec.describe "Interactive components", type: :system do
     expect(page).to have_no_css("figure pre, figure figcaption", visible: :all)
   end
 
+  it "reports author and wrapper errors in the reader’s language with their Markdown locations" do
+    allow(Coplan.configuration).to receive(:ui_locales).and_return(%i[en es])
+    catalog = Coplan::ComponentCatalog.new
+    catalog.type("chart", source: "export function setup() { throw new Error('Missing series') }", bindings: [], example: "")
+    allow(Coplan.configuration).to receive(:component_catalog).and_return(catalog)
+    markdown = <<~MD
+      # Chart
+
+      ::: {.component title="Author"}
+
+      throw new Error("Missing %{line}");
+      :::
+
+      ::: {.component type="chart" title="Wrapper"}
+
+      root.textContent = "Ready";
+
+      :::
+    MD
+    plan = Coplan::Plans::Create.call(content: markdown, user: author, actor_type: "human")
+    visit plan_page_path(plan)
+    within_frame(find("iframe[title='Author']")) do
+      expect(page).to have_css('html[lang="en"] main', exact_text: "Component error (line 5): Missing %{line}")
+    end
+    within_frame(find("iframe[title='Wrapper']")) { expect(page).to have_text("Component error (block at line 8): Missing series") }
+    visit settings_root_path
+    select "Español", from: "Language"
+    expect(page).to have_css('html[lang="es"]')
+    visit plan_page_path(plan)
+    within_frame(find("iframe[title='Author']")) do
+      expect(page).to have_css('html[lang="es"] main', exact_text: "Error del componente (línea 5): Missing %{line}")
+    end
+    within_frame(find("iframe[title='Wrapper']")) { expect(page).to have_text("Error del componente (bloque en la línea 8): Missing series") }
+  end
+
   it "keeps repeated captions and source out of prose discussion and writing highlights" do
-    markdown = "# Demo\n\n::: {.component title=\"Later passage\"}\n\nroot.textContent = 'Later passage';\n\n:::\n\nComponent notes.\n\nLater passage\n"
+    markdown = "# Demo\n\n::: {.component title=\"Later passage\"}\n\nroot.textContent = 'Later passage';\n\n:::\n\nComponent notes.\n\nLater passage\n\nBase\n"
     plan = Coplan::Plans::Create.call(title: "Demo", content: markdown, user: author, actor_type: "human")
     visit plan_page_path(plan)
     find(".writing-provenance__trigger").click
@@ -393,6 +460,20 @@ RSpec.describe "Interactive components", type: :system do
     visit plan_edit_page_path(plan)
     expect(page).to have_css(".inline-editor .ProseMirror p mark", text: "Later passage", wait: 20)
     expect(page).to have_no_css(".inline-editor .ProseMirror p mark", text: "Component")
+    paragraph = find(".ProseMirror > p", exact_text: "Base")
+    page.execute_script(<<~JS, paragraph)
+      const range = document.createRange(); range.selectNodeContents(arguments[0].firstChild);
+      const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range);
+      arguments[0].dispatchEvent(new MouseEvent("mouseup", {bubbles: true}));
+    JS
+    find(".comment-popover__action").click
+    within("#new-comment-form") do
+      expect(find('input[name="comment_thread[anchor_occurrence]"]', visible: :all).value).to eq("1")
+      fill_in "comment_thread[body_markdown]", with: "Discuss the Base paragraph."
+      click_button "Comment"
+    end
+    expect(page).to have_no_css("#new-comment-form", visible: true)
+    expect(plan.comment_threads.find_by!(anchor_text: "Base").anchor_start).to eq(markdown.rindex("Base"))
   end
 
   it "opens on the rendered component and runs edited JavaScript when Preview is chosen" do

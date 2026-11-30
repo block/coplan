@@ -14,6 +14,8 @@ es:
         discard: Descartar anotación
         dom: Introducción al DOM en MDN
         edit: Editar
+        error_block: 'Error del componente (bloque en la línea %{line}): %{message}'
+        error_line: 'Error del componente (línea %{line}): %{message}'
         expand: Ampliar componente
         guide_close: Cerrar la guía rápida
         guide_title: Guía rápida de %{label}

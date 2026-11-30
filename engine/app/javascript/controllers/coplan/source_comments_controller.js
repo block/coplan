@@ -34,7 +34,6 @@ export default class extends Controller {
 
   beforeCache() {
     this.dismiss()
-    this.panelHome.after(this.panelTarget)
   }
 
   key(event) {
@@ -290,6 +289,7 @@ export default class extends Controller {
     this.saveReplyDrafts()
     this.clearBrowse()
     try { this.panelTarget.hidePopover() } catch {}
+    if (this.panelHome.nextSibling !== this.panelTarget) this.panelHome.after(this.panelTarget)
     this.clearAnnotation()
     this.selection = null
     this.openThreadIds = new Set()
@@ -303,7 +303,10 @@ export default class extends Controller {
   expanderClosing(event) {
     if (!event.target.contains(this.panelTarget) && !event.target.contains(this.browseTarget)) return
     this.dismiss()
-    this.panelHome.after(this.panelTarget)
+  }
+
+  beforeContentReplaced(event) {
+    if (event.target.contains(this.panelTarget)) this.dismiss(null, false)
   }
 
   submitted(event) {
@@ -345,7 +348,6 @@ export default class extends Controller {
     this.dismiss()
     this.showingOutdated = true
     this.composerTarget.hidden = true
-    this.panelHome.after(this.panelTarget)
     this.renderDiscussions()
     this.panelTarget.showPopover()
     this.positionPanel()

@@ -66,7 +66,13 @@ export default class extends Controller {
     }
     const libraries = Object.fromEntries(Object.entries(program.libraries).map(([name, digest]) => [name, bundle(digest)]))
     const wrapper = program.wrapper && {bindings: program.wrapper.bindings, source: bundle(program.wrapper.sha256)}
-    this.port.postMessage({...program, libraries, wrapper, theme: this.theme()})
+    // The frame fills in these values after it runs the program.
+    const placeholders = {line: "%{line}", message: "%{message}"}
+    const diagnostics = {
+      line: t("coplan.client.components.error_line", placeholders),
+      block: t("coplan.client.components.error_block", placeholders)
+    }
+    this.port.postMessage({...program, libraries, wrapper, theme: this.theme(), locale: document.documentElement.lang, diagnostics})
   }
 
   textSelection(region, start) {
