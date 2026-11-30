@@ -124,7 +124,7 @@
       const line = frame && Number.parseInt(frame, 10)
       const exact = Number.isInteger(line)
       const format = exact ? data.diagnostics.line : data.diagnostics.block
-      const values = {line: exact ? startLine + line - 2 : startLine - 1, message: error?.message ?? String(error)}
+      const values = {line: exact ? startLine + line - 2 : startLine - 1, message: error?.message || String(error)}
       root.textContent = format.replace(/%\{(line|message)\}/g, (_, key) => values[key])
     }
     const reportSize = () => port.postMessage({height: Math.ceil(root.getBoundingClientRect().height)})

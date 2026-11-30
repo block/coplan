@@ -396,7 +396,7 @@ RSpec.describe "Interactive components", type: :system do
   it "reports author and wrapper errors in the reader’s language with their Markdown locations" do
     allow(Coplan.configuration).to receive(:ui_locales).and_return(%i[en es])
     catalog = Coplan::ComponentCatalog.new
-    catalog.type("chart", source: "export function setup() { throw new Error('Missing series') }", bindings: [], example: "")
+    catalog.type("chart", source: "export function setup() { throw new TypeError() }", bindings: [], example: "")
     allow(Coplan.configuration).to receive(:component_catalog).and_return(catalog)
     markdown = <<~MD
       # Chart
@@ -417,7 +417,7 @@ RSpec.describe "Interactive components", type: :system do
     within_frame(find("iframe[title='Author']")) do
       expect(page).to have_css('html[lang="en"] main', exact_text: "Component error (line 5): Missing %{line}")
     end
-    within_frame(find("iframe[title='Wrapper']")) { expect(page).to have_text("Component error (block at line 8): Missing series") }
+    within_frame(find("iframe[title='Wrapper']")) { expect(page).to have_text("Component error (block at line 8): TypeError") }
     visit settings_root_path
     select "Español", from: "Language"
     expect(page).to have_css('html[lang="es"]')
@@ -425,7 +425,7 @@ RSpec.describe "Interactive components", type: :system do
     within_frame(find("iframe[title='Author']")) do
       expect(page).to have_css('html[lang="es"] main', exact_text: "Error del componente (línea 5): Missing %{line}")
     end
-    within_frame(find("iframe[title='Wrapper']")) { expect(page).to have_text("Error del componente (bloque en la línea 8): Missing series") }
+    within_frame(find("iframe[title='Wrapper']")) { expect(page).to have_text("Error del componente (bloque en la línea 8): TypeError") }
   end
 
   it "keeps repeated captions and source out of prose discussion and writing highlights" do
