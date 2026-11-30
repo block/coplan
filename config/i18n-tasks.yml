@@ -12,6 +12,7 @@ data:
 search:
   paths:
     - engine/app
+    - engine/lib
     - app
   only: ["*.rb", "*.erb", "*.js"]
   prism: ruby
