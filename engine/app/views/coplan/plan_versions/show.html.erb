@@ -1,5 +1,5 @@
 <% use_coplan_client_messages(:components, :reader) %>
-<p class="mb-md"><%= link_to t("coplan.versions.messages.back_to_history"), plan_history_browse_path(@plan) %></p>
+<p class="mb-md"><%= link_to t("coplan.versions.messages.back_to_history"), plan_history_browse_path(@plan, from: @first_version.revision, to: @version.revision) %></p>
 
 <div class="page-header">
   <div>
@@ -23,7 +23,11 @@
 
 <% if @diff %>
   <div class="card mb-md">
-    <h3><%= t("coplan.interface.changes_since_version", revision: @version.revision - 1) %></h3>
+    <% if @previous_version %>
+      <h3><%= t("coplan.versions.changes_from_version", from: @previous_version.revision, to: @version.revision) %></h3>
+    <% else %>
+      <h3><%= t("coplan.versions.changes_from_empty_document", to: @version.revision) %></h3>
+    <% end %>
     <div class="diff-view">
       <%= @diff.to_s(:html).html_safe %>
     </div>

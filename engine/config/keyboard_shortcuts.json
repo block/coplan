@@ -36,6 +36,15 @@
       {"id":"toggle","keys":["t"]}
     ]
   },
+  "history": {
+    "group": "history",
+    "bindings": [
+      {"id":"older","keys":["ArrowDown","j"]},
+      {"id":"newer","keys":["ArrowUp","k"]},
+      {"id":"extend-older","keys":["Shift+ArrowDown"]},
+      {"id":"extend-newer","keys":["Shift+ArrowUp"]}
+    ]
+  },
   "comments": {
     "group": "review_comments",
     "overlays": [".thread-popover"],

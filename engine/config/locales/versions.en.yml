@@ -2,9 +2,18 @@
 en:
   coplan:
     versions:
+      changes_from_empty_document: Changes from an empty document to v%{to}
+      changes_from_version: Changes from v%{from} to v%{to}
+      compare_versions: Compare versions
       contents: Contents
       exact_markdown_source_sha_256: Exact Markdown source · SHA-256
-      initial_version_no_previous_version: Initial version — no previous version to compare.
+      from: From
+      lines_added:
+        one: "%{count} line added"
+        other: "%{count} lines added"
+      lines_removed:
+        one: "%{count} line removed"
+        other: "%{count} lines removed"
       messages:
         added_attachment: 'Added attachment '
         added_reference: 'Added reference '
@@ -26,6 +35,9 @@ en:
         requested_a_review_from: 'Requested a review from '
         restored_from_archive: Restored from archive
         status: 'Status: '
-        view_full_version: View full version →
         withdrew_the_review_request_for: 'Withdrew the review request for '
+      no_text_changed: No document text changed across these revisions.
+      retry_comparison: Retry comparison
       this_snapshot_records_markdown_source: This snapshot records Markdown source only. The title above is current metadata. Attachments, linked or embedded content, and child plans are not part of this approval.
+      to: To
+      version_differences: Version differences

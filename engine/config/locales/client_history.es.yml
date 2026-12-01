@@ -1,0 +1,9 @@
+---
+es:
+  coplan:
+    client:
+      history:
+        comparison_error: No se pudo cargar la comparación. Inténtalo de nuevo.
+        empty_document: Documento vacío
+        loading_comparison: Cargando comparación…
+        view_version: Ver v%{revision}

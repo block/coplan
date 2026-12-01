@@ -15,7 +15,6 @@ en:
       attention_count: Needs attention (%{count})
       by_author_html: by %{author}
       changes_requested_review: Changes requested
-      changes_since_version: Changes from v%{revision}
       changes_version: Changes requested on v%{revision}
       classic_description: Lexend, glass panels and the document card.
       classic_name: Classic
