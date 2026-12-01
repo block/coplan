@@ -844,6 +844,7 @@
   padding-top: var(--space-md);
   font-size: var(--text-sm);
   color: var(--color-text-muted);
+  overflow-wrap: anywhere;
 }
 
 .markdown-rendered section[data-footnotes] .footnotes-title {
@@ -931,6 +932,7 @@
   color: var(--color-text-muted);
   font-size: var(--text-sm);
   line-height: 1.55;
+  overflow-wrap: anywhere;
 }
 
 .reference-preview__body p {
@@ -939,7 +941,6 @@
 
 .reference-preview__body a {
   color: var(--color-primary);
-  overflow-wrap: anywhere;
 }
 
 .reference-preview__body .reference-preview__source {
