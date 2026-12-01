@@ -40,6 +40,6 @@ en:
         source: Source
         type: Type
         types: Component types
-        unknown_library: 'Unknown component library: %{name}'
+        unknown_library: 'Unknown JavaScript module: %{name}'
         unknown_type: 'Unknown component type: %{name}'
         view: Component view

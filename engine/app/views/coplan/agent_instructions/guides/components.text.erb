@@ -16,13 +16,11 @@ root.append(button);
 
 Each reader starts with fresh state. A component can respond to input and animate inside its frame. The frame isolates the script from the surrounding document and its session. Its policy blocks fetch requests, remote scripts and images, form submissions, and parent navigation. Complete network isolation depends on the reader’s browser and the site’s frame policy. Include the data your program needs in its source and use only data intended for its readers. The appearance follows the reader's theme. Use `--coplan-text`, `--coplan-text-muted`, `--coplan-surface`, `--coplan-surface-muted`, `--coplan-border`, and `--coplan-primary` for custom colors.
 
-Select rendered HTML or SVG text and choose Comment or press C. You can start typing while the preview loads. Posting waits briefly for the image. The discussion records the selected words (up to 4,096 characters), their visible bounds, and a PNG when capture is available. The thread belongs to the component in the document. Inputs and editable text keep their own keyboard behavior. Use the corner Comment control for a picture, a canvas, or an area.
-
-Text comments are on by default. A host type can set `text_comments: false` when registered. Use `text-comments="on"` or `text-comments="off"` on a component marker to override its type for that block.
+Coplan handles comments on rendered HTML and SVG text. Canvas drawings support point and area comments. Text comments are enabled by default in Base. Use `text-comments="on"` or `text-comments="off"` on the marker to override the type’s setting. See the [comments guide](<%= @base %>/agent-instructions/comments) for the selection coordinates, quoted text, and image attachments.
 
 ## Available component types
 
-A **type** gives the script named objects and can render the result after the script finishes. Base is the built-in type. It uses plain JavaScript and omits the type attribute. Hosts can register additional types. Add an optional ID such as `#retry-path` for a deep link. In the visual editor, choose + → Component → a type. The new block opens in Edit with its starter code. Open Quick guide beside the type selector for the examples below.
+A **type** gives the script named objects and can render the result after the script finishes. Base is the built-in type. It uses plain JavaScript and omits the type attribute. The table lists every type available here. Add an optional ID such as `#retry-path` for a deep link. In the visual editor, choose + → Component → a type. The new block opens in Edit with its starter code. Open Quick guide beside the type selector for the examples below.
 
 <%= raw Coplan::ComponentCatalog::ROOT_GUIDE.sub("<main>", "`<main>`") %> [DOM basics on MDN](<%= Coplan::ComponentCatalog::DOM_REFERENCE_URL %>)
 
@@ -55,10 +53,10 @@ A **type** gives the script named objects and can render the result after the sc
 <% end -%>
 ## JavaScript modules
 
-A **module** is bundled JavaScript that your script can import. Use the exact keys registered by your host in the Markdown attribute `uses`, separated by spaces. If the host registers `backoff@1`, for example, `uses="backoff@1"` makes `await import("backoff")` available. A type includes the modules listed in its table row. Each saved document version retains the module code it used.
+A **module** is bundled JavaScript that your script can import. List module keys in the Markdown attribute `uses`, separated by spaces. For example, if the table below includes `backoff@1`, `uses="backoff@1"` makes `await import("backoff")` available. A type includes the modules listed in its table row. Each saved document version retains the module code it used.
 
 <% if catalog.libraries.any? -%>
-The editor’s Modules picker offers additional libraries.
+Choose optional modules from this table or from the Modules picker in the editor.
 
 | Module key for `uses` | Name for `await import()` |
 |---|---|
@@ -67,7 +65,7 @@ The editor’s Modules picker offers additional libraries.
 <% end -%>
 
 <% else -%>
-This host has no registered component modules.
+No JavaScript modules are available here.
 <% end -%>
 
 <% if catalog.types.any? || catalog.libraries.any? -%>

@@ -298,7 +298,7 @@ RSpec.describe "Document components", type: :request do
     sign_in_as(user)
     catalog.library("units@2", source: "export const version = 2", example: "version")
     post preview_draft_plans_path, params: { content: content.sub("maths@1", "missing@1") }
-    expect(response.body).to include("Unknown component library: missing@1", "showDelay")
+    expect(response.body).to include("Unknown JavaScript module: missing@1", "showDelay")
     expect(response.body).not_to include("<iframe")
     post preview_draft_plans_path, params: { content: content.sub("maths@1", "units@2") }
     expect(response.body).to include("Conflicting versions of units")

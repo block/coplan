@@ -40,6 +40,6 @@ es:
         source: Código fuente
         type: Tipo
         types: Tipos de componentes
-        unknown_library: 'Biblioteca de componentes desconocida: %{name}'
+        unknown_library: 'Módulo de JavaScript desconocido: %{name}'
         unknown_type: 'Tipo de componente desconocido: %{name}'
         view: Vista del componente
