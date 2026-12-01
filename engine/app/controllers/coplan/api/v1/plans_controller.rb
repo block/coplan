@@ -293,7 +293,8 @@ module Coplan
               owner: {
                 type: library.owner_type.demodulize.underscore,
                 id: library.owner_id,
-                name: library.owner.respond_to?(:name) ? library.owner.name : nil
+                name: library.owner.respond_to?(:name) ? library.owner.name : nil,
+                username: library.owner.respond_to?(:username) ? library.owner.username : nil
               },
               writable: library.writable_by?(current_user),
               folder_id: placement.folder_id,

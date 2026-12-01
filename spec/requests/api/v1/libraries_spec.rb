@@ -1,7 +1,7 @@
 require "rails_helper"
 
 RSpec.describe "Api::V1::Libraries", type: :request do
-  let(:alice) { create(:coplan_user) }
+  let(:alice) { create(:coplan_user, username: "alice") }
   let(:bob) { create(:coplan_user) }
   let(:alice_token) { create(:api_token, user: alice, raw_token: "test-token-alice") }
   let(:bob_token) { create(:api_token, user: bob, raw_token: "test-token-bob") }
@@ -25,8 +25,14 @@ RSpec.describe "Api::V1::Libraries", type: :request do
       mine = libraries.find { |l| l["id"] == alice.library.id }
       other = libraries.find { |l| l["id"] == bob.library.id }
       expect(mine["writable"]).to be(true)
-      expect(mine["owner"]["name"]).to eq(alice.name)
+      expect(mine["owner"]).to eq(
+        "type" => "user",
+        "id" => alice.id,
+        "name" => alice.name,
+        "username" => "alice"
+      )
       expect(other["writable"]).to be(false)
+      expect(other["owner"]["username"]).to be_nil
     end
   end
 
@@ -43,6 +49,12 @@ RSpec.describe "Api::V1::Libraries", type: :request do
 
       expect(json["id"]).to eq(alice.library.id)
       expect(json["writable"]).to be(true)
+      expect(json["owner"]).to eq(
+        "type" => "user",
+        "id" => alice.id,
+        "name" => alice.name,
+        "username" => "alice"
+      )
 
       root_json = json["folders"].find { |f| f["id"] == root.id }
       sub_json = json["folders"].find { |f| f["id"] == sub.id }
@@ -69,6 +81,7 @@ RSpec.describe "Api::V1::Libraries", type: :request do
       get api_v1_library_path(bob.library), headers: headers
       json = JSON.parse(response.body)
       expect(json["writable"]).to be(false)
+      expect(json["owner"]["username"]).to be_nil
       expect(json).not_to have_key("unfiled_count")
       expect(json).not_to have_key("recent_activity")
     end

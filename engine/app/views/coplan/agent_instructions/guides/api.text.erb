@@ -114,7 +114,7 @@ A review response returns 409 with `code: review_version_changed` for a stale re
 
 | Method and path | Purpose | Guide |
 |---|---|---|
-| `GET /api/v1/library` | Your principal's folder tree with descriptions and counts. | creating |
+| `GET /api/v1/library` | Your principal's library (`owner` with `type`, `id`, `name`, `username`) and folder tree with descriptions and counts. | creating |
 | `GET /api/v1/library/contents` | All plans in the library, with summaries. | organizing |
 | `POST /api/v1/library/organize` | Batch folder and plan moves, with `dry_run`. | organizing |
 | `GET /api/v1/library/events` | The library's change log. | organizing |

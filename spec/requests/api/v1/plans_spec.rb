@@ -838,6 +838,7 @@ RSpec.describe "Api::V1::Plans", type: :request do
     # Still an array — a plan has one location or none, and clients
     # already iterate it.
     it "returns the one library the plan is filed in" do
+      alice.update!(username: "alice")
       published = create(:plan, :considering, created_by_user: alice)
       alice_folder = create(:folder, name: "Mine", description: "Alice's shelf", created_by_user: alice)
       Coplan::Plans::Place.call(plan: published, folder: alice_folder, actor: alice)
@@ -850,7 +851,12 @@ RSpec.describe "Api::V1::Plans", type: :request do
       expect(location["folder_path"]).to eq("Mine")
       expect(location["folder_description"]).to eq("Alice's shelf")
       expect(location["writable"]).to be(true)
-      expect(location["owner"]["name"]).to eq(alice.name)
+      expect(location["owner"]).to eq(
+        "type" => "user",
+        "id" => alice.id,
+        "name" => alice.name,
+        "username" => "alice"
+      )
       expect(location["placed_by"]).to eq(alice.name)
     end
 
