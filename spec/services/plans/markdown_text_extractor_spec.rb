@@ -56,4 +56,37 @@ RSpec.describe Coplan::Plans::MarkdownTextExtractor do
 
     expect(content).not_to have_received(:[])
   end
+
+  [ "\n", "\r\n" ].each do |newline|
+    it "preserves anchors in mixed Unicode, entities and HTML with #{newline.inspect} line endings" do
+      markdown = <<~MD.gsub("\n", newline)
+        # Café 👩‍💻
+
+        é and 日本語 with `naïve code`, &amp; and &#x1F600; and \\*escaped\\*.[^note]
+
+        <p>Ünicode <b>HTML &amp; emoji 😃</b></p>
+
+        ```
+        fenced ✓ code
+        ```
+
+        [^note]: Footnote — text.
+      MD
+      ascii = markdown.each_char.map { |char| char.ascii_only? ? char : "x" }.join
+      stripped, positions, spans = described_class.call(markdown, source_spans: true)
+      _, ascii_positions, ascii_spans = described_class.call(ascii, source_spans: true)
+
+      expect(stripped).to include("Café 👩‍💻", "é and 日本語", "naïve code", "& and 😀", "*escaped*", "Ünicode HTML & emoji 😃", "fenced ✓ code")
+      expect(positions).to eq(ascii_positions)
+      expect(spans).to eq(ascii_spans)
+      expect(spans.length).to eq(stripped.length)
+      stripped.each_char.with_index do |char, index|
+        first, last = spans.fetch(index)
+        next if first.negative?
+
+        raw = markdown[first...last]
+        expect(raw).to eq(char).or(satisfy { |text| text.start_with?("&", "\\", "[^") })
+      end
+    end
+  end
 end

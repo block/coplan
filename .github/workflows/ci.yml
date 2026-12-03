@@ -65,12 +65,18 @@ jobs:
       - name: Run non-browser tests
         run: bundle exec rspec --exclude-pattern 'spec/system/**/*_spec.rb' --seed "$((GITHUB_RUN_ID % 65536))" --format progress --format json --out tmp/rspec-results.json
 
+      - name: Check large-document performance
+        timeout-minutes: 3
+        run: bin/performance
+
       - name: Preserve test reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: rspec-mysql-${{ github.run_attempt }}
-          path: tmp/rspec-results.json
+          path: |
+            tmp/rspec-results.json
+            tmp/performance/
           retention-days: 30
 
   # Hosts may run the engine on PostgreSQL, so non-browser specs run there too.
