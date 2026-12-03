@@ -174,7 +174,8 @@ module Coplan
           {
             type: library.owner_type.demodulize.underscore,
             id: library.owner_id,
-            name: owner.respond_to?(:name) ? owner.name : nil
+            name: owner.respond_to?(:name) ? owner.name : nil,
+            username: owner.respond_to?(:username) ? owner.username : nil
           }
         end
 

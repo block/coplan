@@ -20,7 +20,7 @@ Use folders for where a plan lives, and tags for what it is about. `move_by_tag`
 <%= @curl %> "<%= @base %>/api/v1/library" | jq .
 ```
 
-This returns your principal's library: each folder's `id`, `name`, `description`, `path` (such as `"Team EBT/Q3"`), `plans_count` (plans directly in it), and `total_plans_count` (including subfolders). It also returns `unfiled_count` (your principal's plans with no folder), `top_tags`, and `recent_activity`. The `description` says what the owner meant. Trust it more than the folder name.
+This returns your principal's library: `owner` (`type`, `id`, `name`, `username`), each folder's `id`, `name`, `description`, `path` (such as `"Team EBT/Q3"`), `plans_count` (plans directly in it), and `total_plans_count` (including subfolders). It also returns `unfiled_count` (your principal's plans with no folder), `top_tags`, and `recent_activity`. The `description` says what the owner meant. Trust it more than the folder name.
 
 `GET <%= @base %>/api/v1/libraries` lists all libraries with a `writable` flag. `GET <%= @base %>/api/v1/libraries/$LIBRARY_ID` reads one. You can change only writable libraries.
 
@@ -93,7 +93,7 @@ With `"dry_run": true`, Coplan runs the whole batch, reports what would happen (
 <%= @curl %> "<%= @base %>/api/v1/plans/$PLAN_ID/locations" | jq .
 ```
 
-This returns an array with zero or one entry: `library_name`, `owner`, `folder_path`, `folder_description`, `placed_by`, and `writable` (whether your principal can change that library).
+This returns an array with zero or one entry: `library_name`, `owner` (`type`, `id`, `name`, `username`), `folder_path`, `folder_description`, `placed_by`, and `writable` (whether your principal can change that library).
 
 ## The audit log
 
