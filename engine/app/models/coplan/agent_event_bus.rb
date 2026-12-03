@@ -15,16 +15,23 @@ module Coplan
   #    delivery mechanism.
   #
   # 2. **Thread starvation.** Every held connection (SSE *or* long-poll)
-  #    occupies a Rack thread for its whole life, and RAILS_MAX_THREADS is
-  #    small. Without a budget, a handful of attached agents make the app
-  #    stop serving pages. `with_slot` caps concurrent held connections and
-  #    leaves RESERVED_THREADS free for ordinary requests; callers that
-  #    don't get a slot degrade (long-poll answers immediately, SSE is
-  #    refused with Retry-After) instead of queueing behind agents.
+  #    occupies a Puma request thread for its whole life. Without a
+  #    budget, a handful of attached agents make the app stop serving
+  #    pages. `with_slot` caps concurrent held connections per process;
+  #    callers that don't get a slot degrade (long-poll answers
+  #    immediately, SSE is refused with Retry-After) instead of queueing
+  #    behind agents.
+  #
+  #    The cap is a fixed number per process. It used to be derived from
+  #    RAILS_MAX_THREADS (all threads but two), but that variable need not
+  #    match Puma's real pool: a host that sizes Puma in its own config and
+  #    leaves RAILS_MAX_THREADS unset got a cap of 1 by accident, and
+  #    setting RAILS_MAX_THREADS=10 would have let waits park 8 of 10
+  #    threads. The cap is now that same 1, chosen on purpose.
   class AgentEventBus
-    # Threads kept free for ordinary web traffic no matter how many agents
-    # are attached.
-    RESERVED_THREADS = 2
+    # Request threads one process will park on agent waits, unless the
+    # host sets COPLAN_MAX_AGENT_STREAMS.
+    DEFAULT_CAPACITY = 1
 
     # How long a waiter sleeps before re-checking the database anyway, to
     # catch events published by another process.
@@ -55,8 +62,7 @@ module Coplan
       configured = ENV["COPLAN_MAX_AGENT_STREAMS"]
       return configured.to_i.clamp(0, 10_000) if configured.present?
 
-      threads = ENV.fetch("RAILS_MAX_THREADS", 3).to_i
-      [ threads - RESERVED_THREADS, 1 ].max
+      DEFAULT_CAPACITY
     end
 
     attr_reader :capacity

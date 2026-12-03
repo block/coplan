@@ -285,6 +285,27 @@ RSpec.describe "Agent Instructions", type: :request do
         expect(response.body).to include(%(authority: "principal"))
         expect(response.body).to include(%(authority: "collaborator"))
       end
+
+      # Each process parks only AgentEventBus.capacity waits, so agents
+      # must expect a throttled answer and not mistake it for a full wait.
+      it "tells agents what to do when every wait slot is taken" do
+        get agent_instructions_guide_path(guide: "live")
+        expect(response.body).to include(%("throttled": true))
+        expect(response.body).to include("Do not count a throttled response as a full wait.")
+        expect(response.body).to include("`503` and a `Retry-After` header")
+      end
+
+      it "keeps the foreground wait loops from spinning on throttled answers" do
+        %w[live/amp live/claude-code].each do |guide|
+          get agent_instructions_guide_path(guide: guide)
+          expect(response.body).to include('jq .throttled)" = true ]; then sleep 5'), guide
+        end
+
+        # A fixed count of polls would end the watch early when polls
+        # return at once, so the Amp loop is bounded by time.
+        get agent_instructions_guide_path(guide: "live/amp")
+        expect(response.body).to include("END=$((SECONDS + 600))")
+      end
     end
   end
 

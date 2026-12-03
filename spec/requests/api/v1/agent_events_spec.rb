@@ -402,6 +402,27 @@ RSpec.describe "Api::V1::AgentEvents", type: :request do
       expect(JSON.parse(response.body)["fallback"]).to include("long-poll")
     end
 
+    it "throttles a long-poll once every parked slot in the process is taken" do
+      bus = Coplan::AgentEventBus.new(capacity: 1)
+      allow(Coplan::AgentEventBus).to receive(:instance).and_return(bus)
+
+      bus.with_slot do |held_by_another_agent|
+        expect(held_by_another_agent).to be(true)
+
+        started = Time.current
+        get api_v1_agent_events_path, params: { wait: 20 }, headers: agent_headers
+
+        expect(Time.current - started).to be < 5
+        body = JSON.parse(response.body)
+        expect(body["throttled"]).to be(true)
+        # A throttled answer still delivers whatever is ready.
+        expect(body["events"].map { |event| event["type"] }).to eq([ "comment.created" ])
+      end
+
+      get api_v1_agent_events_path, params: { wait: 0 }, headers: agent_headers
+      expect(JSON.parse(response.body)).not_to have_key("throttled")
+    end
+
     it "signals waiters when an event is published" do
       allow(Coplan::AgentEventBus).to receive(:signal)
 
