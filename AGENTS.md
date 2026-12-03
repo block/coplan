@@ -118,6 +118,13 @@ expanded table/diagram, and editing surfaces:
 
 - **RSpec** with `rspec-rails`
 - Run the full suite: `bundle exec rspec`
+- Changes to document parsing, extraction, anchoring or rendering also run
+  `bin/performance` with an isolated test database. See [docs/PERFORMANCE.md](docs/PERFORMANCE.md)
+  for CI budgets and report-only workloads. Use `--large` and measure peak memory
+  when adding document-sized buffers, maps or caches.
+- A performance regression fix should add a synthetic reproducer and demonstrate
+  that its check fails before the fix and passes after it. Preserve output and
+  anchor correctness. Do not raise a budget just to make a regression pass.
 - Spec files mirror app structure: `spec/models/`, `spec/requests/`, `spec/services/`, `spec/helpers/`
 - Use **FactoryBot** (`factory_bot_rails`) — factories live in `spec/factories/`
 - Every model, service object, and controller action should have specs

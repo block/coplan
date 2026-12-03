@@ -1,0 +1,25 @@
+#!/usr/bin/env ruby
+# A bounded CI regression gate plus an optional multi-million-character profile.
+ENV["RAILS_ENV"] ||= "test"
+abort "Use RAILS_ENV=test with a dedicated test DATABASE_URL" unless ENV["RAILS_ENV"] == "test"
+require_relative "../config/environment"
+require_relative "../script/performance/large_documents"
+abort "Usage: bin/performance [--large]" unless (ARGV - [ "--large" ]).empty?
+path = Rails.root.join("tmp/performance/large-documents.json")
+FileUtils.mkdir_p(path.dirname)
+$stdout.sync = true
+last_workload = nil
+report = LargeDocumentPerformance.run(large: ARGV.include?("--large")) do |progress|
+  workload = progress.fetch(:current_workload)
+  puts "Starting: #{workload}" unless workload == last_workload
+  last_workload = workload
+  # Keep completed measurements even if a later workload raises or CI times out.
+  File.write("#{path}.tmp", JSON.pretty_generate(progress) + "\n")
+  File.rename("#{path}.tmp", path)
+end
+report.fetch(:extraction).each do |name, sample|
+  puts "#{name}: #{sample.fetch(:characters)} characters, #{sample.fetch(:median_cpu_seconds).round(3)}s CPU, #{sample.fetch(:median_allocated_objects)} allocations"
+end
+puts "Report: #{path} (rendering is diagnostic, not gated)"
+abort report.fetch(:failures).join("\n") if report.fetch(:failures).any?
+puts "Extraction performance and anchor checks passed."
