@@ -49,16 +49,35 @@ module Coplan
 
       # Builds a map from byte offset to character index. Commonmarker reports
       # source positions using byte-based columns, but Ruby string indexing
-      # uses character positions.
+      # uses character positions. For a source that isn't pure ASCII it also
+      # records each character's byte offset, for source_chars.
       def build_byte_to_char_map
         map = {}
+        @char_bytes = @content.ascii_only? ? nil : []
         byte_offset = 0
         @content.each_char.with_index do |char, char_idx|
           map[byte_offset] = char_idx
           map[byte_offset + char.bytesize - 1] = char_idx if @source_spans
+          @char_bytes << byte_offset if @char_bytes
           byte_offset += char.bytesize
         end
+        @char_bytes << byte_offset if @char_bytes
         map
+      end
+
+      # `@content[first..last]`, without the scan from the start of the string
+      # that Ruby needs to find a character index once a string holds a
+      # single non-ASCII character. Called once per text node, that scan made
+      # extraction quadratic in document size.
+      def source_chars(first, last)
+        return @content[first..last] unless @char_bytes && first.is_a?(Integer) && last.is_a?(Integer) && first >= 0 && last >= 0
+
+        length = @char_bytes.length - 1
+        return nil if first > length
+        return +"" if first == length || last < first
+
+        start = @char_bytes[first]
+        @content.byteslice(start, @char_bytes[[ last, length - 1 ].min + 1] - start)
       end
 
       # Builds an array mapping 1-based line numbers to byte offsets.
@@ -194,7 +213,7 @@ module Coplan
       end
 
       def decoded_source(first, last, markdown_escapes: true)
-        raw = @content[first..last].to_s.chars
+        raw = source_chars(first, last).to_s.chars
         decoded, spans, cursor = +"", [], 0
         while cursor < raw.length
           length, value = 1, raw[cursor]
@@ -231,7 +250,7 @@ module Coplan
           @source_lines.fetch(pos[:start_line] - 1).byteslice(0, pos[:start_column] - 1).length
         last = @source_line_offsets.fetch(pos[:end_line] - 1) +
           @source_lines.fetch(pos[:end_line] - 1).byteslice(0, pos[:end_column]).length
-        raw = @content[first...last]
+        raw = source_chars(first, last - 1)
         safe = ApplicationController.helpers.sanitize(raw, tags: MarkdownHelper::ALLOWED_TAGS, attributes: MarkdownHelper::ALLOWED_ATTRIBUTES)
         visible = Nokogiri::HTML5.fragment(safe.to_s).text
         return if visible.empty?
@@ -258,14 +277,14 @@ module Coplan
       def append_source_span(char, position)
         return unless @source_spans
 
-        @source_spans << (position && @content[position] == char ? [ position, position + 1 ] : [ -1, -1 ])
+        @source_spans << (position && source_chars(position, position) == char ? [ position, position + 1 ] : [ -1, -1 ])
       end
 
       def append_inline_code(node, lines, bytes, stripped, positions)
         pos = node.source_position
         first = bytes[lines[pos[:start_line]] + pos[:start_column] - 1]
         last = bytes[lines[pos[:end_line]] + pos[:end_column] - 1]
-        chars = @content[first..last].chars.each_with_index.to_a
+        chars = source_chars(first, last).chars.each_with_index.to_a
         left, right = 0, chars.length
         left += 1 while chars[left]&.first == "`"
         right -= 1 while right > left && chars[right - 1]&.first == "`"
@@ -343,7 +362,7 @@ module Coplan
         end_char = byte_to_char[line_byte_offsets[pos[:end_line]] + pos[:end_column] - 1]
         return [ "", nil ] unless start_char && end_char
 
-        label = @content[start_char..end_char].to_s.delete_prefix("[^").delete_suffix("]")
+        label = source_chars(start_char, end_char).to_s.delete_prefix("[^").delete_suffix("]")
         number = (@footnote_numbers[label] ||= @footnote_numbers.size + 1)
         [ number.to_s, [ start_char, end_char + 1 ] ]
       end
