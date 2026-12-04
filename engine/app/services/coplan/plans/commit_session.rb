@@ -38,6 +38,7 @@ module Coplan
       def call
         raise SessionNotOpenError, "Session is not open" unless @session.open?
 
+        prepared = prepare_diff if Coplan.configuration.prepare_document_writes
         plan = @session.plan
 
         ActiveRecord::Base.transaction do
@@ -116,7 +117,13 @@ module Coplan
           end
 
           new_revision = plan.current_revision + 1
-          diff = Diffy::Diff.new(current_content, new_content).to_s
+          diff = if prepared && prepared[:version_id] == plan.current_plan_version_id &&
+              prepared[:title] == plan.title && prepared[:draft] == @session.draft_content &&
+              prepared[:operations] == @session.operations_json && @session.base_revision == plan.current_revision
+            prepared[:diff]
+          else
+            Diffy::Diff.new(current_content, new_content).to_s
+          end
 
           version = PlanVersion.create_for_commit!(
             plan: plan,
@@ -154,6 +161,18 @@ module Coplan
 
           { session: @session, version: version }
         end
+      end
+
+      private
+
+      def prepare_diff
+        snapshot = @session.class.includes(plan: :current_plan_version).find(@session.id)
+        plan = snapshot.plan
+        return unless snapshot.open? && snapshot.has_operations? && snapshot.base_revision == plan.current_revision
+        before = plan.current_content.to_s
+        { version_id: plan.current_plan_version_id, title: plan.title,
+          draft: snapshot.draft_content, operations: snapshot.operations_json,
+          diff: Diffy::Diff.new(before, snapshot.draft_content || before).to_s }
       end
     end
   end
