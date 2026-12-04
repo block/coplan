@@ -132,6 +132,35 @@ module Coplan
         transform_through_edits(range, edits_from_versions(versions))
       end
 
+      # Whole-content writes can record a replacement for an entire line.
+      # Keep its unchanged edges outside the span that conflicts with a draft.
+      def self.selection_edits(operations)
+        edits_from_operations(operations).map do |edit|
+          start, finish = edit.fetch("resolved_range")
+          delta = delta_of(edit)
+          old_text, new_text = edit.values_at("old_text", "new_text")
+          if old_text.present? && new_text.present? && old_text.length == finish - start && new_text.length - old_text.length == delta
+            prefix = common_prefix_length(old_text, new_text)
+            suffix = common_prefix_length(old_text[prefix..].reverse, new_text[prefix..].reverse)
+            start += prefix
+            finish -= suffix
+          end
+          { "resolved_range" => [ start, finish ], "delta" => delta }
+        end
+      rescue ArgumentError, KeyError
+        raise Conflict, "Operation lacks positional metadata"
+      end
+
+      def self.common_prefix_length(left, right)
+        right_chars = right.each_char
+        right_length = right.length
+        left.each_char.with_index do |char, index|
+          return index unless index < right_length && char == right_chars.next
+        end
+        left.length
+      end
+      private_class_method :common_prefix_length
+
       # An insertion strictly inside a comment's range is unambiguous even
       # when the editor saves several typed characters as one operation.
       # A deletion strictly inside the range is also positionally clear;

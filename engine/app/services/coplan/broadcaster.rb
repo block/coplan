@@ -68,9 +68,7 @@ module Coplan
       end
 
       # Convenience wrapper for the most common content-mutation broadcast:
-      # push the freshly rendered plan body to every open tab, letting the
-      # client decide whether to apply it (clean) or show a stale-revision
-      # banner (dirty draft in progress).
+      # push the freshly rendered plan body to every open tab.
       #
       # changed_sections (section keys from Plans::ChangedSections) rides
       # along so viewing tabs can flash exactly the sections this revision
@@ -80,6 +78,7 @@ module Coplan
         attrs["data-changed-sections"] = changed_sections.to_json if changed_sections.present?
         version = plan.current_plan_version
         changes = section_update_changes(plan, changed_sections) if version
+        source_projection = nil
         # Anchor ranges move with prose. Load their projection once, then render
         # the discussion controls in the same locale as each document update.
         threads = plan.comment_threads.where.not(anchor_kind: nil).with_kept_comments
@@ -90,6 +89,10 @@ module Coplan
           if version
             details = ApplicationController.helpers.section_update_details(version)
             attrs["data-section-update"] = details.merge(keys: changes.keys, rewritten: changes.rewritten?).to_json
+          end
+          if version && html.include?("data-source-target")
+            source_projection ||= source_edits(version).to_json
+            attrs["data-source-edits"] = source_projection
           end
           custom_action_to(stream, action: "coplan-replace-if-clean", target: "plan-content-body", html: html, attrs: attrs)
           updates = threads.map do |thread|
@@ -159,6 +162,16 @@ module Coplan
         Coplan.configuration.ui_locales.each do |locale|
           I18n.with_locale(locale) { yield localized_stream(streamable, locale) }
         end
+      end
+
+      def source_edits(version)
+        return if version.operations_json.blank?
+
+        Plans::TransformRange.selection_edits(version.operations_json).map do |edit|
+          [ *edit.fetch("resolved_range"), edit.fetch("delta") ]
+        end
+      rescue Plans::TransformRange::Conflict
+        nil
       end
 
       # Some write paths do not request a diff flash. Still update attribution

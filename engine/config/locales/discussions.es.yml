@@ -41,6 +41,7 @@ es:
         resolve: Resolver
         resolve_discussion_e: Resolver conversación (E)
         saving_pending: Guardando…
+        selection_changed: Tu selección cambió. Inicia un comentario en la selección actualizada para mover allí tu borrador.
         thread_reopened: Conversación reabierta.
         thread_resolved: Conversación resuelta.
         unknown_reaction: Reacción desconocida.

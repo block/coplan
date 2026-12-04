@@ -16,10 +16,10 @@ import { revealSections } from "coplan/collapsed_sections"
 // single formula offers no comment.
 const MATH_SELECTOR = "[data-math-style]"
 const NON_PROSE_SELECTOR = "[data-coplan-template-note], .document-component, .document-editor__component"
-const NON_RENDERED_TEXT_SELECTOR = `style, script, noscript, ${NON_PROSE_SELECTOR}, [data-source-badge], ${MATH_SELECTOR}`
+const NON_RENDERED_TEXT_SELECTOR = `style, script, noscript, ${NON_PROSE_SELECTOR}, [data-source-badge], ${MATH_SELECTOR}, del.agent-flash`
 
 export default class extends Controller {
-  static targets = ["content", "popover", "form", "anchorInput", "contextInput", "occurrenceInput", "occurrenceSourceInput", "anchorPreview", "anchorQuote", "threads"]
+  static targets = ["content", "popover", "form", "anchorInput", "contextInput", "occurrenceInput", "occurrenceSourceInput", "revisionInput", "anchorPreview", "anchorQuote", "threads"]
   static values = { focusThread: String }
 
   connect() {
@@ -116,6 +116,7 @@ export default class extends Controller {
     if (event?.key === "Escape" && document.querySelector(".microphone-settings__panel:popover-open, .comment-reactions__picker:popover-open")) return
     if (this.hasFormTarget && this.formTarget.matches(":popover-open")) {
       event.preventDefault()
+      if (this.formTarget.querySelector("[data-selection-changed]")) this.reattachDraft = this.formTarget.querySelector("textarea").value
       this.hideAndResetForm()
       return
     }
@@ -186,6 +187,7 @@ export default class extends Controller {
     }
 
     this.selectedText = text
+    this.selectedRevision = this.contentTarget.querySelector("#plan-content-body")?.getAttribute("data-coplan--live-update-revision-value")
     this.selectedContext = this.extractContext(range, text, root)
     this.selectedOccurrence = this.computeOccurrence(range, text, root)
     this.selectionInEditor = root !== this.contentTarget
@@ -282,13 +284,19 @@ export default class extends Controller {
   }
 
   commentDraftKey() {
-    return JSON.stringify([this.anchorInputTarget.value, this.contextInputTarget.value, this.occurrenceInputTarget.value])
+    return JSON.stringify([this.anchorInputTarget.value, this.contextInputTarget.value, this.occurrenceInputTarget.value, this.occurrenceSourceInputTarget.value])
   }
 
   dismissCommentOutside(event) {
     if (event.button !== 0 || !this.formTarget.matches(":popover-open") || this.formTarget.contains(event.target)) return
     this.commentDrafts ||= new Map()
-    this.commentDrafts.set(this.commentDraftKey(), this.formTarget.querySelector("textarea").value)
+    const body = this.formTarget.querySelector("textarea").value
+    if (this.formTarget.querySelector("[data-selection-changed]")) {
+      this.reattachDraft = body
+      this.commentDrafts.delete(this.commentDraftKey())
+    } else if (body) {
+      this.commentDrafts.set(this.commentDraftKey(), { body, revision: this.revisionInputTarget.value })
+    } else this.commentDrafts.delete(this.commentDraftKey())
     this.hideAndResetForm(true)
   }
 
@@ -306,17 +314,21 @@ export default class extends Controller {
       const form = this.element.querySelector(".inline-editor form.document-editor")
       const editor = form && window.Stimulus?.getControllerForElementAndIdentifier(form, "coplan--editor")
       if (!editor || !await editor.flush(true) || !this.selectedText) return
+      this.selectedRevision = editor.revisionValue
     }
 
     this.anchorInputTarget.value = this.selectedText
     this.contextInputTarget.value = this.selectedContext || ""
     this.occurrenceInputTarget.value = this.selectedOccurrence != null ? this.selectedOccurrence : ""
     this.occurrenceSourceInputTarget.value = this.selectedOccurrenceSource || "rendered"
+    const draft = this.commentDrafts?.get(this.commentDraftKey())
+    this.revisionInputTarget.value = draft?.revision || this.selectedRevision || ""
     this.anchorQuoteTarget.textContent = this.selectedText.length > 120
       ? this.selectedText.substring(0, 120) + "…"
       : this.selectedText
     this.anchorPreviewTarget.style.display = "block"
-    this.formTarget.querySelector("textarea").value = this.commentDrafts?.get(this.commentDraftKey()) || ""
+    this.formTarget.querySelector("textarea").value = draft?.body || this.reattachDraft || ""
+    if (!draft) this.reattachDraft = null
 
     this.showCommentForm(this.popoverTarget.getBoundingClientRect())
   }
@@ -331,8 +343,10 @@ export default class extends Controller {
     this.anchorInputTarget.value = ""
     this.contextInputTarget.value = ""
     this.occurrenceInputTarget.value = ""
+    this.occurrenceSourceInputTarget.value = "rendered"
+    this.revisionInputTarget.value = ""
     this.anchorPreviewTarget.style.display = "none"
-    this.formTarget.querySelector("textarea").value = this.commentDrafts?.get(this.commentDraftKey()) || ""
+    this.formTarget.querySelector("textarea").value = this.commentDrafts?.get(this.commentDraftKey())?.body || ""
     this.showCommentForm(event.currentTarget.getBoundingClientRect())
   }
 
@@ -393,6 +407,8 @@ export default class extends Controller {
     this.anchorInputTarget.value = ""
     this.contextInputTarget.value = ""
     this.occurrenceInputTarget.value = ""
+    this.occurrenceSourceInputTarget.value = "rendered"
+    this.revisionInputTarget.value = ""
     this.anchorPreviewTarget.style.display = "none"
     const textarea = this.formTarget.querySelector("textarea")
     if (textarea) textarea.value = ""
@@ -609,18 +625,11 @@ export default class extends Controller {
     // Margin cards survive re-highlighting; keep the window beside its card.
     if (this._activeMark?.isConnected && this._activeMark.closest(".comment-margin")) return
 
-    // Document and earlier-text discussions have list entries instead of
-    // inline marks. Rendering updates must keep those windows attached too.
     const replacementMark = this.contentTarget.querySelector(`.anchor-highlight[data-thread-id="${threadId}"]`) ||
       this.element.querySelector(`#plan-general-comments [data-thread-id="${threadId}"], #plan-detached-comments [data-thread-id="${threadId}"]`)
-    if (replacementMark && this._findOpenPopover() === this._activePopover) {
-      this._showThreadPopoverFor(replacementMark)
-      return
-    }
-
-    try { this._activePopover.hidePopover() } catch {}
-    this._activeMark = null
-    this._activePopover = null
+    // A replacement may render asynchronously, or the reviewed passage may
+    // disappear. The open discussion still owns its reply and edit forms.
+    if (replacementMark && this._activePopover.matches(":popover-open")) this._showThreadPopoverFor(replacementMark)
   }
 
   // Mirror comment_nav_controller#findOpenPopover so we work in browsers where

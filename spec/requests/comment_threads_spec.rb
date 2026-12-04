@@ -33,6 +33,41 @@ RSpec.describe "CommentThreads", type: :request do
     expect(thread.plan_version_id).to eq(plan.current_plan_version_id)
   end
 
+  describe "drafts from an earlier revision" do
+    def submit_draft(revision)
+      post plan_comment_threads_path(plan), params: {
+        comment_thread: { anchor_text: "world domination", anchor_occurrence: 1, anchor_occurrence_source: "rendered",
+                          selection_revision: revision, body_markdown: "This needs work." }
+      }, headers: { "Accept" => "text/vnd.turbo-stream.html" }
+    end
+
+    it "follows the selected occurrence through two edits even when a new copy appears first" do
+      original = plan.current_content
+      prefix = "world domination\n\n"
+      Coplan::Plans::ReplaceContent.call(plan:, new_content: prefix + original,
+        base_revision: 2, actor_type: "human", actor_id: alice.id)
+      updated = (prefix + original).sub("Our goal is", "The first objective is")
+      Coplan::Plans::ReplaceContent.call(plan:, new_content: updated,
+        base_revision: 3, actor_type: "human", actor_id: alice.id)
+
+      submit_draft(2)
+
+      expect(response).to have_http_status(:ok)
+      expect(plan.comment_threads.last).to have_attributes(
+        anchor_start: plan.reload.current_content.rindex("world domination"), anchor_revision: 4)
+    end
+
+    it "keeps the draft out of a different occurrence when the original quote is edited" do
+      updated = plan.current_content.sub("world domination", "a world tour") + "\nworld domination\n"
+      Coplan::Plans::ReplaceContent.call(plan:, new_content: updated,
+        base_revision: 2, actor_type: "human", actor_id: alice.id)
+
+      expect { submit_draft(2) }.not_to change(Coplan::CommentThread, :count)
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.body).to include('target="new-comment-form-error"', 'data-selection-changed="true"')
+    end
+  end
+
   describe "repeated text selected in the reader" do
     let(:content) do
       <<~MARKDOWN
@@ -304,9 +339,9 @@ RSpec.describe "Source-backed element comments", type: :request do
 
   before { sign_in_as(user) }
 
-  def post_target(token, body: "Please update this cell")
+  def post_target(token, body: "Please update this cell", **selection)
     post plan_comment_threads_path(plan), params: {
-      comment_thread: { source_token: token, anchor_text: "same", anchor_occurrence: 1, body_markdown: body }
+      comment_thread: { source_token: token, anchor_text: "same", anchor_occurrence: 1, body_markdown: body, **selection }
     }, headers: { "Accept" => "text/vnd.turbo-stream.html" }
   end
 
@@ -334,6 +369,30 @@ RSpec.describe "Source-backed element comments", type: :request do
     expect { post_target(old_token) }.not_to change(Coplan::CommentThread, :count)
     expect(response).to have_http_status(:unprocessable_content)
     expect(response.body).to include("source-comment-error", "no longer valid")
+  end
+
+  it "rebases a draft on a signed cell selection through an unrelated edit" do
+    target = targets[3]
+    prefix = "A new introduction.\n\n"
+    Coplan::Plans::ReplaceContent.call(plan: plan, new_content: prefix + content,
+      base_revision: 2, actor_type: "human", actor_id: user.id)
+
+    post_target(target["token"], selection_revision: 2)
+
+    expect(response).to have_http_status(:ok)
+    expect(plan.comment_threads.last).to have_attributes(anchor_start: plan.reload.current_content.rindex(" same "),
+      anchor_revision: 3, anchor_kind: "table_cell")
+  end
+
+  it "keeps a signed cell draft attached to that cell when the duplicate remains" do
+    target = targets[3]
+    updated = content.sub("| same | same |", "| same | changed |")
+    Coplan::Plans::ReplaceContent.call(plan:, new_content: updated,
+      base_revision: 2, actor_type: "human", actor_id: user.id)
+
+    expect { post_target(target["token"], selection_revision: 2) }.not_to change(Coplan::CommentThread, :count)
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.body).to include('target="source-comment-error"', 'data-selection-changed="true"')
   end
 
   it "rejects tampered tokens and rolls back empty comments" do

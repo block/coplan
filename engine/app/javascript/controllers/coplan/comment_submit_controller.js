@@ -11,6 +11,12 @@ export default class extends Controller {
     this.error = this.element.querySelector(".comment-form__error")
   }
 
+  focused() {
+    if (!this.error.textContent && !this.button.disabled && this.button.textContent === t("coplan.client.discussions.retry")) {
+      this.button.innerHTML = this.buttonLabel
+    }
+  }
+
   started() {
     this.error.textContent = ""
     this.followReply = this.hasCommentsIdValue

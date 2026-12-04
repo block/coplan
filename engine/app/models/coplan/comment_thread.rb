@@ -4,7 +4,7 @@ module Coplan
     OPEN_STATUSES = %w[open].freeze
     CLOSED_STATUSES = %w[resolved].freeze
 
-    attr_accessor :anchor_occurrence, :source_token, :anchor_from_rendered_text
+    attr_accessor :anchor_occurrence, :source_token, :anchor_from_rendered_text, :selection_revision
 
     belongs_to :plan
     belongs_to :plan_version
@@ -318,6 +318,10 @@ module Coplan
     end
 
     def anchor_must_resolve
+      if @selection_changed
+        errors.add(:base, :selection_changed, message: I18n.t("coplan.discussions.messages.selection_changed"))
+        return
+      end
       if source_token.present? && !@source_token_valid
         errors.add(:base, "This source selection is no longer valid. Reopen the latest plan and select the element again; your comment has not been posted.")
         return
@@ -328,21 +332,65 @@ module Coplan
     end
 
     def resolve_anchor_position
+      return if source_token.blank? && anchor_text.blank?
+
+      @selection_changed = false
+      current_version = plan.current_plan_version
+      selected_version = if selection_revision && selection_revision != current_version&.revision
+        plan.plan_versions.find_by(revision: selection_revision)
+      else
+        current_version
+      end
+      content = selected_version&.content_markdown.to_s
+
+      resolve_selection_in(content)
+      if selected_version != current_version
+        rebase_selection(selected_version, current_version)
+      end
+      self.anchor_revision = current_version.revision if anchor_start.present?
+    rescue Plans::TransformRange::Conflict
+      @selection_changed = true
+    end
+
+    def rebase_selection(selected_version, current_version)
+      raise Plans::TransformRange::Conflict unless selected_version && current_version && anchor_start.present?
+
+      versions = plan.plan_versions.where(revision: (selected_version.revision + 1)..current_version.revision).order(:revision).to_a
+      previous_version = selected_version
+      range = [ anchor_start, anchor_end ]
+      versions.each do |version|
+        if version.revision != previous_version.revision + 1 ||
+            (version.operations_json.blank? && version.content_sha256 != previous_version.content_sha256)
+          raise Plans::TransformRange::Conflict
+        end
+        Plans::TransformRange.selection_edits(version.operations_json).each do |edit|
+          range = Plans::TransformRange.transform(range, edit)
+        end
+        previous_version = version
+      end
+      raise Plans::TransformRange::Conflict unless previous_version == current_version
+
+      source = current_version.content_markdown
+      if source[range[0]...range[1]] != selected_version.content_markdown[anchor_start...anchor_end] ||
+          (anchor_kind && !Plans::SourceTargets.new(source).ranges.include?([ anchor_kind, *range ]))
+        raise Plans::TransformRange::Conflict
+      end
+
+      self.anchor_start, self.anchor_end = range
+    end
+
+    def resolve_selection_in(content)
       if source_token.present?
-        data = Plans::SourceTargets.resolve(source_token, plan.current_content.to_s)
+        data = Plans::SourceTargets.resolve(source_token, content)
         @source_token_valid = data.present?
         if data
           self.anchor_start, self.anchor_end = data.values_at("start", "end")
           self.anchor_kind = data["kind"]
-          self.anchor_text = anchor_kind == "component" ? Plans::SourceTargets::COMPONENT_ANCHOR : plan.current_content[anchor_start...anchor_end]
+          self.anchor_text = anchor_kind == "component" ? Plans::SourceTargets::COMPONENT_ANCHOR : content[anchor_start...anchor_end]
           self.anchor_context = data["label"]
-          self.anchor_revision = plan.current_revision
         end
         return
       end
-      return unless anchor_text.present?
-
-      content = plan.current_content
       return unless content.present?
 
       occurrence = self.anchor_occurrence || 1
@@ -409,7 +457,6 @@ module Coplan
         if range
           self.anchor_start = range[0]
           self.anchor_end = range[1]
-          self.anchor_revision = plan.current_revision
         end
       end
     end

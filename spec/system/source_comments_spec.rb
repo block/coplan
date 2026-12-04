@@ -50,6 +50,24 @@ RSpec.describe "Source-backed diagram and table comments", type: :system do
     expect(panel).to have_no_field("Write a comment...")
   end
 
+  it "updates the page and restores a dismissed table draft after its cell moves" do
+    expect(page).to have_css("turbo-cable-stream-source[connected]", visible: :all, wait: 10)
+    all(".data-grid tbody tr")[0].all("td")[1].send_keys("c")
+    panel.fill_in "Write a comment...", with: "Keep this on the first cell."
+    page.driver.browser.action.send_keys(:escape).perform
+    expect(page).to have_no_css(".source-comments:popover-open")
+
+    Coplan::Plans::ReplaceContent.call(plan:, new_content: "An added introduction.\n\n#{content}",
+      base_revision: plan.current_revision, actor_type: "human", actor_id: user.id)
+
+    expect(page).to have_css("#plan-content-body", text: "An added introduction.", wait: 10)
+    all(".data-grid tbody tr")[0].all("td")[1].send_keys("c")
+    expect(panel).to have_field("Write a comment...", with: "Keep this on the first cell.")
+    panel.click_button "Comment", exact: true
+    expect(panel).to have_text("Keep this on the first cell.")
+    expect(plan.comment_threads.last).to have_attributes(anchor_kind: "table_cell", anchor_revision: 2)
+  end
+
   it "closes microphone settings before the table composer on Escape" do
     all(".data-grid tbody tr")[0].all("td")[1].send_keys("c")
     panel.fill_in "Write a comment...", with: "Keep my table draft"
@@ -388,10 +406,11 @@ RSpec.describe "Source-backed diagram and table comments", type: :system do
     panel.fill_in "Write a comment...", with: "Keep this stale draft"
     # Leave this browser on its displayed revision, as if cable disconnected.
     allow(Coplan::Broadcaster).to receive(:replace_plan_content)
-    Coplan::Plans::ReplaceContent.call(plan: plan, new_content: "Preface\n\n#{content}", base_revision: 1,
+    edited = content.sub("| First | same |", "| First | changed |")
+    Coplan::Plans::ReplaceContent.call(plan: plan, new_content: edited, base_revision: 1,
       actor_type: "human", actor_id: user.id)
     panel.click_button "Comment", exact: true
-    expect(panel).to have_text("selection is no longer valid")
+    expect(panel).to have_text("Your selection changed.")
     expect(panel).to have_field("Write a comment...", with: "Keep this stale draft")
     expect(plan.comment_threads.count).to eq(0)
   end
