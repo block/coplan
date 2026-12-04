@@ -1,0 +1,13 @@
+[package]
+name = "coplan-document-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+# Match Commonmarker 2.6.3. Parser upgrades must pass the differential suite.
+comrak = { version = "=0.49.0", default-features = false, features = ["shortcodes"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+regex = "1"
+

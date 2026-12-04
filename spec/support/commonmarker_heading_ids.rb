@@ -1,8 +1,9 @@
 RSpec.shared_context "Commonmarker heading slug IDs" do
   before do
     # Commonmarker 2.9 moved the slug ID from the self-link to the heading.
-    # Exercise that output with real Markdown on either parser version.
-    allow(Commonmarker).to receive(:to_html).and_wrap_original do |render, *args, **options|
+    # Exercise that output after the selected backend renders real Markdown.
+    # A reference-only stub would deliberately cause a native parity failure.
+    allow(Coplan::Documents).to receive(:to_html).and_wrap_original do |render, *args, **options|
       html = render.call(*args, **options)
       doc = Nokogiri::HTML.fragment(html)
       anchors = doc.css("a.anchor[id]").select do |anchor|

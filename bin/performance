@@ -4,12 +4,23 @@ ENV["RAILS_ENV"] ||= "test"
 abort "Use RAILS_ENV=test with a dedicated test DATABASE_URL" unless ENV["RAILS_ENV"] == "test"
 require_relative "../config/environment"
 require_relative "../script/performance/large_documents"
-abort "Usage: bin/performance [--large]" unless (ARGV - [ "--large" ]).empty?
-path = Rails.root.join("tmp/performance/large-documents.json")
+require "optparse"
+large = false
+backend = :ruby
+OptionParser.new do |parser|
+  parser.on("--large") { large = true }
+  parser.on("--backend NAME", %w[ruby native verify]) { |name| backend = name.to_sym }
+end.parse!
+abort "Usage: bin/performance [--large] [--backend ruby|native|verify]" unless ARGV.empty?
+Coplan.configuration.document_backend = backend
+Coplan.configuration.document_write_backend = backend
+suffix = backend == :ruby ? "" : "-#{backend}"
+path = Rails.root.join("tmp/performance/large-documents#{suffix}.json")
 FileUtils.mkdir_p(path.dirname)
 $stdout.sync = true
 last_workload = nil
-report = LargeDocumentPerformance.run(large: ARGV.include?("--large")) do |progress|
+report = LargeDocumentPerformance.run(large:) do |progress|
+  progress[:backend] = backend
   workload = progress.fetch(:current_workload)
   puts "Starting: #{workload}" unless workload == last_workload
   last_workload = workload
@@ -20,6 +31,6 @@ end
 report.fetch(:extraction).each do |name, sample|
   puts "#{name}: #{sample.fetch(:characters)} characters, #{sample.fetch(:median_cpu_seconds).round(3)}s CPU, #{sample.fetch(:median_allocated_objects)} allocations"
 end
-puts "Report: #{path} (rendering is diagnostic, not gated)"
+puts "Report: #{path} (extraction and rendering are gated)"
 abort report.fetch(:failures).join("\n") if report.fetch(:failures).any?
-puts "Extraction performance and anchor checks passed."
+puts "Extraction, rendering, and anchor checks passed."

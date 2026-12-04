@@ -87,28 +87,28 @@ module Coplan
       source = ContentRegions::Split.component_mask(source) if footnotes == :only
       render_options[:sourcepos] = true if interactive || source.include?(ContentRegions::Iframe::PREFIX) || source.include?("$") || source.include?("math")
       html = Coplan::Markdown.to_html(source, options: { extension: EXTENSION_OPTIONS, render: render_options }, plugins: { syntax_highlighter: nil })
-      with_chips = transform_mention_anchors(html)
+      with_chips = transform_mention_anchors(markdown_fragment(html))
       with_references = transform_reference_anchors(with_chips, numbered_sections: footnote_prefix.nil?)
       scrubber = LinkScrubber.new
       scrubber.tags = ALLOWED_TAGS
       scrubber.attributes = ALLOWED_ATTRIBUTES
-      sanitized = sanitize(with_references, scrubber: scrubber)
+      sanitized = markdown_fragment(sanitize(with_references.to_html, scrubber: scrubber))
       sanitized = prepare_math(sanitized, source)
       sanitized = render_iframe_blocks(sanitized, content.to_s)
       sanitized = render_callouts(sanitized)
       result = interactive ? make_checkboxes_interactive(sanitized, content, line_offset: line_offset, source_comments: source_comments, retain_sourcepos: retain_sourcepos) : sanitized
       unless interactive
-        fragment = Nokogiri::HTML::DocumentFragment.parse(result)
-        fragment.css("[data-sourcepos]").each { |node| node.remove_attribute("data-sourcepos") }
-        result = fragment.to_html
+        fragment = markdown_fragment(result)
+        fragment.xpath("descendant-or-self::*[@data-sourcepos]").each { |node| node.remove_attribute("data-sourcepos") }
+        result = fragment
       end
       result = scope_footnote_ids(result, footnote_prefix) if footnote_prefix
       result = select_footnotes(result, footnotes)
-      return result.html_safe if footnotes == :only
+      return result.to_s.html_safe if footnotes == :only
 
       result = wrap_data_tables(result) if data_tables
       result = wrap_expandable_images(result) if expandable_images
-      tag.div(result.html_safe, class: "markdown-rendered", data: { controller: "coplan--mermaid coplan--syntax-highlight" })
+      tag.div(result.to_s.html_safe, class: "markdown-rendered", data: { controller: "coplan--mermaid coplan--syntax-highlight" })
     end
 
     # Replaces `<a href="mention:username">@username</a>` produced by
@@ -117,7 +117,7 @@ module Coplan
     # text — Commonmarker doesn't emit `<a>` tags inside code, so they're
     # naturally skipped here.
     def transform_mention_anchors(html)
-      doc = Nokogiri::HTML::DocumentFragment.parse(html)
+      doc = markdown_fragment(html)
       doc.css('a[href^="mention:"]').each do |anchor|
         username = anchor["href"].sub(/\Amention:/, "")
         next unless username.match?(/\A[\w.-]+\z/)
@@ -129,7 +129,7 @@ module Coplan
         span.content = "@#{username}"
         anchor.replace(span)
       end
-      doc.to_html
+      markdown_fragment_result(html, doc)
     end
 
     # Numbered headings get stable fragments so agents can write explicit,
@@ -142,7 +142,7 @@ module Coplan
     # reference-preview controller. It reads their already-rendered targets,
     # so previews require no duplicate citation data or network request.
     def transform_reference_anchors(html, numbered_sections: true)
-      doc = Nokogiri::HTML::DocumentFragment.parse(html)
+      doc = markdown_fragment(html)
       # Only server-created aliases can redirect a reference to their heading.
       doc.css("[data-heading-alias]").remove_attr("data-heading-alias")
       used_ids = doc.css("[id]").filter_map { |node| node["id"].presence }.to_set
@@ -197,7 +197,7 @@ module Coplan
         section.prepend_child(heading)
       end
 
-      doc.to_html
+      markdown_fragment_result(html, doc)
     end
 
     def markdown_to_plain_text(content)
@@ -210,6 +210,16 @@ module Coplan
     end
 
     private
+
+    # Pass the same tree between transformations. String callers retain the
+    # existing helper API; sanitization remains an explicit string boundary.
+    def markdown_fragment(html)
+      html.is_a?(Nokogiri::XML::Node) ? html : Nokogiri::HTML::DocumentFragment.parse(html)
+    end
+
+    def markdown_fragment_result(original, fragment)
+      original.is_a?(Nokogiri::XML::Node) ? fragment : fragment.to_html
+    end
 
     REFERENCE_PREVIEW_ACTIONS = [
       "mouseenter->coplan--reference-preview#enter",
@@ -245,13 +255,13 @@ module Coplan
     def select_footnotes(html, mode)
       return html if mode == :inline
 
-      doc = Nokogiri::HTML::DocumentFragment.parse(html)
+      doc = markdown_fragment(html)
       sections = doc.css("section[data-footnotes]")
       if mode == :only
         sections.map(&:to_html).join
       elsif mode == :exclude
         sections.remove
-        doc.to_html
+        markdown_fragment_result(html, doc)
       else
         raise ArgumentError, "unknown footnote mode: #{mode.inspect}"
       end
@@ -270,10 +280,10 @@ module Coplan
     # loses the attribute and stays ordinary, anchorable text, matching
     # MarkdownTextExtractor, which counts authored HTML text as prose.
     def prepare_math(html, source)
-      return html unless html.include?("data-math-style")
+      return html unless html.is_a?(Nokogiri::XML::Node) ? html.at_css("[data-math-style]") : html.include?("data-math-style")
 
       positions = math_positions(source)
-      doc = Nokogiri::HTML::DocumentFragment.parse(html)
+      doc = markdown_fragment(html)
       nodes = doc.css("[data-math-style]")
       counts = nodes.map { |node| node["data-sourcepos"] }.tally
       nodes.each do |node|
@@ -286,7 +296,7 @@ module Coplan
           node.remove_attribute("data-math-style")
         end
       end
-      doc.to_html
+      markdown_fragment_result(html, doc)
     end
 
     # Source positions ("line:col-line:col", as comrak writes data-sourcepos)
@@ -312,7 +322,7 @@ module Coplan
     # TASK_LINE_PATTERN. Sourcepos lines are fragment-relative; line_offset
     # shifts the emitted data-line back to document coordinates.
     def make_checkboxes_interactive(html, content, line_offset: 0, source_comments: false, retain_sourcepos: false)
-      doc = Nokogiri::HTML::DocumentFragment.parse(html)
+      doc = markdown_fragment(html)
       source_lines = content.to_s.each_line.map(&:rstrip)
       Plans::SourceTargets.new(content).annotate(doc) if source_comments && line_offset.zero?
 
@@ -361,7 +371,10 @@ module Coplan
         ul.add_class("task-list") if ul&.name == "ul"
       end
 
-      doc.css("[data-sourcepos]").each do |el|
+      # Fragment#css queries each top-level node and unions the results. On
+      # long documents that union dominates rendering. One XPath traversal
+      # includes fragment roots as well as their descendants.
+      doc.xpath("descendant-or-self::*[@data-sourcepos]").each do |el|
         position = /\A(\d+):(\d+)-(\d+):(\d+)\z/.match(el["data-sourcepos"])
         if retain_sourcepos && position && position[1].to_i + line_offset > 0 && position[3].to_i + line_offset > 0
           el["data-sourcepos"] = "#{position[1].to_i + line_offset}:#{position[2]}-#{position[3].to_i + line_offset}:#{position[4]}"
@@ -369,7 +382,7 @@ module Coplan
           el.remove_attribute("data-sourcepos")
         end
       end
-      doc.to_html
+      markdown_fragment_result(html, doc)
     end
 
     TASK_NAME_BLOCK_TAGS = %w[ul ol pre blockquote table div hr h1 h2 h3 h4 h5 h6].freeze
@@ -408,9 +421,9 @@ module Coplan
     # markup, which gives the same callout the marker gives, but it cannot
     # set the callout classes directly: those are removed first.
     def render_callouts(html)
-      return html unless html.include?("callout") || html.include?("markdown-alert")
+      return html unless html.is_a?(Nokogiri::XML::Node) ? html.at_css("[class*=callout], [class*=markdown-alert]") : html.include?("callout") || html.include?("markdown-alert")
 
-      doc = Nokogiri::HTML::DocumentFragment.parse(html)
+      doc = markdown_fragment(html)
       doc.css("[class*='callout']").each do |node|
         classes = node.classes.reject { |name| name.match?(/\Acallout(?:--|\z)/) }
         if classes.empty?
@@ -430,7 +443,7 @@ module Coplan
         alert["data-callout-title"] = title.text.squish
       end
 
-      doc.to_html
+      markdown_fragment_result(html, doc)
     end
 
     # A table is a block of data, not a paragraph. Each one gets a scroll
@@ -444,7 +457,7 @@ module Coplan
     # only, never text, so comment anchors — which count occurrences in the
     # rendered text — see exactly what they saw before.
     def wrap_data_tables(html)
-      doc = Nokogiri::HTML::DocumentFragment.parse(html)
+      doc = markdown_fragment(html)
       tables = doc.css("table").reject { |table| table.ancestors("table").any? }
       return html if tables.empty?
 
@@ -459,7 +472,7 @@ module Coplan
         frame.add_child(table)
       end
 
-      doc.to_html
+      markdown_fragment_result(html, doc)
     end
 
     # Each image gets a frame that carries the expand affordance and opens
@@ -471,7 +484,7 @@ module Coplan
     # the anchor. When the link also has text or several images, each frame
     # sits inside the link.
     def wrap_expandable_images(html)
-      doc = Nokogiri::HTML::DocumentFragment.parse(html)
+      doc = markdown_fragment(html)
       images = doc.css("img")
       return html if images.empty?
 
@@ -491,7 +504,7 @@ module Coplan
         end
       end
 
-      doc.to_html
+      markdown_fragment_result(html, doc)
     end
 
     # Rewrites commonmarker's per-document footnote ids (#fn-N / #fnref-N)
@@ -501,7 +514,7 @@ module Coplan
     FOOTNOTE_ID_PATTERN = /\A(fn|fnref)-/
 
     def scope_footnote_ids(html, prefix)
-      doc = Nokogiri::HTML::DocumentFragment.parse(html)
+      doc = markdown_fragment(html)
       doc.css("[id]").each do |el|
         el["id"] = "#{prefix}-#{el["id"]}" if el["id"].match?(FOOTNOTE_ID_PATTERN)
       end
@@ -509,7 +522,7 @@ module Coplan
         fragment = a["href"].delete_prefix("#")
         a["href"] = "##{prefix}-#{fragment}" if fragment.match?(FOOTNOTE_ID_PATTERN)
       end
-      doc.to_html
+      markdown_fragment_result(html, doc)
     end
 
     # Extracts the 1-based start line from an li's data-sourcepos
