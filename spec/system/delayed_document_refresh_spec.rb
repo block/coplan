@@ -100,6 +100,8 @@ RSpec.describe "Delayed document discussion refresh", type: :system do
   end
 
   it "refuses provenance for a newer revision even if the inspector was already refreshed" do
+    find(".writing-provenance__trigger").click
+    expect(page).to have_button("Inspect writing")
     error = page.evaluate_async_script(<<~JS)
       const done = arguments[0]
       const element = document.getElementById("writing-provenance")
@@ -110,7 +112,7 @@ RSpec.describe "Delayed document discussion refresh", type: :system do
       controller.highlight().then(() => {
         window.fetch = original
         done({ message: controller.errorTarget.textContent, highlighted: Boolean(controller.highlighted) })
-      })
+      }).catch(error => { window.fetch = original; done({ error: error.message }) })
     JS
     expect(error).to include("highlighted" => false, "message" => I18n.t("coplan.client.reader.source_document_changed"))
   end
