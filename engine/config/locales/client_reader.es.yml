@@ -59,10 +59,7 @@ es:
         origin_unrecorded: Origen sin registrar
         pan_mouse: Arrastra para desplazar · usa la rueda o pellizca para ampliar · haz doble clic para ajustar · 0 ajusta · 1 muestra el tamaño real
         pan_touch: Arrastra para desplazar · pellizca para ampliar · toca dos veces para ajustar
-        plan_updated: El plan se actualizó. Tu borrador sigue aquí. Recarga para ver la última versión.
-        plan_updated_revision: El plan se actualizó a la revisión %{revision}. Tu borrador sigue aquí. Recarga para ver la última versión.
         processing_upload: Procesando…
-        reload: Recargar
         reset_sort: Restablecer el orden
         retry: Volver a intentar
         section_link_copied: Se copió el enlace a la sección

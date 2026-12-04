@@ -1,4 +1,3 @@
-import { t } from "coplan/ui_messages"
 import { Controller } from "@hotwired/stimulus"
 import { captureViewport, restoreViewport } from "coplan/viewport_anchor"
 import { renderedBlocks } from "coplan/content_sections"
@@ -12,16 +11,9 @@ import { captureDeckPositions, restoreDeckPositions } from "coplan/deck_state"
  * (or anyone) commits a new revision elsewhere, the server pushes the new
  * rendered body to every open tab. This controller decides what to do:
  *
- *   * If the user has no unsaved drafts → swap the body in place, then
- *     flash the sections this revision touched (the broadcast carries
- *     their keys in data-changed-sections): changed blocks tint-and-fade,
- *     and plain-text paragraphs get word-level <ins>/<del> flashes so you
- *     can literally watch the agent's edit land.
- *
- *   * If the user is mid-edit (any textarea on the page has non-empty,
- *     non-trim-blank text) → DON'T blow away their typing. Instead, show
- *     a sticky banner above the content: "This plan was updated to
- *     revision N. Reload to see the latest." with a button that reloads.
+ * Swap the reading body in place and flash the sections this revision touched.
+ * Comment forms live outside that body. New anchored comments submit the
+ * revision they were composed on so only changes to their selection conflict.
  *
  * The custom Turbo Stream action is registered exactly once per page —
  * we use a window-level flag so multiple live-update controllers (one per
@@ -57,6 +49,7 @@ export default class extends Controller {
       const currentRevision = parseInt(target.getAttribute("data-coplan--live-update-revision-value"), 10) || 0
       let changedKeys = []
       let sectionUpdate = null
+      let sourceEdits = null
       try {
         // ChangedSections::Result serializes as {"keys": [...], "rewritten": bool}.
         // A full rewrite arrives with no keys, so the swap stays flash-free
@@ -65,6 +58,7 @@ export default class extends Controller {
         const parsed = JSON.parse(this.getAttribute("data-changed-sections") || "[]")
         changedKeys = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.keys) ? parsed.keys : [])
         sectionUpdate = JSON.parse(this.getAttribute("data-section-update") || "null")
+        sourceEdits = JSON.parse(this.getAttribute("data-source-edits") || "null")
       } catch { /* malformed attribute — fall back to a flash-free swap */ }
 
       if (incomingRevision && currentRevision >= incomingRevision) {
@@ -89,6 +83,9 @@ export default class extends Controller {
         const previous = target.__pendingDeckUpdate
         const latest = previous?.incomingRevision > incomingRevision ? previous :
           { fragment: fragment.cloneNode(true), incomingRevision }
+        if (latest !== previous && incomingRevision === (previous?.incomingRevision ?? currentRevision) + 1 && sourceEdits) {
+          latest.sourceEdits = previous ? previous.sourceEdits && previous.sourceEdits.concat(sourceEdits) : sourceEdits
+        }
         const combined = mergeSectionUpdates(previous?.sectionUpdate, sectionUpdate)
         const keys = [...new Set([...(previous?.changedKeys || []), ...changedKeys])]
         target.__pendingDeckUpdate = { ...latest, changedKeys: combined?.rewritten ? [] : keys, sectionUpdate: combined }
@@ -97,15 +94,13 @@ export default class extends Controller {
             const pending = target.__pendingDeckUpdate
             target.__pendingDeckUpdate = null
             if (!pending) return
-            if (hasDirtyDrafts()) showStaleBanner(target, pending.incomingRevision)
-            else applyContent(target, pending.fragment, pending.incomingRevision, pending.changedKeys, pending.sectionUpdate)
+            applyContent(target, pending.fragment, pending.incomingRevision, pending.changedKeys, pending.sectionUpdate, pending.sourceEdits)
           }
           target.addEventListener("coplan:deck-stopped", target.__deckStopListener)
         }
-      } else if (hasDirtyDrafts()) {
-        showStaleBanner(target, incomingRevision)
       } else {
-        applyContent(target, fragment, incomingRevision, changedKeys, sectionUpdate)
+        const edits = incomingRevision === currentRevision + 1 ? sourceEdits : null
+        applyContent(target, fragment, incomingRevision, changedKeys, sectionUpdate, edits)
       }
     }
 
@@ -130,8 +125,9 @@ function mergeSectionUpdates(previous, incoming) {
   }
 }
 
-function applyContent(target, fragment, incomingRevision, changedKeys, sectionUpdate) {
+function applyContent(target, fragment, incomingRevision, changedKeys, sectionUpdate, sourceEdits = null) {
   const viewport = captureViewport(target)
+  const previousRevision = target.getAttribute("data-coplan--live-update-revision-value")
   const oldSections = snapshotSections(target, changedKeys)
   const deckPositions = captureDeckPositions(target)
   target.dispatchEvent(new CustomEvent("coplan:before-content-replaced", { bubbles: true }))
@@ -139,7 +135,7 @@ function applyContent(target, fragment, incomingRevision, changedKeys, sectionUp
   restoreDeckPositions(target, deckPositions)
   if (incomingRevision) target.setAttribute("data-coplan--live-update-revision-value", String(incomingRevision))
   target.dispatchEvent(new CustomEvent("coplan:content-updated", {
-    bubbles: true, detail: { keys: sectionUpdate?.keys || changedKeys, update: sectionUpdate }
+    bubbles: true, detail: { keys: sectionUpdate?.keys || changedKeys, update: sectionUpdate, sourceEdits, previousRevision }
   }))
   restoreViewport(target, viewport)
   const restoredScrollY = window.scrollY
@@ -147,7 +143,6 @@ function applyContent(target, fragment, incomingRevision, changedKeys, sectionUp
     // A scroll since the initial restore takes precedence over the old anchor.
     if (window.scrollY === restoredScrollY) restoreViewport(target, viewport)
   })
-  clearStaleBanner()
   if (changedKeys.length > 0) {
     const offscreenKeys = flashChangedSections(target, changedKeys, oldSections)
     if (offscreenKeys.length > 0) {
@@ -156,27 +151,6 @@ function applyContent(target, fragment, incomingRevision, changedKeys, sectionUp
       }))
     }
   } else refreshAnchors(target)
-}
-
-/*
- * Returns true if ANY textarea or contenteditable on the page contains
- * user-typed text. Prefilled comment editors are dirty only when changed,
- * including clearing the original text. Other composers start empty.
- */
-function hasDirtyDrafts() {
-  const textareas = document.querySelectorAll("textarea")
-  for (const ta of textareas) {
-    if (ta.closest(".comment__editor")) {
-      if (ta.value !== ta.defaultValue) return true
-      continue
-    }
-    if (ta.value && ta.value.trim().length > 0) return true
-  }
-  const editables = document.querySelectorAll("[contenteditable='true']")
-  for (const el of editables) {
-    if (el.textContent && el.textContent.trim().length > 0) return true
-  }
-  return false
 }
 
 /* ---------------------------------------------------------------------
@@ -345,43 +319,4 @@ function settleFlashes(root) {
     block.classList.remove("agent-flash-block")
   }
   root.normalize()
-}
-
-function showStaleBanner(targetEl, revision) {
-  let banner = document.getElementById("plan-stale-banner")
-  if (banner) {
-    if (revision) updateStaleMessage(banner, revision)
-    return
-  }
-
-  banner = document.createElement("div")
-  banner.id = "plan-stale-banner"
-  banner.className = "plan-stale-banner"
-  banner.setAttribute("role", "status")
-  banner.setAttribute("aria-live", "polite")
-  banner.innerHTML = `
-    <div class="plan-stale-banner__message">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
-      <span data-stale-update></span>
-    </div>
-    <button type="button" class="btn btn--primary btn--sm plan-stale-banner__reload"></button>
-  `
-  banner.querySelector(".plan-stale-banner__reload").textContent = t("coplan.client.reader.reload")
-  updateStaleMessage(banner, revision)
-  banner.querySelector(".plan-stale-banner__reload").addEventListener("click", () => {
-    window.location.reload()
-  })
-
-  targetEl.parentNode.insertBefore(banner, targetEl)
-}
-
-function updateStaleMessage(banner, revision) {
-  banner.querySelector("[data-stale-update]").textContent = revision
-    ? t("coplan.client.reader.plan_updated_revision", { revision })
-    : t("coplan.client.reader.plan_updated")
-}
-
-function clearStaleBanner() {
-  const banner = document.getElementById("plan-stale-banner")
-  if (banner) banner.remove()
 }

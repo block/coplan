@@ -9,7 +9,7 @@ module Coplan
       authorize!(@plan, :show?)
 
       thread_params = params.expect(
-        comment_thread: [ :anchor_text, :anchor_context, :anchor_occurrence, :anchor_occurrence_source,
+        comment_thread: [ :anchor_text, :anchor_context, :anchor_occurrence, :anchor_occurrence_source, :selection_revision,
                           :start_line, :end_line, :body_markdown, :source_token, :component_selection, :component_snapshot ]
       )
       thread = @plan.comment_threads.new(
@@ -18,6 +18,7 @@ module Coplan
         anchor_context: thread_params[:anchor_context].presence,
         anchor_occurrence: thread_params[:anchor_occurrence].presence&.to_i,
         anchor_from_rendered_text: thread_params[:anchor_occurrence_source] == "rendered",
+        selection_revision: thread_params[:selection_revision].presence&.to_i,
         source_token: thread_params[:source_token].presence,
         start_line: thread_params[:start_line].presence,
         end_line: thread_params[:end_line].presence,
@@ -45,7 +46,10 @@ module Coplan
         # selection form stays open (its reset checks for success) and
         # shows the message; the voice client retries on this status with
         # its viewport fallback.
-        return render_comment_error(e.record.errors.full_messages.to_sentence)
+        target = if e.record.errors.of_kind?(:base, :selection_changed)
+          thread_params[:source_token].present? ? "source-comment-error" : "new-comment-form-error"
+        end
+        return render_comment_error(e.record.errors.full_messages.to_sentence, selection_changed_target: target)
       end
 
       CreateNotificationsJob.perform_later(
@@ -84,11 +88,17 @@ module Coplan
 
     private
 
-    def render_comment_error(message, status: :unprocessable_content)
+    def render_comment_error(message, status: :unprocessable_content, selection_changed_target: nil)
       respond_to do |format|
         format.turbo_stream do
-          render turbo_stream: [ turbo_stream.update("new-comment-form-error", message), turbo_stream.update("source-comment-error", message), turbo_stream.update("document-comment-error", message) ],
-            status: status
+          streams = if selection_changed_target
+            turbo_stream.update(selection_changed_target, helpers.tag.span(message, data: { selection_changed: true }))
+          else
+            %w[new-comment-form-error source-comment-error document-comment-error].map do |target|
+              turbo_stream.update(target, message)
+            end
+          end
+          render turbo_stream: streams, status: status
         end
         format.html { redirect_to helpers.plan_browse_path(@plan), alert: message }
       end
