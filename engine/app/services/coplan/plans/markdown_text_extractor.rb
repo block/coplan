@@ -13,7 +13,7 @@ module Coplan
     #   # pos_map   => [0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12]
     class MarkdownTextExtractor
       def self.call(content, exclude_nonprose: false, source_spans: false, exclude_images: false)
-        new(content, exclude_nonprose:, source_spans:, exclude_images:).call
+        Documents.extract(content, exclude_nonprose:, source_spans:, exclude_images:)
       end
 
       def initialize(content, exclude_nonprose: false, source_spans: false, exclude_images: false)

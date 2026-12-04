@@ -1,0 +1,174 @@
+require "rails_helper"
+
+RSpec.describe Coplan::Documents do
+  around do |example|
+    previous = Coplan.configuration.document_backend
+    example.run
+  ensure
+    Coplan.configuration.document_backend = previous
+  end
+
+  it "keeps the reference backend as the default" do
+    expect(Coplan::Configuration.new.document_backend).to eq(:ruby)
+    expect { Coplan.configuration.document_backend = :unknown }.to raise_error(ArgumentError)
+  end
+
+  context "with the native extension" do
+    before do
+      begin
+        described_class.load_native!
+      rescue LoadError => error
+        raise if ENV["COPLAN_NATIVE_REQUIRED"] == "1"
+        skip "Build with bin/build-native: #{error.message}"
+      end
+      Coplan.configuration.document_backend = :verify
+    end
+
+    CORPUS = [
+      "", "plain text", "Café 日本語 👩‍💻 é", "a\nb\n", "a\r\nb\r\n",
+      "**bold** _emphasis_ ~~deleted~~ :smile:", "[link](https://example.com) ![alt](image.png)",
+      "` code ` and `` a ` b ``", "`a\nb`", "&amp; &#x1f600; &NotEqualTilde; &unknown; \\*escaped\\*",
+      "# heading\n\nparagraph\n\n---\n\nlast", "> quote\n> next\n\n- one\n- two\n",
+      "- [ ] task\n- [x] done\n", "A) first\nB) second\n",
+      "```ruby\nputs 'é'\n```\n", "    indented\n    code\n", "```\n```\n",
+      "| A | B |\n|---|---|\n| 雪 | é |\n", "a[^b] and again[^b]\n\n[^b]: note\n",
+      "> [!SUMMARY]\n> hello\n", "$x^2$ and text\n\n```math\nx\n```\n",
+      "<p>hi &amp; <strong>雪</strong></p>\n", "<script>bad()</script>\n\ntext",
+      "::: {.presentation}\n# slide\n\ncontent\n:::\n",
+      "before\n\n::: {.component #demo}\nroot.textContent = '雪';\n:::\n\nafter",
+      "::: {.iframe src=\"https://example.com\" /}\n"
+    ].freeze
+
+    CORPUS.each_with_index do |source, index|
+      it "matches all extraction modes for corpus #{index}" do
+        [ false, true ].repeated_permutation(3) do |spans, nonprose, images|
+          options = { source_spans: spans, exclude_nonprose: nonprose, exclude_images: images }
+          expected = Coplan::Plans::MarkdownTextExtractor.new(source, **options).call
+          expect(described_class.extract(source, **options)).to eq(expected)
+        end
+      end
+
+      it "renders corpus #{index} with the same Markdown rules" do
+        [ false, true ].repeated_permutation(2) do |sourcepos, unsafe|
+          options = { extension: Coplan::MarkdownHelper::EXTENSION_OPTIONS, render: { sourcepos:, unsafe: } }
+          normalized, = Coplan::Markdown.normalize(source, options:)
+          expected = Commonmarker.to_html(normalized, options:, plugins: { syntax_highlighter: nil })
+          actual = described_class.to_html(normalized, options:, plugins: { syntax_highlighter: nil })
+          expect(described_class.canonical_html(actual)).to eq(described_class.canonical_html(expected))
+        end
+      end
+    end
+
+    it "matches the demo library for every extraction mode" do
+      paths = Dir[Coplan::Engine.root.join("db/demo/content/*.md")].sort
+      expect(paths).not_to be_empty
+      paths.each do |path|
+        source = File.read(path)
+        [ false, true ].repeated_permutation(3) do |spans, nonprose, images|
+          options = { source_spans: spans, exclude_nonprose: nonprose, exclude_images: images }
+          expected = Coplan::Plans::MarkdownTextExtractor.new(source, **options).call
+          expect(described_class.extract(source, **options)).to eq(expected), "#{File.basename(path)} #{options}"
+        end
+      end
+    end
+
+    it "matches deterministic generated Unicode and punctuation inputs" do
+      random = Random.new(360)
+      tokens = [ "é", "雪", "👩‍💻", "é", "text", "**bold**", "`code`", "&amp;", "\\*", " ", "\n\n" ]
+      100.times do
+        source = Array.new(30) { tokens.sample(random:) }.join(" ")
+        [ false, true ].each do |source_spans|
+          expected = Coplan::Plans::MarkdownTextExtractor.new(source, source_spans:).call
+          expect(described_class.extract(source, source_spans:)).to eq(expected)
+        end
+      end
+    end
+
+    it "uses native ranges, without reference fallback, for a large Unicode document" do
+      source = "日本語 paragraph with **bold** and &amp; text.\n\n" * 1000
+      expect(Coplan::Plans::MarkdownTextExtractor).not_to receive(:new)
+      Coplan.configuration.document_backend = :native
+      expect(described_class.extract(source, source_spans: true).first).to include("日本語 paragraph with bold and & text.")
+    end
+
+    it "reuses a serialized index without parsing or expanding character arrays" do
+      cache = ActiveSupport::Cache::MemoryStore.new
+      allow(Rails).to receive(:cache).and_return(cache)
+      Coplan.configuration.document_backend = :native
+      source = "雪 **same** and same\n" * 100
+      first = described_class.index(source, source_spans: true, exclude_images: true)
+      expect(Coplan::Native).not_to receive(:compile)
+      expect_any_instance_of(Coplan::Native::Document).not_to receive(:positions)
+      second = described_class.index(source, source_spans: true, exclude_images: true)
+      expect(second.text).to eq(first.text)
+      expect(second.output_at_or_after(5)).to eq(first.output_at_or_after(5))
+    end
+
+    it "shares a parsed document between rendering and snapshot indexing" do
+      allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
+      Coplan.configuration.document_backend = :native
+      source = "# Plan\n\nCafé **雪** &amp; text."
+      expect(Coplan::Native).to receive(:compile).once.and_call_original
+      html = described_class.to_html(source, options: { extension: Coplan::MarkdownHelper::EXTENSION_OPTIONS,
+        render: { unsafe: true, sourcepos: true } }, plugins: { syntax_highlighter: nil })
+      document = described_class.index(source, source_spans: true, exclude_images: true)
+      expect(Nokogiri::HTML.fragment(html).at_css("strong").text).to eq("雪")
+      expect(document.text).to include("Café 雪 & text.")
+    end
+
+    it "separates cached extraction modes and invalidates changed content" do
+      allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
+      source = "before ![image](test.png) after"
+      expect(described_class.index(source).text).to include("image")
+      expect(described_class.index(source, exclude_images: true).text).not_to include("image")
+      expect(described_class.index(source + " new").text).to end_with("new")
+    end
+
+    it "rejects damaged indexes and rebuilds them from Markdown" do
+      cache = ActiveSupport::Cache::MemoryStore.new
+      allow(Rails).to receive(:cache).and_return(cache)
+      described_class.index("snow 雪")
+      allow(cache).to receive(:read).and_return('{"runs":[]}')
+      expect(described_class.index("snow 雪").text).to eq("snow 雪")
+    end
+
+    it "matches direct range lookups across every corpus case" do
+      CORPUS.each do |source|
+        document = described_class.index(source, source_spans: true, exclude_images: true)
+        positions = document.positions
+        (-1..source.length).each do |offset|
+          expect(document.output_at_or_after(offset)).to eq(positions.index { |p| p && p >= offset })
+        end
+      end
+    end
+
+    it "compiles independently on concurrent Ruby threads" do
+      sources = [ "雪 **bold** &amp; ", "👩‍💻 *same* ", "é `code` " ].map { |s| s * 1000 }
+      options = JSON.generate(source_spans: true)
+      expected = sources.map { |source| Coplan::Native.compile(source, source, options).dump }
+      threads = sources.each_with_index.map do |source, index|
+        Thread.new { 10.times { expect(Coplan::Native.compile(source, source, options).dump).to eq(expected[index]) } }
+      end
+      threads.each(&:value)
+    end
+
+    it "reports invalid input without poisoning subsequent native calls" do
+      expect { Coplan::Native.compile("source", "source", "not json") }.to raise_error(ArgumentError)
+      expect { Coplan::Native.restore("not json") }.to raise_error(ArgumentError)
+      expect(Coplan::Native.compile("雪", "雪", "{}").text).to eq("雪")
+    end
+
+    it "never hides a parity mismatch" do
+      expect { described_class.compare!([ "original" ], [ "wrong" ], :extraction) }.to raise_error(described_class::ParityError)
+    end
+
+    it "reports unsupported sanitizer work instead of silently treating it as native" do
+      events = []
+      callback = ->(*args) { events << args.last.fetch(:reason) }
+      ActiveSupport::Notifications.subscribed(callback, "fallback.documents.coplan") do
+        described_class.extract("<p>HTML &amp; text</p>\n", source_spans: true)
+      end
+      expect(events).to eq([ "html_source_spans" ])
+    end
+  end
+end

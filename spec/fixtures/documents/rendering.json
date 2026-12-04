@@ -1,0 +1,761 @@
+{
+  "reference": "986d70a34437a61102065a1f028e8259a1e4f3ef",
+  "cases": [
+    {
+      "source": "# Heading\n\nCafé **雪** and 👩‍💻 é.\n",
+      "options": {
+        "interactive": true,
+        "footnotes": "inline",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><h1>\n<a href=\"#heading\" class=\"anchor\" id=\"heading\"></a>Heading</h1>\n<p>Café <strong>雪</strong> and 👩‍💻 é.</p>\n</div>"
+    },
+    {
+      "source": "# Heading\n\nCafé **雪** and 👩‍💻 é.\n",
+      "options": {
+        "interactive": true,
+        "footnotes": "exclude",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><h1>\n<a href=\"#heading\" class=\"anchor\" id=\"heading\"></a>Heading</h1>\n<p>Café <strong>雪</strong> and 👩‍💻 é.</p>\n</div>"
+    },
+    {
+      "source": "# Heading\n\nCafé **雪** and 👩‍💻 é.\n",
+      "options": {
+        "interactive": true,
+        "footnotes": "only",
+        "footnote_prefix": "fixture"
+      },
+      "html": ""
+    },
+    {
+      "source": "# Heading\n\nCafé **雪** and 👩‍💻 é.\n",
+      "options": {
+        "interactive": false,
+        "footnotes": "inline",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><h1>\n<a href=\"#heading\" class=\"anchor\" id=\"heading\"></a>Heading</h1>\n<p>Café <strong>雪</strong> and 👩‍💻 é.</p>\n</div>"
+    },
+    {
+      "source": "# Heading\n\nCafé **雪** and 👩‍💻 é.\n",
+      "options": {
+        "interactive": false,
+        "footnotes": "exclude",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><h1>\n<a href=\"#heading\" class=\"anchor\" id=\"heading\"></a>Heading</h1>\n<p>Café <strong>雪</strong> and 👩‍💻 é.</p>\n</div>"
+    },
+    {
+      "source": "# Heading\n\nCafé **雪** and 👩‍💻 é.\n",
+      "options": {
+        "interactive": false,
+        "footnotes": "only",
+        "footnote_prefix": "fixture"
+      },
+      "html": ""
+    },
+    {
+      "source": "<p>raw <strong>nested</strong> &amp; text</p>\n\n<div>More</div>",
+      "options": {
+        "interactive": true,
+        "footnotes": "inline",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><p>raw <strong>nested</strong> &amp; text</p>\n<div>More</div>\n</div>"
+    },
+    {
+      "source": "<p>raw <strong>nested</strong> &amp; text</p>\n\n<div>More</div>",
+      "options": {
+        "interactive": true,
+        "footnotes": "exclude",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><p>raw <strong>nested</strong> &amp; text</p>\n<div>More</div>\n</div>"
+    },
+    {
+      "source": "<p>raw <strong>nested</strong> &amp; text</p>\n\n<div>More</div>",
+      "options": {
+        "interactive": true,
+        "footnotes": "only",
+        "footnote_prefix": "fixture"
+      },
+      "html": ""
+    },
+    {
+      "source": "<p>raw <strong>nested</strong> &amp; text</p>\n\n<div>More</div>",
+      "options": {
+        "interactive": false,
+        "footnotes": "inline",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><p>raw <strong>nested</strong> &amp; text</p>\n<div>More</div>\n</div>"
+    },
+    {
+      "source": "<p>raw <strong>nested</strong> &amp; text</p>\n\n<div>More</div>",
+      "options": {
+        "interactive": false,
+        "footnotes": "exclude",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><p>raw <strong>nested</strong> &amp; text</p>\n<div>More</div>\n</div>"
+    },
+    {
+      "source": "<p>raw <strong>nested</strong> &amp; text</p>\n\n<div>More</div>",
+      "options": {
+        "interactive": false,
+        "footnotes": "only",
+        "footnote_prefix": "fixture"
+      },
+      "html": ""
+    },
+    {
+      "source": "<table><tr><td><p>bad nesting</table><script>alert(1)</script>",
+      "options": {
+        "interactive": true,
+        "footnotes": "inline",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><div class=\"data-grid\" data-controller=\"coplan--data-grid\" data-action=\"dblclick-&gt;coplan--data-grid#expandFromDoubleClick\"><div class=\"data-grid__frame\" data-coplan--data-grid-target=\"frame\"><table><tbody><tr><td><p>bad nesting</p></td></tr></tbody></table></div></div>&lt;script&gt;alert(1)&lt;/script&gt;\n</div>"
+    },
+    {
+      "source": "<table><tr><td><p>bad nesting</table><script>alert(1)</script>",
+      "options": {
+        "interactive": true,
+        "footnotes": "exclude",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><div class=\"data-grid\" data-controller=\"coplan--data-grid\" data-action=\"dblclick-&gt;coplan--data-grid#expandFromDoubleClick\"><div class=\"data-grid__frame\" data-coplan--data-grid-target=\"frame\"><table><tbody><tr><td><p>bad nesting</p></td></tr></tbody></table></div></div>&lt;script&gt;alert(1)&lt;/script&gt;\n</div>"
+    },
+    {
+      "source": "<table><tr><td><p>bad nesting</table><script>alert(1)</script>",
+      "options": {
+        "interactive": true,
+        "footnotes": "only",
+        "footnote_prefix": "fixture"
+      },
+      "html": ""
+    },
+    {
+      "source": "<table><tr><td><p>bad nesting</table><script>alert(1)</script>",
+      "options": {
+        "interactive": false,
+        "footnotes": "inline",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><div class=\"data-grid\" data-controller=\"coplan--data-grid\" data-action=\"dblclick-&gt;coplan--data-grid#expandFromDoubleClick\"><div class=\"data-grid__frame\" data-coplan--data-grid-target=\"frame\"><table><tbody><tr><td><p>bad nesting</p></td></tr></tbody></table></div></div>&lt;script&gt;alert(1)&lt;/script&gt;\n</div>"
+    },
+    {
+      "source": "<table><tr><td><p>bad nesting</table><script>alert(1)</script>",
+      "options": {
+        "interactive": false,
+        "footnotes": "exclude",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><div class=\"data-grid\" data-controller=\"coplan--data-grid\" data-action=\"dblclick-&gt;coplan--data-grid#expandFromDoubleClick\"><div class=\"data-grid__frame\" data-coplan--data-grid-target=\"frame\"><table><tbody><tr><td><p>bad nesting</p></td></tr></tbody></table></div></div>&lt;script&gt;alert(1)&lt;/script&gt;\n</div>"
+    },
+    {
+      "source": "<table><tr><td><p>bad nesting</table><script>alert(1)</script>",
+      "options": {
+        "interactive": false,
+        "footnotes": "only",
+        "footnote_prefix": "fixture"
+      },
+      "html": ""
+    },
+    {
+      "source": "A) first\nB) next\n\n## 2.1 Heading\n[section](#section-2-1)",
+      "options": {
+        "interactive": true,
+        "footnotes": "inline",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><ol type=\"A\">\n<li>first</li>\n<li>next</li>\n</ol>\n<h2>\n<a href=\"#21-heading\" class=\"anchor\" id=\"21-heading\"></a>2.1 Heading</h2>\n<p><a href=\"#section-2-1\">section</a></p>\n</div>"
+    },
+    {
+      "source": "A) first\nB) next\n\n## 2.1 Heading\n[section](#section-2-1)",
+      "options": {
+        "interactive": true,
+        "footnotes": "exclude",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><ol type=\"A\">\n<li>first</li>\n<li>next</li>\n</ol>\n<h2>\n<a href=\"#21-heading\" class=\"anchor\" id=\"21-heading\"></a>2.1 Heading</h2>\n<p><a href=\"#section-2-1\">section</a></p>\n</div>"
+    },
+    {
+      "source": "A) first\nB) next\n\n## 2.1 Heading\n[section](#section-2-1)",
+      "options": {
+        "interactive": true,
+        "footnotes": "only",
+        "footnote_prefix": "fixture"
+      },
+      "html": ""
+    },
+    {
+      "source": "A) first\nB) next\n\n## 2.1 Heading\n[section](#section-2-1)",
+      "options": {
+        "interactive": false,
+        "footnotes": "inline",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><ol type=\"A\">\n<li>first</li>\n<li>next</li>\n</ol>\n<h2>\n<a href=\"#21-heading\" class=\"anchor\" id=\"21-heading\"></a>2.1 Heading</h2>\n<p><a href=\"#section-2-1\">section</a></p>\n</div>"
+    },
+    {
+      "source": "A) first\nB) next\n\n## 2.1 Heading\n[section](#section-2-1)",
+      "options": {
+        "interactive": false,
+        "footnotes": "exclude",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><ol type=\"A\">\n<li>first</li>\n<li>next</li>\n</ol>\n<h2>\n<a href=\"#21-heading\" class=\"anchor\" id=\"21-heading\"></a>2.1 Heading</h2>\n<p><a href=\"#section-2-1\">section</a></p>\n</div>"
+    },
+    {
+      "source": "A) first\nB) next\n\n## 2.1 Heading\n[section](#section-2-1)",
+      "options": {
+        "interactive": false,
+        "footnotes": "only",
+        "footnote_prefix": "fixture"
+      },
+      "html": ""
+    },
+    {
+      "source": "> [!SUMMARY]\n> Hello\n\n- [ ] task\n- [x] done",
+      "options": {
+        "interactive": true,
+        "footnotes": "inline",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><div class=\"callout callout--summary\" data-callout-title=\"Summary\">\n\n<p>Hello</p>\n</div>\n<ul class=\"task-list\">\n<li class=\"task-list-item\"><div class=\"task-list-item-row\">\n<label class=\"task-list-item-checkbox\"><input type=\"checkbox\" data-action=\"coplan--checkbox#toggle\" data-line-text=\"- [ ] task\" data-line=\"4\" aria-label=\"Task: task\"></label><span class=\"task-list-item-content\">\n task</span>\n</div></li>\n<li class=\"task-list-item\"><div class=\"task-list-item-row\">\n<label class=\"task-list-item-checkbox\"><input type=\"checkbox\" checked data-action=\"coplan--checkbox#toggle\" data-line-text=\"- [x] done\" data-line=\"5\" aria-label=\"Task: done\"></label><span class=\"task-list-item-content\">\n done</span>\n</div></li>\n</ul>\n</div>"
+    },
+    {
+      "source": "> [!SUMMARY]\n> Hello\n\n- [ ] task\n- [x] done",
+      "options": {
+        "interactive": true,
+        "footnotes": "exclude",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><div class=\"callout callout--summary\" data-callout-title=\"Summary\">\n\n<p>Hello</p>\n</div>\n<ul class=\"task-list\">\n<li class=\"task-list-item\"><div class=\"task-list-item-row\">\n<label class=\"task-list-item-checkbox\"><input type=\"checkbox\" data-action=\"coplan--checkbox#toggle\" data-line-text=\"- [ ] task\" data-line=\"4\" aria-label=\"Task: task\"></label><span class=\"task-list-item-content\">\n task</span>\n</div></li>\n<li class=\"task-list-item\"><div class=\"task-list-item-row\">\n<label class=\"task-list-item-checkbox\"><input type=\"checkbox\" checked data-action=\"coplan--checkbox#toggle\" data-line-text=\"- [x] done\" data-line=\"5\" aria-label=\"Task: done\"></label><span class=\"task-list-item-content\">\n done</span>\n</div></li>\n</ul>\n</div>"
+    },
+    {
+      "source": "> [!SUMMARY]\n> Hello\n\n- [ ] task\n- [x] done",
+      "options": {
+        "interactive": true,
+        "footnotes": "only",
+        "footnote_prefix": "fixture"
+      },
+      "html": ""
+    },
+    {
+      "source": "> [!SUMMARY]\n> Hello\n\n- [ ] task\n- [x] done",
+      "options": {
+        "interactive": false,
+        "footnotes": "inline",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><div class=\"callout callout--summary\" data-callout-title=\"Summary\">\n\n<p>Hello</p>\n</div>\n<ul>\n<li>\n<input type=\"checkbox\" disabled> task</li>\n<li>\n<input type=\"checkbox\" checked disabled> done</li>\n</ul>\n</div>"
+    },
+    {
+      "source": "> [!SUMMARY]\n> Hello\n\n- [ ] task\n- [x] done",
+      "options": {
+        "interactive": false,
+        "footnotes": "exclude",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><div class=\"callout callout--summary\" data-callout-title=\"Summary\">\n\n<p>Hello</p>\n</div>\n<ul>\n<li>\n<input type=\"checkbox\" disabled> task</li>\n<li>\n<input type=\"checkbox\" checked disabled> done</li>\n</ul>\n</div>"
+    },
+    {
+      "source": "> [!SUMMARY]\n> Hello\n\n- [ ] task\n- [x] done",
+      "options": {
+        "interactive": false,
+        "footnotes": "only",
+        "footnote_prefix": "fixture"
+      },
+      "html": ""
+    },
+    {
+      "source": "Hi [@hampton](mention:hampton), see [site](https://example.com).",
+      "options": {
+        "interactive": true,
+        "footnotes": "inline",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><p>Hi <span class=\"mention\" data-mention-username=\"hampton\">@hampton</span>, see <a href=\"https://example.com\" target=\"_blank\" rel=\"noopener noreferrer\" data-reference-type=\"link\">site</a>.</p>\n</div>"
+    },
+    {
+      "source": "Hi [@hampton](mention:hampton), see [site](https://example.com).",
+      "options": {
+        "interactive": true,
+        "footnotes": "exclude",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><p>Hi <span class=\"mention\" data-mention-username=\"hampton\">@hampton</span>, see <a href=\"https://example.com\" target=\"_blank\" rel=\"noopener noreferrer\" data-reference-type=\"link\">site</a>.</p>\n</div>"
+    },
+    {
+      "source": "Hi [@hampton](mention:hampton), see [site](https://example.com).",
+      "options": {
+        "interactive": true,
+        "footnotes": "only",
+        "footnote_prefix": "fixture"
+      },
+      "html": ""
+    },
+    {
+      "source": "Hi [@hampton](mention:hampton), see [site](https://example.com).",
+      "options": {
+        "interactive": false,
+        "footnotes": "inline",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><p>Hi <span class=\"mention\" data-mention-username=\"hampton\">@hampton</span>, see <a href=\"https://example.com\" target=\"_blank\" rel=\"noopener noreferrer\" data-reference-type=\"link\">site</a>.</p>\n</div>"
+    },
+    {
+      "source": "Hi [@hampton](mention:hampton), see [site](https://example.com).",
+      "options": {
+        "interactive": false,
+        "footnotes": "exclude",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><p>Hi <span class=\"mention\" data-mention-username=\"hampton\">@hampton</span>, see <a href=\"https://example.com\" target=\"_blank\" rel=\"noopener noreferrer\" data-reference-type=\"link\">site</a>.</p>\n</div>"
+    },
+    {
+      "source": "Hi [@hampton](mention:hampton), see [site](https://example.com).",
+      "options": {
+        "interactive": false,
+        "footnotes": "only",
+        "footnote_prefix": "fixture"
+      },
+      "html": ""
+    },
+    {
+      "source": "text[^x] again[^x]\n\n[^x]: note 雪\n",
+      "options": {
+        "interactive": true,
+        "footnotes": "inline",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><p>text<sup class=\"footnote-ref\"><a href=\"#fixture-fn-x\" id=\"fixture-fnref-x\" data-footnote-ref=\"\" class=\"reference-anchor reference-anchor--footnote\" aria-haspopup=\"dialog\" aria-expanded=\"false\" data-action=\"mouseenter-&gt;coplan--reference-preview#enter mouseleave-&gt;coplan--reference-preview#leave focus-&gt;coplan--reference-preview#enter blur-&gt;coplan--reference-preview#leave click-&gt;coplan--reference-preview#follow\">1</a></sup> again<sup class=\"footnote-ref\"><a href=\"#fixture-fn-x\" id=\"fixture-fnref-x-2\" data-footnote-ref=\"\" class=\"reference-anchor reference-anchor--footnote\" aria-haspopup=\"dialog\" aria-expanded=\"false\" data-action=\"mouseenter-&gt;coplan--reference-preview#enter mouseleave-&gt;coplan--reference-preview#leave focus-&gt;coplan--reference-preview#enter blur-&gt;coplan--reference-preview#leave click-&gt;coplan--reference-preview#follow\">1</a></sup></p>\n<section class=\"footnotes\" data-footnotes=\"\"><h2 class=\"footnotes-title\">References</h2>\n<ol>\n<li id=\"fixture-fn-x\">\n<p>note 雪 <a href=\"#fixture-fnref-x\" class=\"footnote-backref\" data-footnote-backref=\"\" data-footnote-backref-idx=\"1\" aria-label=\"Back to reference 1\">↩</a> <a href=\"#fixture-fnref-x-2\" class=\"footnote-backref\" data-footnote-backref=\"\" data-footnote-backref-idx=\"1-2\" aria-label=\"Back to reference 1-2\">↩<sup class=\"footnote-ref\">2</sup></a></p>\n</li>\n</ol>\n</section>\n</div>"
+    },
+    {
+      "source": "text[^x] again[^x]\n\n[^x]: note 雪\n",
+      "options": {
+        "interactive": true,
+        "footnotes": "exclude",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><p>text<sup class=\"footnote-ref\"><a href=\"#fixture-fn-x\" id=\"fixture-fnref-x\" data-footnote-ref=\"\" class=\"reference-anchor reference-anchor--footnote\" aria-haspopup=\"dialog\" aria-expanded=\"false\" data-action=\"mouseenter-&gt;coplan--reference-preview#enter mouseleave-&gt;coplan--reference-preview#leave focus-&gt;coplan--reference-preview#enter blur-&gt;coplan--reference-preview#leave click-&gt;coplan--reference-preview#follow\">1</a></sup> again<sup class=\"footnote-ref\"><a href=\"#fixture-fn-x\" id=\"fixture-fnref-x-2\" data-footnote-ref=\"\" class=\"reference-anchor reference-anchor--footnote\" aria-haspopup=\"dialog\" aria-expanded=\"false\" data-action=\"mouseenter-&gt;coplan--reference-preview#enter mouseleave-&gt;coplan--reference-preview#leave focus-&gt;coplan--reference-preview#enter blur-&gt;coplan--reference-preview#leave click-&gt;coplan--reference-preview#follow\">1</a></sup></p>\n\n</div>"
+    },
+    {
+      "source": "text[^x] again[^x]\n\n[^x]: note 雪\n",
+      "options": {
+        "interactive": true,
+        "footnotes": "only",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<section class=\"footnotes\" data-footnotes=\"\"><h2 class=\"footnotes-title\">References</h2>\n<ol>\n<li id=\"fixture-fn-x\">\n<p>note 雪 <a href=\"#fixture-fnref-x\" class=\"footnote-backref\" data-footnote-backref=\"\" data-footnote-backref-idx=\"1\" aria-label=\"Back to reference 1\">↩</a> <a href=\"#fixture-fnref-x-2\" class=\"footnote-backref\" data-footnote-backref=\"\" data-footnote-backref-idx=\"1-2\" aria-label=\"Back to reference 1-2\">↩<sup class=\"footnote-ref\">2</sup></a></p>\n</li>\n</ol>\n</section>"
+    },
+    {
+      "source": "text[^x] again[^x]\n\n[^x]: note 雪\n",
+      "options": {
+        "interactive": false,
+        "footnotes": "inline",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><p>text<sup class=\"footnote-ref\"><a href=\"#fixture-fn-x\" id=\"fixture-fnref-x\" data-footnote-ref=\"\" class=\"reference-anchor reference-anchor--footnote\" aria-haspopup=\"dialog\" aria-expanded=\"false\" data-action=\"mouseenter-&gt;coplan--reference-preview#enter mouseleave-&gt;coplan--reference-preview#leave focus-&gt;coplan--reference-preview#enter blur-&gt;coplan--reference-preview#leave click-&gt;coplan--reference-preview#follow\">1</a></sup> again<sup class=\"footnote-ref\"><a href=\"#fixture-fn-x\" id=\"fixture-fnref-x-2\" data-footnote-ref=\"\" class=\"reference-anchor reference-anchor--footnote\" aria-haspopup=\"dialog\" aria-expanded=\"false\" data-action=\"mouseenter-&gt;coplan--reference-preview#enter mouseleave-&gt;coplan--reference-preview#leave focus-&gt;coplan--reference-preview#enter blur-&gt;coplan--reference-preview#leave click-&gt;coplan--reference-preview#follow\">1</a></sup></p>\n<section class=\"footnotes\" data-footnotes=\"\"><h2 class=\"footnotes-title\">References</h2>\n<ol>\n<li id=\"fixture-fn-x\">\n<p>note 雪 <a href=\"#fixture-fnref-x\" class=\"footnote-backref\" data-footnote-backref=\"\" data-footnote-backref-idx=\"1\" aria-label=\"Back to reference 1\">↩</a> <a href=\"#fixture-fnref-x-2\" class=\"footnote-backref\" data-footnote-backref=\"\" data-footnote-backref-idx=\"1-2\" aria-label=\"Back to reference 1-2\">↩<sup class=\"footnote-ref\">2</sup></a></p>\n</li>\n</ol>\n</section>\n</div>"
+    },
+    {
+      "source": "text[^x] again[^x]\n\n[^x]: note 雪\n",
+      "options": {
+        "interactive": false,
+        "footnotes": "exclude",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><p>text<sup class=\"footnote-ref\"><a href=\"#fixture-fn-x\" id=\"fixture-fnref-x\" data-footnote-ref=\"\" class=\"reference-anchor reference-anchor--footnote\" aria-haspopup=\"dialog\" aria-expanded=\"false\" data-action=\"mouseenter-&gt;coplan--reference-preview#enter mouseleave-&gt;coplan--reference-preview#leave focus-&gt;coplan--reference-preview#enter blur-&gt;coplan--reference-preview#leave click-&gt;coplan--reference-preview#follow\">1</a></sup> again<sup class=\"footnote-ref\"><a href=\"#fixture-fn-x\" id=\"fixture-fnref-x-2\" data-footnote-ref=\"\" class=\"reference-anchor reference-anchor--footnote\" aria-haspopup=\"dialog\" aria-expanded=\"false\" data-action=\"mouseenter-&gt;coplan--reference-preview#enter mouseleave-&gt;coplan--reference-preview#leave focus-&gt;coplan--reference-preview#enter blur-&gt;coplan--reference-preview#leave click-&gt;coplan--reference-preview#follow\">1</a></sup></p>\n\n</div>"
+    },
+    {
+      "source": "text[^x] again[^x]\n\n[^x]: note 雪\n",
+      "options": {
+        "interactive": false,
+        "footnotes": "only",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<section class=\"footnotes\" data-footnotes=\"\"><h2 class=\"footnotes-title\">References</h2>\n<ol>\n<li id=\"fixture-fn-x\">\n<p>note 雪 <a href=\"#fixture-fnref-x\" class=\"footnote-backref\" data-footnote-backref=\"\" data-footnote-backref-idx=\"1\" aria-label=\"Back to reference 1\">↩</a> <a href=\"#fixture-fnref-x-2\" class=\"footnote-backref\" data-footnote-backref=\"\" data-footnote-backref-idx=\"1-2\" aria-label=\"Back to reference 1-2\">↩<sup class=\"footnote-ref\">2</sup></a></p>\n</li>\n</ol>\n</section>"
+    },
+    {
+      "source": "| A | B |\n|---|---|\n|**雪**|[text](https://example.com)|\n",
+      "options": {
+        "interactive": true,
+        "footnotes": "inline",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><div class=\"data-grid\" data-controller=\"coplan--data-grid\" data-action=\"dblclick-&gt;coplan--data-grid#expandFromDoubleClick\"><div class=\"data-grid__frame\" data-coplan--data-grid-target=\"frame\"><table>\n<thead>\n<tr>\n<th>A</th>\n<th>B</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td><strong>雪</strong></td>\n<td><a href=\"https://example.com\" target=\"_blank\" rel=\"noopener noreferrer\" data-reference-type=\"link\">text</a></td>\n</tr>\n</tbody>\n</table></div></div>\n</div>"
+    },
+    {
+      "source": "| A | B |\n|---|---|\n|**雪**|[text](https://example.com)|\n",
+      "options": {
+        "interactive": true,
+        "footnotes": "exclude",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><div class=\"data-grid\" data-controller=\"coplan--data-grid\" data-action=\"dblclick-&gt;coplan--data-grid#expandFromDoubleClick\"><div class=\"data-grid__frame\" data-coplan--data-grid-target=\"frame\"><table>\n<thead>\n<tr>\n<th>A</th>\n<th>B</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td><strong>雪</strong></td>\n<td><a href=\"https://example.com\" target=\"_blank\" rel=\"noopener noreferrer\" data-reference-type=\"link\">text</a></td>\n</tr>\n</tbody>\n</table></div></div>\n</div>"
+    },
+    {
+      "source": "| A | B |\n|---|---|\n|**雪**|[text](https://example.com)|\n",
+      "options": {
+        "interactive": true,
+        "footnotes": "only",
+        "footnote_prefix": "fixture"
+      },
+      "html": ""
+    },
+    {
+      "source": "| A | B |\n|---|---|\n|**雪**|[text](https://example.com)|\n",
+      "options": {
+        "interactive": false,
+        "footnotes": "inline",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><div class=\"data-grid\" data-controller=\"coplan--data-grid\" data-action=\"dblclick-&gt;coplan--data-grid#expandFromDoubleClick\"><div class=\"data-grid__frame\" data-coplan--data-grid-target=\"frame\"><table>\n<thead>\n<tr>\n<th>A</th>\n<th>B</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td><strong>雪</strong></td>\n<td><a href=\"https://example.com\" target=\"_blank\" rel=\"noopener noreferrer\" data-reference-type=\"link\">text</a></td>\n</tr>\n</tbody>\n</table></div></div>\n</div>"
+    },
+    {
+      "source": "| A | B |\n|---|---|\n|**雪**|[text](https://example.com)|\n",
+      "options": {
+        "interactive": false,
+        "footnotes": "exclude",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><div class=\"data-grid\" data-controller=\"coplan--data-grid\" data-action=\"dblclick-&gt;coplan--data-grid#expandFromDoubleClick\"><div class=\"data-grid__frame\" data-coplan--data-grid-target=\"frame\"><table>\n<thead>\n<tr>\n<th>A</th>\n<th>B</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td><strong>雪</strong></td>\n<td><a href=\"https://example.com\" target=\"_blank\" rel=\"noopener noreferrer\" data-reference-type=\"link\">text</a></td>\n</tr>\n</tbody>\n</table></div></div>\n</div>"
+    },
+    {
+      "source": "| A | B |\n|---|---|\n|**雪**|[text](https://example.com)|\n",
+      "options": {
+        "interactive": false,
+        "footnotes": "only",
+        "footnote_prefix": "fixture"
+      },
+      "html": ""
+    },
+    {
+      "source": "![photo](https://example.com/image.png) and ![second](https://example.com/2.png)",
+      "options": {
+        "interactive": true,
+        "footnotes": "inline",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><p class=\"image-paragraph\"><span class=\"image-frame\" data-controller=\"coplan--image-expand\" data-action=\"dblclick-&gt;coplan--image-expand#expandFromDoubleClick\"><img src=\"https://example.com/image.png\" alt=\"photo\" data-coplan--image-expand-target=\"image\" data-action=\"load-&gt;coplan--image-expand#measure\"></span> and <span class=\"image-frame\" data-controller=\"coplan--image-expand\" data-action=\"dblclick-&gt;coplan--image-expand#expandFromDoubleClick\"><img src=\"https://example.com/2.png\" alt=\"second\" data-coplan--image-expand-target=\"image\" data-action=\"load-&gt;coplan--image-expand#measure\"></span></p>\n</div>"
+    },
+    {
+      "source": "![photo](https://example.com/image.png) and ![second](https://example.com/2.png)",
+      "options": {
+        "interactive": true,
+        "footnotes": "exclude",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><p class=\"image-paragraph\"><span class=\"image-frame\" data-controller=\"coplan--image-expand\" data-action=\"dblclick-&gt;coplan--image-expand#expandFromDoubleClick\"><img src=\"https://example.com/image.png\" alt=\"photo\" data-coplan--image-expand-target=\"image\" data-action=\"load-&gt;coplan--image-expand#measure\"></span> and <span class=\"image-frame\" data-controller=\"coplan--image-expand\" data-action=\"dblclick-&gt;coplan--image-expand#expandFromDoubleClick\"><img src=\"https://example.com/2.png\" alt=\"second\" data-coplan--image-expand-target=\"image\" data-action=\"load-&gt;coplan--image-expand#measure\"></span></p>\n</div>"
+    },
+    {
+      "source": "![photo](https://example.com/image.png) and ![second](https://example.com/2.png)",
+      "options": {
+        "interactive": true,
+        "footnotes": "only",
+        "footnote_prefix": "fixture"
+      },
+      "html": ""
+    },
+    {
+      "source": "![photo](https://example.com/image.png) and ![second](https://example.com/2.png)",
+      "options": {
+        "interactive": false,
+        "footnotes": "inline",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><p class=\"image-paragraph\"><span class=\"image-frame\" data-controller=\"coplan--image-expand\" data-action=\"dblclick-&gt;coplan--image-expand#expandFromDoubleClick\"><img src=\"https://example.com/image.png\" alt=\"photo\" data-coplan--image-expand-target=\"image\" data-action=\"load-&gt;coplan--image-expand#measure\"></span> and <span class=\"image-frame\" data-controller=\"coplan--image-expand\" data-action=\"dblclick-&gt;coplan--image-expand#expandFromDoubleClick\"><img src=\"https://example.com/2.png\" alt=\"second\" data-coplan--image-expand-target=\"image\" data-action=\"load-&gt;coplan--image-expand#measure\"></span></p>\n</div>"
+    },
+    {
+      "source": "![photo](https://example.com/image.png) and ![second](https://example.com/2.png)",
+      "options": {
+        "interactive": false,
+        "footnotes": "exclude",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><p class=\"image-paragraph\"><span class=\"image-frame\" data-controller=\"coplan--image-expand\" data-action=\"dblclick-&gt;coplan--image-expand#expandFromDoubleClick\"><img src=\"https://example.com/image.png\" alt=\"photo\" data-coplan--image-expand-target=\"image\" data-action=\"load-&gt;coplan--image-expand#measure\"></span> and <span class=\"image-frame\" data-controller=\"coplan--image-expand\" data-action=\"dblclick-&gt;coplan--image-expand#expandFromDoubleClick\"><img src=\"https://example.com/2.png\" alt=\"second\" data-coplan--image-expand-target=\"image\" data-action=\"load-&gt;coplan--image-expand#measure\"></span></p>\n</div>"
+    },
+    {
+      "source": "![photo](https://example.com/image.png) and ![second](https://example.com/2.png)",
+      "options": {
+        "interactive": false,
+        "footnotes": "only",
+        "footnote_prefix": "fixture"
+      },
+      "html": ""
+    },
+    {
+      "source": "[$x$](https://example.com) and $$y$$\n\n```math\nx^2\n```",
+      "options": {
+        "interactive": true,
+        "footnotes": "inline",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><p><a href=\"https://example.com\" target=\"_blank\" rel=\"noopener noreferrer\" data-reference-type=\"link\"><span data-math-style=\"inline\" data-controller=\"coplan--math\">x</span></a> and <span data-math-style=\"display\" data-controller=\"coplan--math\">y</span></p>\n<pre data-controller=\"coplan--math\" data-math-style=\"display\" lang=\"math\"><code>x^2\n</code></pre>\n</div>"
+    },
+    {
+      "source": "[$x$](https://example.com) and $$y$$\n\n```math\nx^2\n```",
+      "options": {
+        "interactive": true,
+        "footnotes": "exclude",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><p><a href=\"https://example.com\" target=\"_blank\" rel=\"noopener noreferrer\" data-reference-type=\"link\"><span data-math-style=\"inline\" data-controller=\"coplan--math\">x</span></a> and <span data-math-style=\"display\" data-controller=\"coplan--math\">y</span></p>\n<pre data-controller=\"coplan--math\" data-math-style=\"display\" lang=\"math\"><code>x^2\n</code></pre>\n</div>"
+    },
+    {
+      "source": "[$x$](https://example.com) and $$y$$\n\n```math\nx^2\n```",
+      "options": {
+        "interactive": true,
+        "footnotes": "only",
+        "footnote_prefix": "fixture"
+      },
+      "html": ""
+    },
+    {
+      "source": "[$x$](https://example.com) and $$y$$\n\n```math\nx^2\n```",
+      "options": {
+        "interactive": false,
+        "footnotes": "inline",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><p><a href=\"https://example.com\" target=\"_blank\" rel=\"noopener noreferrer\" data-reference-type=\"link\"><span data-math-style=\"inline\" data-controller=\"coplan--math\">x</span></a> and <span data-math-style=\"display\" data-controller=\"coplan--math\">y</span></p>\n<pre data-controller=\"coplan--math\" data-math-style=\"display\" lang=\"math\"><code>x^2\n</code></pre>\n</div>"
+    },
+    {
+      "source": "[$x$](https://example.com) and $$y$$\n\n```math\nx^2\n```",
+      "options": {
+        "interactive": false,
+        "footnotes": "exclude",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><p><a href=\"https://example.com\" target=\"_blank\" rel=\"noopener noreferrer\" data-reference-type=\"link\"><span data-math-style=\"inline\" data-controller=\"coplan--math\">x</span></a> and <span data-math-style=\"display\" data-controller=\"coplan--math\">y</span></p>\n<pre data-controller=\"coplan--math\" data-math-style=\"display\" lang=\"math\"><code>x^2\n</code></pre>\n</div>"
+    },
+    {
+      "source": "[$x$](https://example.com) and $$y$$\n\n```math\nx^2\n```",
+      "options": {
+        "interactive": false,
+        "footnotes": "only",
+        "footnote_prefix": "fixture"
+      },
+      "html": ""
+    },
+    {
+      "source": "<span data-math-style=\"inline\" data-sourcepos=\"1:1-1:2\">fake</span>",
+      "options": {
+        "interactive": true,
+        "footnotes": "inline",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><p><span>fake</span></p>\n</div>"
+    },
+    {
+      "source": "<span data-math-style=\"inline\" data-sourcepos=\"1:1-1:2\">fake</span>",
+      "options": {
+        "interactive": true,
+        "footnotes": "exclude",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><p><span>fake</span></p>\n</div>"
+    },
+    {
+      "source": "<span data-math-style=\"inline\" data-sourcepos=\"1:1-1:2\">fake</span>",
+      "options": {
+        "interactive": true,
+        "footnotes": "only",
+        "footnote_prefix": "fixture"
+      },
+      "html": ""
+    },
+    {
+      "source": "<span data-math-style=\"inline\" data-sourcepos=\"1:1-1:2\">fake</span>",
+      "options": {
+        "interactive": false,
+        "footnotes": "inline",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><p><span>fake</span></p>\n</div>"
+    },
+    {
+      "source": "<span data-math-style=\"inline\" data-sourcepos=\"1:1-1:2\">fake</span>",
+      "options": {
+        "interactive": false,
+        "footnotes": "exclude",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><p><span>fake</span></p>\n</div>"
+    },
+    {
+      "source": "<span data-math-style=\"inline\" data-sourcepos=\"1:1-1:2\">fake</span>",
+      "options": {
+        "interactive": false,
+        "footnotes": "only",
+        "footnote_prefix": "fixture"
+      },
+      "html": ""
+    },
+    {
+      "source": "::: {.iframe src=\"https://example.com\" /}\n",
+      "options": {
+        "interactive": true,
+        "footnotes": "inline",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><div class=\"iframe-content-block__unavailable\" role=\"status\">Embedded page unavailable. Check its URL, size, and administrator-approved domain.</div>\n</div>"
+    },
+    {
+      "source": "::: {.iframe src=\"https://example.com\" /}\n",
+      "options": {
+        "interactive": true,
+        "footnotes": "exclude",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><div class=\"iframe-content-block__unavailable\" role=\"status\">Embedded page unavailable. Check its URL, size, and administrator-approved domain.</div>\n</div>"
+    },
+    {
+      "source": "::: {.iframe src=\"https://example.com\" /}\n",
+      "options": {
+        "interactive": true,
+        "footnotes": "only",
+        "footnote_prefix": "fixture"
+      },
+      "html": ""
+    },
+    {
+      "source": "::: {.iframe src=\"https://example.com\" /}\n",
+      "options": {
+        "interactive": false,
+        "footnotes": "inline",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><div class=\"iframe-content-block__unavailable\" role=\"status\">Embedded page unavailable. Check its URL, size, and administrator-approved domain.</div>\n</div>"
+    },
+    {
+      "source": "::: {.iframe src=\"https://example.com\" /}\n",
+      "options": {
+        "interactive": false,
+        "footnotes": "exclude",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><div class=\"iframe-content-block__unavailable\" role=\"status\">Embedded page unavailable. Check its URL, size, and administrator-approved domain.</div>\n</div>"
+    },
+    {
+      "source": "::: {.iframe src=\"https://example.com\" /}\n",
+      "options": {
+        "interactive": false,
+        "footnotes": "only",
+        "footnote_prefix": "fixture"
+      },
+      "html": ""
+    },
+    {
+      "source": "<div class=\"callout callout--warning\">authored</div>",
+      "options": {
+        "interactive": true,
+        "footnotes": "inline",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><div>authored</div>\n</div>"
+    },
+    {
+      "source": "<div class=\"callout callout--warning\">authored</div>",
+      "options": {
+        "interactive": true,
+        "footnotes": "exclude",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><div>authored</div>\n</div>"
+    },
+    {
+      "source": "<div class=\"callout callout--warning\">authored</div>",
+      "options": {
+        "interactive": true,
+        "footnotes": "only",
+        "footnote_prefix": "fixture"
+      },
+      "html": ""
+    },
+    {
+      "source": "<div class=\"callout callout--warning\">authored</div>",
+      "options": {
+        "interactive": false,
+        "footnotes": "inline",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><div>authored</div>\n</div>"
+    },
+    {
+      "source": "<div class=\"callout callout--warning\">authored</div>",
+      "options": {
+        "interactive": false,
+        "footnotes": "exclude",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><div>authored</div>\n</div>"
+    },
+    {
+      "source": "<div class=\"callout callout--warning\">authored</div>",
+      "options": {
+        "interactive": false,
+        "footnotes": "only",
+        "footnote_prefix": "fixture"
+      },
+      "html": ""
+    },
+    {
+      "source": "```ruby\nputs '雪'\n```\n\n<details><summary>More</summary>Text</details>",
+      "options": {
+        "interactive": true,
+        "footnotes": "inline",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><pre lang=\"ruby\"><code>puts '雪'\n</code></pre>\n<details><summary>More</summary>Text</details>\n</div>"
+    },
+    {
+      "source": "```ruby\nputs '雪'\n```\n\n<details><summary>More</summary>Text</details>",
+      "options": {
+        "interactive": true,
+        "footnotes": "exclude",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><pre lang=\"ruby\"><code>puts '雪'\n</code></pre>\n<details><summary>More</summary>Text</details>\n</div>"
+    },
+    {
+      "source": "```ruby\nputs '雪'\n```\n\n<details><summary>More</summary>Text</details>",
+      "options": {
+        "interactive": true,
+        "footnotes": "only",
+        "footnote_prefix": "fixture"
+      },
+      "html": ""
+    },
+    {
+      "source": "```ruby\nputs '雪'\n```\n\n<details><summary>More</summary>Text</details>",
+      "options": {
+        "interactive": false,
+        "footnotes": "inline",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><pre lang=\"ruby\"><code>puts '雪'\n</code></pre>\n<details><summary>More</summary>Text</details>\n</div>"
+    },
+    {
+      "source": "```ruby\nputs '雪'\n```\n\n<details><summary>More</summary>Text</details>",
+      "options": {
+        "interactive": false,
+        "footnotes": "exclude",
+        "footnote_prefix": "fixture"
+      },
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><pre lang=\"ruby\"><code>puts '雪'\n</code></pre>\n<details><summary>More</summary>Text</details>\n</div>"
+    },
+    {
+      "source": "```ruby\nputs '雪'\n```\n\n<details><summary>More</summary>Text</details>",
+      "options": {
+        "interactive": false,
+        "footnotes": "only",
+        "footnote_prefix": "fixture"
+      },
+      "html": ""
+    }
+  ]
+}

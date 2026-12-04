@@ -75,7 +75,16 @@ module Coplan
       # changed_sections (section keys from Plans::ChangedSections) rides
       # along so viewing tabs can flash exactly the sections this revision
       # touched instead of hard-swapping the whole body silently.
-      def replace_plan_content(plan, changed_sections: nil)
+      def replace_plan_content(plan, changed_sections: nil, immediate: false)
+        if !immediate && Coplan.configuration.async_document_updates
+          plan_id, revision = plan.id, plan.current_revision
+          ActiveRecord.after_all_transactions_commit do
+            DocumentUpdateJob.set(wait: 10.seconds).perform_later(plan_id, revision)
+          rescue StandardError => error
+            Rails.error.report(error)
+          end
+          return
+        end
         attrs = { "data-revision" => plan.current_revision }
         attrs["data-changed-sections"] = changed_sections.to_json if changed_sections.present?
         version = plan.current_plan_version

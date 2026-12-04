@@ -46,6 +46,58 @@ RSpec.describe Coplan::Plans::ReplaceContent do
     end
   end
 
+  context "with preparation before the save lock" do
+    around do |example|
+      previous = Coplan.configuration.prepare_document_writes
+      Coplan.configuration.prepare_document_writes = true
+      example.run
+    ensure
+      Coplan.configuration.prepare_document_writes = previous
+    end
+
+    def save_prepared
+      described_class.call(plan:, new_content: initial_content.sub("unit tests", "integration tests"),
+        base_revision: 1, actor_type: "local_agent", actor_id: user.id)
+    end
+
+    it "prepares before taking the plan lock, while retaining reference metadata" do
+      prepared = false
+      allow(Coplan::Plans::PrepareReplacement).to receive(:call).and_wrap_original do |method, **args|
+        expect(args[:plan]).not_to equal(plan)
+        prepared = true
+        method.call(**args)
+      end
+      allow(plan).to receive(:lock!).and_wrap_original do |method, *args|
+        expect(prepared).to be(true)
+        method.call(*args)
+      end
+      result = save_prepared
+      expected_ops = Coplan::Plans::DiffToOperations.call(old_content: initial_content, new_content: result[:version].content_markdown)
+      expected = Coplan::Plans::ApplyOperations.call(content: initial_content, operations: expected_ops)
+      expect(result[:version].operations_json).to eq(expected[:applied])
+    end
+
+    it "rejects a revision that advances during preparation" do
+      allow(Coplan::Plans::PrepareReplacement).to receive(:call).and_wrap_original do |method, **args|
+        prepared = method.call(**args)
+        Coplan::Plan.where(id: plan.id).update_all(current_revision: 2)
+        prepared
+      end
+      expect { save_prepared }.to raise_error(described_class::StaleRevisionError)
+      expect(plan.plan_versions.count).to eq(1)
+    end
+
+    it "rechecks an edit lease acquired during preparation" do
+      allow(Coplan::Plans::PrepareReplacement).to receive(:call).and_wrap_original do |method, **args|
+        prepared = method.call(**args)
+        Coplan::EditLease.acquire!(plan: plan, holder_type: "local_agent", holder_id: user.id, lease_token: "other-writer")
+        prepared
+      end
+      expect { save_prepared }.to raise_error(Coplan::EditLease::Conflict)
+      expect(plan.plan_versions.count).to eq(1)
+    end
+  end
+
   describe "happy path" do
     let(:new_content) { initial_content.sub("unit tests", "integration tests") }
 

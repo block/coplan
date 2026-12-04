@@ -202,3 +202,47 @@ RSpec.describe Coplan::Broadcaster do
     end
   end
 end
+
+RSpec.describe "Delayed document refresh", type: :model do
+  self.use_transactional_tests = false
+
+  before do
+    @plan = create(:plan)
+    @author = @plan.created_by_user
+    Coplan.configuration.async_document_updates = true
+  end
+
+  after do
+    Coplan.configuration.async_document_updates = false
+    @plan.update_columns(current_plan_version_id: nil)
+    @plan.destroy!
+    @author.destroy!
+  end
+
+  it "waits ten seconds after commit and does not render during the save" do
+    expect(Coplan::Broadcaster).not_to receive(:render)
+    scheduled = instance_double(ActiveJob::ConfiguredJob)
+    expect(Coplan::DocumentUpdateJob).to receive(:set).with(wait: 10.seconds).and_return(scheduled)
+    expect(scheduled).to receive(:perform_later).with(@plan.id, @plan.current_revision) do
+      expect(ActiveRecord::Base.connection.transaction_open?).to be(false)
+    end
+    Coplan::Plan.transaction { Coplan::Broadcaster.replace_plan_content(@plan) }
+  end
+
+  it "does not deliver a rolled-back save" do
+    expect(Coplan::DocumentUpdateJob).not_to receive(:set)
+    Coplan::Plan.transaction do
+      Coplan::Broadcaster.replace_plan_content(@plan)
+      raise ActiveRecord::Rollback
+    end
+  end
+
+  it "does not fail a committed save when the queue is unavailable" do
+    allow(Coplan::DocumentUpdateJob).to receive(:set).and_raise("queue unavailable")
+    allow(Rails.error).to receive(:report)
+    expect {
+      Coplan::Plan.transaction { Coplan::Broadcaster.replace_plan_content(@plan) }
+    }.not_to raise_error
+    expect(Rails.error).to have_received(:report)
+  end
+end

@@ -4,7 +4,7 @@ module Coplan
       return html unless source.include?(ContentRegions::Iframe::PREFIX)
 
       lines = source.lines
-      doc = Nokogiri::HTML::DocumentFragment.parse(html)
+      doc = html.is_a?(Nokogiri::XML::Node) ? html : Nokogiri::HTML::DocumentFragment.parse(html)
       # Only root-level, standalone paragraphs are content blocks. A marker
       # written in inline/fenced code, a quotation or a list stays literal.
       doc.children.select { |node| node.name == "p" }.each do |paragraph|
@@ -28,7 +28,7 @@ module Coplan
         end
         paragraph.replace(Nokogiri::HTML::DocumentFragment.parse(markup))
       end
-      doc.to_html
+      html.is_a?(Nokogiri::XML::Node) ? doc : doc.to_html
     end
   end
 end

@@ -103,6 +103,7 @@ module Coplan
         end
 
         def apply_direct(operations, base_revision)
+          prepared = prepare_operations(operations, base_revision)
           ActiveRecord::Base.transaction do
             @plan.lock!
             @plan.reload
@@ -118,8 +119,9 @@ module Coplan
 
             return if performed? # rebase_and_resolve may have rendered a conflict
 
-            result = Plans::ApplyOperations.call(content: current_content, operations: final_ops)
-            commit_version(current_content, result)
+            prepared = nil unless prepared&.matches?(@plan)
+            result = prepared ? prepared.checked_result : Plans::ApplyOperations.call(content: current_content, operations: final_ops)
+            commit_version(current_content, result, prepared_diff: prepared&.diff)
           end
         end
 
@@ -171,6 +173,7 @@ module Coplan
         end
 
         def create_version_from_operations(operations, base_revision:)
+          prepared = prepare_operations(operations, base_revision)
           ActiveRecord::Base.transaction do
             @plan.lock!
             @plan.reload
@@ -185,14 +188,22 @@ module Coplan
             end
 
             current_content = @plan.current_content || ""
-            result = Plans::ApplyOperations.call(content: current_content, operations: operations)
-            commit_version(current_content, result)
+            prepared = nil unless prepared&.matches?(@plan)
+            result = prepared ? prepared.checked_result : Plans::ApplyOperations.call(content: current_content, operations: operations)
+            commit_version(current_content, result, prepared_diff: prepared&.diff)
           end
         end
 
-        def commit_version(current_content, result)
+        def prepare_operations(operations, base_revision)
+          return unless Coplan.configuration.prepare_document_writes
+          snapshot = @plan.class.includes(:current_plan_version).find(@plan.id)
+          return unless snapshot.current_revision == base_revision
+          Plans::PrepareOperations.call(plan: snapshot, operations: operations)
+        end
+
+        def commit_version(current_content, result, prepared_diff: nil)
           new_revision = @plan.current_revision + 1
-          diff = Diffy::Diff.new(current_content, result[:content]).to_s
+          diff = prepared_diff || Diffy::Diff.new(current_content, result[:content]).to_s
 
           version = PlanVersion.create_for_commit!(
             plan: @plan,

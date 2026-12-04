@@ -4,6 +4,15 @@ require_relative "../config/environment"
 abort("The Rails environment is running in production mode!") if Rails.env.production?
 require "rspec/rails"
 
+if ENV["COPLAN_TEST_DOCUMENT_BACKEND"]
+  Coplan.configuration.document_backend = ENV.fetch("COPLAN_TEST_DOCUMENT_BACKEND").to_sym
+end
+
+if ENV["COPLAN_TEST_PREPARE_WRITES"] == "1"
+  Coplan.configuration.prepare_document_writes = true
+  Coplan.configuration.document_write_backend = :verify
+end
+
 Dir[Rails.root.join("spec/support/**/*.rb")].each { |f| require f }
 
 begin

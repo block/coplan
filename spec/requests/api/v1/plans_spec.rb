@@ -616,6 +616,16 @@ RSpec.describe "Api::V1::Plans", type: :request do
   end
 
   describe "GET /api/v1/plans/:id/snapshot" do
+    it "does not extract a document with no positioned text discussions" do
+      create(:comment_thread, plan: plan, created_by_user: alice)
+      expect(Coplan::CommentThread).not_to receive(:strip_markdown)
+
+      get snapshot_api_v1_plan_path(plan), headers: headers
+
+      expect(response).to have_http_status(:success)
+      expect(JSON.parse(response.body).fetch("comment_threads").size).to eq(1)
+    end
+
     it "returns plan with all nested data in one response" do
       thread = create(:comment_thread, :with_positioned_anchor, plan: plan,
         plan_version: plan.current_plan_version, created_by_user: alice)

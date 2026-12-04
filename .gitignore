@@ -38,3 +38,10 @@
 
 # Scratch scripts
 /test_*.rb
+
+# Native document extension build products.
+/engine/native/target/
+/engine/lib/coplan/native/*.bundle
+/engine/lib/coplan/native/*.so
+/engine/native/lib/coplan/native/*.bundle
+/engine/native/lib/coplan/native/*.so
