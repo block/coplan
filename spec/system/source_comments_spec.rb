@@ -50,7 +50,7 @@ RSpec.describe "Source-backed diagram and table comments", type: :system do
     expect(panel).to have_no_field("Write a comment...")
   end
 
-  it "updates the page and restores a dismissed table draft after its cell moves" do
+  it "restores a moved table draft and keeps its discussion open after posting" do
     expect(page).to have_css("turbo-cable-stream-source[connected]", visible: :all, wait: 10)
     all(".data-grid tbody tr")[0].all("td")[1].send_keys("c")
     panel.fill_in "Write a comment...", with: "Keep this on the first cell."
@@ -65,7 +65,16 @@ RSpec.describe "Source-backed diagram and table comments", type: :system do
     expect(panel).to have_field("Write a comment...", with: "Keep this on the first cell.")
     panel.click_button "Comment", exact: true
     expect(panel).to have_text("Keep this on the first cell.")
-    expect(plan.comment_threads.last).to have_attributes(anchor_kind: "table_cell", anchor_revision: 2)
+    thread = plan.comment_threads.last
+    expect(thread).to have_attributes(anchor_kind: "table_cell", anchor_revision: 2)
+
+    Coplan::Plans::ReplaceContent.call(plan:, new_content: "Another introduction.\n\n#{plan.current_content}",
+      base_revision: plan.current_revision, actor_type: "human", actor_id: user.id)
+
+    expect(page).to have_css("#plan-content-body", text: "Another introduction.", wait: 10)
+    digest = plan.current_plan_version.content_sha256
+    expect(page).to have_css("#comment_thread_#{thread.id}[data-anchor-digest='#{digest}']", visible: :all)
+    expect(page).to have_css(".source-comments:popover-open", text: "Keep this on the first cell.")
   end
 
   it "restores an expanded table draft when a live update closes the expander" do

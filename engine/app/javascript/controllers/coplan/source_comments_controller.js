@@ -340,6 +340,8 @@ export default class extends Controller {
       this.bodyTarget.value = ""
       this.drafts.delete(token)
       this.annotationDrafts.delete(token)
+      this.openDraft = null
+      this.selectionBeforeUpdate = null
     } else {
       event.target.querySelectorAll("textarea").forEach(textarea => { textarea.value = "" })
       this.replyDrafts.delete(event.target.closest("[data-thread-id]")?.dataset.threadId)
