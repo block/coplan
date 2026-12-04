@@ -107,7 +107,7 @@ RSpec.describe Coplan::Documents do
     it "shares a parsed document between rendering and snapshot indexing" do
       allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
       Coplan.configuration.document_backend = :native
-      source = "# Plan\n\nCafé **雪** &amp; text."
+      source = "# Plan\n\n" + "Café **雪** &amp; text.\n\n" * 200
       expect(Coplan::Native).to receive(:compile).once.and_call_original
       html = described_class.to_html(source, options: { extension: Coplan::MarkdownHelper::EXTENSION_OPTIONS,
         render: { unsafe: true, sourcepos: true } }, plugins: { syntax_highlighter: nil })
@@ -138,6 +138,17 @@ RSpec.describe Coplan::Documents do
         positions = document.positions
         (-1..source.length).each do |offset|
           expect(document.output_at_or_after(offset)).to eq(positions.index { |p| p && p >= offset })
+        end
+      end
+    end
+
+    it "counts repeated snapshot quotes with the reference ordinal rules" do
+      source = "雪 **repeat** and repeat 👩‍💻 é\n\nrepeat and missing."
+      document = described_class.index(source, source_spans: true, exclude_images: true)
+      reference = described_class::ReferenceIndex.new(Coplan::CommentThread.strip_markdown(source))
+      [ "repeat", "and", "👩‍💻", "é", "absent" ].each do |quote|
+        (0..source.length).each do |position|
+          expect(document.occurrence(position, quote)).to eq(reference.occurrence(position, quote))
         end
       end
     end

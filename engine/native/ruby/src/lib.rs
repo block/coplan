@@ -33,6 +33,9 @@ impl NativeDocument {
     fn output_at_or_after(&self, index: i64) -> Option<usize> {
         self.0.output_at_or_after(index)
     }
+    fn occurrence(&self, source: i64, quote: String) -> Option<usize> {
+        self.0.occurrence(source, &quote)
+    }
     fn memory_bytes(&self) -> usize {
         self.0.memory_bytes()
     }
@@ -134,6 +137,7 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
         "output_at_or_after",
         method!(NativeDocument::output_at_or_after, 1),
     )?;
+    doc.define_method("occurrence", method!(NativeDocument::occurrence, 2))?;
     doc.define_method("memory_bytes", method!(NativeDocument::memory_bytes, 0))?;
     Ok(())
 }

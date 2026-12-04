@@ -212,6 +212,19 @@ impl Document {
         )
     }
 
+    /// Match the snapshot API's non-overlapping occurrence ordinal. Its
+    /// historical fallback is zero when no later quote matches this position.
+    pub fn occurrence(&self, source: i64, quote: &str) -> Option<usize> {
+        let start = self.output_at_or_after(source)?;
+        let byte = self.text.char_indices().nth(start).map(|(byte, _)| byte)?;
+        Some(
+            self.text
+                .match_indices(quote)
+                .position(|(offset, _)| offset >= byte)
+                .unwrap_or(0),
+        )
+    }
+
     pub fn memory_bytes(&self) -> usize {
         self.text.capacity()
             + self.html.as_ref().map_or(0, String::capacity)
