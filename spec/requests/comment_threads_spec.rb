@@ -66,6 +66,22 @@ RSpec.describe "CommentThreads", type: :request do
       expect(response).to have_http_status(:unprocessable_content)
       expect(response.body).to include('target="new-comment-form-error"', 'data-selection-changed="true"')
     end
+
+    it "asks for a fresh selection when the draft is older than the replay limit" do
+      stub_const("Coplan::CommentThread::MAX_SELECTION_REVISION_DISTANCE", 1)
+      2.times do
+        Coplan::Plans::ReplaceContent.call(plan:, new_content: plan.current_content + "\nAn unrelated update.\n",
+          base_revision: plan.current_revision, actor_type: "human", actor_id: alice.id)
+      end
+
+      expect { submit_draft(2) }.not_to change(Coplan::CommentThread, :count)
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.body).to include('data-selection-changed="true"')
+
+      submit_draft(3)
+      expect(response).to have_http_status(:ok)
+      expect(plan.comment_threads.last.anchor_revision).to eq(4)
+    end
   end
 
   describe "repeated text selected in the reader" do

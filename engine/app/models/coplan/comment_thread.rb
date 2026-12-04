@@ -3,6 +3,7 @@ module Coplan
     STATUSES = %w[open resolved].freeze
     OPEN_STATUSES = %w[open].freeze
     CLOSED_STATUSES = %w[resolved].freeze
+    MAX_SELECTION_REVISION_DISTANCE = 100
 
     attr_accessor :anchor_occurrence, :source_token, :anchor_from_rendered_text, :selection_revision
 
@@ -336,7 +337,10 @@ module Coplan
 
       @selection_changed = false
       current_version = plan.current_plan_version
-      selected_version = if selection_revision && selection_revision != current_version&.revision
+      revision = current_version&.revision
+      selected_version = if selection_revision && selection_revision != revision
+        raise Plans::TransformRange::Conflict unless revision && (revision - selection_revision).between?(1, MAX_SELECTION_REVISION_DISTANCE)
+
         plan.plan_versions.find_by(revision: selection_revision)
       else
         current_version
@@ -347,7 +351,7 @@ module Coplan
       if selected_version != current_version
         rebase_selection(selected_version, current_version)
       end
-      self.anchor_revision = current_version.revision if anchor_start.present?
+      self.anchor_revision = revision if anchor_start.present?
     rescue Plans::TransformRange::Conflict
       @selection_changed = true
     end
@@ -355,10 +359,11 @@ module Coplan
     def rebase_selection(selected_version, current_version)
       raise Plans::TransformRange::Conflict unless selected_version && current_version && anchor_start.present?
 
-      versions = plan.plan_versions.where(revision: (selected_version.revision + 1)..current_version.revision).order(:revision).to_a
+      versions = plan.plan_versions.where(revision: (selected_version.revision + 1)..current_version.revision)
+        .select(:id, :revision, :operations_json, :content_sha256)
       previous_version = selected_version
       range = [ anchor_start, anchor_end ]
-      versions.each do |version|
+      versions.find_each(cursor: [ :revision, :id ], batch_size: 8) do |version|
         if version.revision != previous_version.revision + 1 ||
             (version.operations_json.blank? && version.content_sha256 != previous_version.content_sha256)
           raise Plans::TransformRange::Conflict
