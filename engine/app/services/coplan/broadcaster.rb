@@ -53,10 +53,8 @@ module Coplan
         Turbo::StreamsChannel.broadcast_refresh_to(streamable)
       end
 
-      # Broadcasts a custom turbo-stream action that the client may apply
-      # conditionally. Used by live-content-update: the client checks for
-      # unsaved drafts before swapping the body, otherwise shows a "reload"
-      # banner so the user doesn't lose typed-but-unsent text.
+      # Broadcasts an application-defined turbo-stream action. Live document
+      # updates use it to replace the reading body in place.
       #
       # We don't go through Turbo::StreamsChannel's helpers because they
       # only emit the built-in actions (replace/update/append/etc.); a custom

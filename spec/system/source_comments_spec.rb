@@ -88,6 +88,21 @@ RSpec.describe "Source-backed diagram and table comments", type: :system do
     expect(plan.comment_threads.last).to have_attributes(anchor_kind: "table_cell", anchor_revision: 2)
   end
 
+  it "tells the reader when a live edit changes the cell their draft quotes" do
+    expect(page).to have_css("turbo-cable-stream-source[connected]", visible: :all, wait: 10)
+    all(".data-grid tbody tr")[1].all("td")[1].send_keys("c")
+    panel.fill_in "Write a comment...", with: "Keep my draft on the original cell."
+
+    edited = content.sub("| First | same |", "| First | changed |")
+    Coplan::Plans::ReplaceContent.call(plan:, new_content: edited,
+      base_revision: plan.current_revision, actor_type: "human", actor_id: user.id)
+
+    expect(page).to have_css("#plan-content-body td", text: "changed", exact_text: true, wait: 10)
+    expect(panel).to have_text("Your selection changed.")
+    expect(panel).to have_field("Write a comment...", with: "Keep my draft on the original cell.")
+    expect(page).to have_no_css("#plan-content-body td.is-source-selected")
+  end
+
   it "closes microphone settings before the table composer on Escape" do
     all(".data-grid tbody tr")[0].all("td")[1].send_keys("c")
     panel.fill_in "Write a comment...", with: "Keep my table draft"

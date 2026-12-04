@@ -595,8 +595,19 @@ export default class extends Controller {
       }
     }
 
-    const replacement = active && advanceTarget(this.selection, edits, targets)
-    if (!replacement) return
+    if (!active) return
+    const replacement = advanceTarget(this.selection, edits, targets)
+    if (!replacement) {
+      // Keep the composer and its original revision. A known overlap can
+      // explain the missing highlight without pretending the new cell is it.
+      if (edits && !this.composerTarget.hidden && this.panelTarget.matches(":popover-open")) {
+        const notice = document.createElement("span")
+        notice.dataset.selectionChanged = "true"
+        notice.textContent = this.panelTarget.dataset.selectionChangedMessage
+        this.panelTarget.querySelector("#source-comment-error").replaceChildren(notice)
+      }
+      return
+    }
     this.selectionBeforeUpdate ||= this.selection
     this.selection = replacement
     this.tokenTarget.value = replacement.token
