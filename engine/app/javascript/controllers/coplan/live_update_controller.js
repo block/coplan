@@ -28,6 +28,10 @@ export default class extends Controller {
     this.constructor.registerStreamAction()
   }
 
+  revisionValueChanged() {
+    flushProjections(this.element)
+  }
+
   static registerStreamAction() {
     if (typeof window === "undefined") return
     if (window.__coplanLiveUpdateRegistered) return
@@ -52,8 +56,7 @@ export default class extends Controller {
       if (revision === current) applyProjection(projection)
       else {
         body.__pendingProjections ||= new Map()
-        const previous = body.__pendingProjections.get(projection.target)
-        if (!previous || previous.revision <= revision) body.__pendingProjections.set(projection.target, projection)
+        body.__pendingProjections.set(`${revision}:${projection.target}`, projection)
       }
     }
 
@@ -137,7 +140,11 @@ function applyProjection(projection) {
 
 function flushProjections(body) {
   const revision = Number(body.getAttribute("data-coplan--live-update-revision-value")) || 0
-  for (const [key, projection] of body.__pendingProjections || []) {
+  // A header contains the version label and provenance. Install parents first
+  // so their matching child projections survive the same revision's flush.
+  const pending = [...(body.__pendingProjections || [])]
+    .sort((a, b) => Number(b[1].target === "plan-header") - Number(a[1].target === "plan-header"))
+  for (const [key, projection] of pending) {
     if (projection.revision > revision) continue
     body.__pendingProjections.delete(key)
     if (projection.revision === revision) applyProjection(projection)

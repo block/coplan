@@ -21,7 +21,7 @@ module Coplan
 
       def replace_to(streamable, target:, html: nil, partial: nil, locals: {})
         broadcast_html(streamable, html:, partial:, locals:) do |stream, markup|
-          if Coplan.configuration.async_document_updates && streamable.is_a?(Plan) && %w[writing-provenance plan-version-label].include?(target)
+          if Coplan.configuration.async_document_updates && streamable.is_a?(Plan) && %w[plan-header writing-provenance plan-version-label].include?(target)
             custom_action_to(stream, action: "coplan-replace-projection", target: target, html: markup,
               attrs: { "data-revision" => streamable.current_revision })
           else
@@ -40,6 +40,8 @@ module Coplan
 
       def remove_to(streamable, target:)
         Turbo::StreamsChannel.broadcast_remove_to(streamable, target: target)
+      rescue StandardError => error
+        report_optional_refresh_failure(error)
       end
 
       # Tells every browser watching `streamable` to re-fetch its own page.
@@ -56,6 +58,8 @@ module Coplan
       # that caused the change doesn't refresh on top of its own response.
       def refresh_to(streamable)
         Turbo::StreamsChannel.broadcast_refresh_to(streamable)
+      rescue StandardError => error
+        report_optional_refresh_failure(error)
       end
 
       # Broadcasts an application-defined turbo-stream action. Live document
@@ -71,6 +75,8 @@ module Coplan
           attrs = attrs.merge("data-projection-update" => "true")
         end
         Turbo::StreamsChannel.broadcast_stream_to(streamable, content: action_markup(action:, target:, html:, attrs:))
+      rescue StandardError => error
+        report_optional_refresh_failure(error)
       end
 
       # Convenience wrapper for the most common content-mutation broadcast:
@@ -168,6 +174,8 @@ module Coplan
             )
           end
         end
+      rescue StandardError => error
+        report_optional_refresh_failure(error)
       end
 
       def localized_stream(streamable, locale)
@@ -187,6 +195,14 @@ module Coplan
         return yield(streamable, html) if html
 
         each_ui_stream(streamable) { |stream| yield(stream, render(partial:, locals:)) }
+      rescue StandardError => error
+        report_optional_refresh_failure(error)
+      end
+
+      def report_optional_refresh_failure(error)
+        raise error unless Coplan.configuration.async_document_updates
+
+        Rails.error.report(error)
       end
 
       def each_ui_stream(streamable)

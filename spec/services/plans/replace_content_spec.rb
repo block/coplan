@@ -44,6 +44,33 @@ RSpec.describe Coplan::Plans::ReplaceContent do
         actor_id: user.id
       )
     end
+
+    context "with optional delayed refreshes" do
+      around do |example|
+        previous = Coplan.configuration.async_document_updates
+        Coplan.configuration.async_document_updates = true
+        example.run
+      ensure
+        Coplan.configuration.async_document_updates = previous
+      end
+
+      [ :render, :delivery ].each do |failure|
+        it "still saves when #{failure} fails in a header or after-commit refresh" do
+          allow(Rails.error).to receive(:report)
+          if failure == :render
+            allow(Coplan::Broadcaster).to receive(:render).and_raise("renderer unavailable")
+          else
+            allow(Turbo::StreamsChannel).to receive(:broadcast_stream_to).and_raise("cable unavailable")
+            allow(Turbo::StreamsChannel).to receive(:broadcast_prepend_to).and_raise("cable unavailable")
+          end
+
+          result = described_class.call(plan:, new_content:, base_revision: 1, actor_type: "local_agent", actor_id: user.id)
+          expect(result[:version].revision).to eq(2)
+          expect(plan.reload.current_content).to include("integration tests")
+          expect(Rails.error).to have_received(:report).at_least(:once)
+        end
+      end
+    end
   end
 
   context "with preparation before the save lock" do

@@ -116,4 +116,18 @@ RSpec.describe "Delayed document discussion refresh", type: :system do
     JS
     expect(error).to include("highlighted" => false, "message" => I18n.t("coplan.client.reader.source_document_changed"))
   end
+
+  it "retains intermediate projections and flushes after an inline reader installs each revision" do
+    discussion(2, "Second revision")
+    discussion(3, "Third revision")
+    page.execute_script(<<~JS)
+      const body = document.getElementById("plan-content-body")
+      body.setAttribute("data-coplan--live-update-revision-value", "2")
+      body.dispatchEvent(new CustomEvent("coplan:content-updated", { bubbles: true }))
+    JS
+    expect(page).to have_css("#delayed-discussion-probe", text: "Second revision")
+    page.execute_script('document.getElementById("plan-content-body").setAttribute("data-coplan--live-update-revision-value", "3")')
+    expect(page).to have_css("#delayed-discussion-probe", text: "Third revision")
+    expect(page.evaluate_script('document.getElementById("plan-content-body").__pendingProjections.size')).to eq(0)
+  end
 end
