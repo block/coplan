@@ -29,6 +29,14 @@
       <span class="comment__meta"><%= relative_ui_time(comment.created_at) %><% if comment.updated_at > comment.created_at %><span class="comment__edited"> <%= t("coplan.discussions.edited") %></span><% end %></span>
     </div>
     <div class="comment__body" data-coplan--comment-actions-target="body">
+      <% if comment.component_annotation? %>
+        <small><%= comment.selection_description %></small>
+        <% if comment.component_selection["image"] %>
+          <%= image_tag snapshot_plan_comment_thread_comment_path(comment.comment_thread.plan_id, comment.comment_thread_id, comment),
+                class: "component-snapshot", alt: comment.selection_description, width: comment.component_selection["width"],
+                height: comment.component_selection["height"], loading: "lazy" %>
+        <% end %>
+      <% end %>
       <%= cache(["comment-body-v2", markdown_cache_locale(comment.body_markdown, footnotes: true), comment], expires_in: 15.minutes, skip_digest: true) do %>
         <%# footnote_prefix keeps footnote ids unique per comment — the plan
             body and every other comment render in the same DOM. Comment

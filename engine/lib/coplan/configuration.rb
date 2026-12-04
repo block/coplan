@@ -1,3 +1,5 @@
+require "coplan/component_catalog"
+
 module Coplan
   class Configuration
     attr_accessor :authenticate, :api_authenticate, :sign_in_path
@@ -43,6 +45,8 @@ module Coplan
     attr_accessor :agent_mint_curl_prefix
     attr_accessor :agent_setup_install_command
     # Suggestions for the document editor; arbitrary existing fence info stays valid.
+    attr_reader :component_catalog
+    attr_accessor :components_enabled
     attr_accessor :editor_code_languages
     attr_accessor :seed_plan_types
 
@@ -172,6 +176,8 @@ module Coplan
 
 
     def initialize
+      @component_catalog = ComponentCatalog.new
+      @components_enabled = false
       @authenticate = nil
       @ui_locales = %i[en].freeze
       @ui_default_locale = :en

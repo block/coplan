@@ -1,4 +1,6 @@
 Coplan.configure do |config|
+  # This demo host opts in to interactive documents.
+  config.components_enabled = true
   config.sign_in_path = "/sign_in"
 
   config.ui_locales = %i[en es] unless Rails.env.test?

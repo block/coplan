@@ -1,0 +1,7 @@
+class CreateComponentBundles < ActiveRecord::Migration[8.1]
+  def change
+    create_table :coplan_component_bundles, id: :string, limit: 64 do |t|
+      t.text :source, limit: 1.gigabyte - 1, null: false
+    end
+  end
+end

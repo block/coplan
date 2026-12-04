@@ -15,7 +15,8 @@ import { revealSections } from "coplan/collapsed_sections"
 // leaves it out of the server's. A selection can span math; one inside a
 // single formula offers no comment.
 const MATH_SELECTOR = "[data-math-style]"
-const NON_RENDERED_TEXT_SELECTOR = `style, script, noscript, [data-source-badge], [data-coplan-template-note], ${MATH_SELECTOR}`
+const NON_PROSE_SELECTOR = "[data-coplan-template-note], .document-component, .document-editor__component"
+const NON_RENDERED_TEXT_SELECTOR = `style, script, noscript, ${NON_PROSE_SELECTOR}, [data-source-badge], ${MATH_SELECTOR}`
 
 export default class extends Controller {
   static targets = ["content", "popover", "form", "anchorInput", "contextInput", "occurrenceInput", "occurrenceSourceInput", "anchorPreview", "anchorQuote", "threads"]
@@ -62,7 +63,7 @@ export default class extends Controller {
   }
 
   disconnect() {
-    clearTimeout(this._selectionTimer)
+    this.clearSelection()
     this.contentTarget.removeEventListener("mouseup", this._boundHandleMouseUp)
     document.removeEventListener("mousedown", this._boundHandleDocumentMouseDown)
     document.removeEventListener("turbo:before-cache", this._boundBeforeCache)
@@ -92,7 +93,7 @@ export default class extends Controller {
   }
 
   selectionChanged() {
-    if (!this.hasPopoverTarget || this.popoverTarget.style.display !== "block") return
+    if (this.componentSelection || !this.hasPopoverTarget || this.popoverTarget.style.display !== "block") return
     const selection = window.getSelection()
     const root = this.selectionInEditor ? this.element.querySelector(".inline-editor .ProseMirror") : this.contentTarget
     if (!selection?.rangeCount || selection.isCollapsed || !root?.contains(selection.getRangeAt(0).startContainer)) this.clearSelection()
@@ -102,7 +103,8 @@ export default class extends Controller {
     // Editing can leave a selection in place (formatting, for example), but
     // its old quote and position are no longer a valid comment action.
     clearTimeout(this._selectionTimer)
-    if (this.hasPopoverTarget) this.popoverTarget.style.display = "none"
+    this.hideSelectionAction()
+    this.componentSelection = null
     this.selectedText = null
     this.selectedContext = null
     this.selectedOccurrence = null
@@ -137,8 +139,8 @@ export default class extends Controller {
       return
     }
     const range = selection.getRangeAt(0)
-    const inNote = node => (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement)?.closest("[data-coplan-template-note]")
-    if (inNote(range.startContainer) || inNote(range.endContainer)) {
+    const outsideProse = node => (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement)?.closest(NON_PROSE_SELECTOR)
+    if (outsideProse(range.startContainer) || outsideProse(range.endContainer)) {
       this.clearSelection()
       return
     }
@@ -201,13 +203,68 @@ export default class extends Controller {
       }
     }
 
-    const rect = range.getBoundingClientRect()
-    const contentRect = this.element.querySelector(".plan-layout__content").getBoundingClientRect()
-
-    this.popoverTarget.style.display = "block"
-    this.popoverTarget.style.top = `${rect.bottom - contentRect.top + 8}px`
-    this.popoverTarget.style.left = `${rect.left - contentRect.left}px`
+    this.componentSelection = null
+    this.showSelectionAction(() => range.getBoundingClientRect(), root)
   }
+
+  componentTextSelected(event) {
+    const {source, selection, start} = event.detail
+    if (!selection) {
+      if (this.componentSelection?.source === source) this.clearSelection()
+      return
+    }
+    if (!this.hasPopoverTarget) return
+    if (this.componentSelection?.source !== source) this.clearSelection()
+    this.componentSelection = selection
+    if (start) this.openCommentForm(event)
+    else this.showSelectionAction(selection.rect, source)
+  }
+
+  showSelectionAction(rect, source) {
+    this.selectionRect = rect
+    const popover = this.popoverTarget
+    // Native light-dismiss uses DOM ancestry. A click on a sibling action
+    // would close the expanded component before it can capture the selection.
+    const expanded = source.closest(".document-component:popover-open")
+    if (expanded && !expanded.contains(popover)) {
+      this.actionHome = document.createComment("selection action")
+      popover.before(this.actionHome)
+      expanded.append(popover)
+      this.borrowedAction = popover
+    }
+    popover.style.display = "block"
+    if (!popover.matches(":popover-open")) popover.showPopover({source})
+    this.positionSelectionAction()
+  }
+
+  popoverTargetDisconnected(popover) {
+    // A live edit can replace the expanded figure while it holds the action.
+    if (popover === this.borrowedAction && !popover.isConnected && this.actionHome?.isConnected) this.clearSelection()
+  }
+
+  positionSelectionAction() {
+    if (!this.selectionRect) return
+    const rect = this.selectionRect()
+    const popover = this.popoverTarget
+    if (rect.bottom < 0 || rect.top > innerHeight) return this.clearSelection()
+    const top = rect.bottom + 8 + popover.offsetHeight <= innerHeight ? rect.bottom + 8 : rect.top - popover.offsetHeight - 8
+    popover.style.top = Math.max(0, top) + "px"
+    popover.style.left = Math.max(0, Math.min(rect.left, innerWidth - popover.offsetWidth)) + "px"
+  }
+
+  hideSelectionAction() {
+    this.selectionRect = null
+    const popover = this.borrowedAction || (this.hasPopoverTarget && this.popoverTarget)
+    if (!popover) return
+    if (popover.matches(":popover-open")) popover.hidePopover()
+    popover.style.display = "none"
+    if (this.borrowedAction) {
+      this.actionHome.replaceWith(popover)
+      this.borrowedAction = this.actionHome = null
+    }
+  }
+
+  preserveSelection(event) { event.preventDefault() }
 
   selectionKey(event) {
     if (event.ctrlKey || event.metaKey || event.altKey || event.target.closest("input, textarea, select, [contenteditable]")) return
@@ -237,6 +294,12 @@ export default class extends Controller {
 
   async openCommentForm(event) {
     event.preventDefault()
+    if (this.componentSelection) {
+      const selection = this.componentSelection
+      this.clearSelection()
+      selection.comment()
+      return
+    }
     if (!this.selectedText) return
 
     if (this.selectionInEditor) {
@@ -283,7 +346,7 @@ export default class extends Controller {
       this.formTarget.style.left = `${Math.max(12, Math.min(anchor.left, innerWidth - this.formTarget.offsetWidth - 12))}px`
       this.formTarget.style.top = `${Math.max(12, Math.min(anchor.bottom + 8, innerHeight - this.formTarget.offsetHeight - 12))}px`
     }
-    this.popoverTarget.style.display = "none"
+    this.hideSelectionAction()
 
     window.getSelection().removeAllRanges()
 
@@ -430,7 +493,7 @@ export default class extends Controller {
     const source = this.element.querySelector(".inline-editor textarea[name=content]")?.value || ""
 
     for (const thread of this.threadsTarget.querySelectorAll("[data-anchor-text][data-anchor-start]")) {
-      if (thread.dataset.threadOutOfDate === "true") continue
+      if (thread.dataset.anchorKind === "component" || thread.dataset.threadOutOfDate === "true") continue
       const start = Number.parseInt(thread.dataset.anchorStart, 10)
       const end = Number.parseInt(thread.dataset.anchorEnd, 10)
       if (!Number.isFinite(start) || !Number.isFinite(end) || start < from || end > to) continue
@@ -592,6 +655,7 @@ export default class extends Controller {
   reposition() { this._handleScroll() }
 
   _handleScroll() {
+    this.positionSelectionAction()
     if (!this._activeMark || !this._activePopover) return
     try {
       if (!this._activePopover.matches(":popover-open")) {

@@ -1,0 +1,45 @@
+---
+en:
+  coplan:
+    client:
+      components:
+        add_comment: Comment on component
+        annotate: Click or drag to annotate. Press Enter for the whole view or Escape to cancel.
+        area: "%{w} × %{h} at (%{x}, %{y})"
+        available: 'Available here: %{bindings}'
+        base_guide: Set the background to a theme color as shown below, or try a CSS color such as "lavender". Use root.textContent for plain text.
+        collapse: Collapse component
+        comment_on: Comment on %{label}
+        conflict: Conflicting versions of %{name}
+        discard: Discard annotation
+        dom: DOM basics on MDN
+        edit: Edit
+        error_block: 'Component error (block at line %{line}): %{message}'
+        error_line: 'Component error (line %{line}): %{message}'
+        expand: Expand component
+        guide_close: Close quick guide
+        guide_title: "%{label} quick guide"
+        image_unavailable: Image unavailable
+        invalid: The component annotation is invalid. Select the area again.
+        javascript: Component JavaScript
+        js_modules: JavaScript modules
+        modules: Modules
+        modules_count: Modules (%{count})
+        name: Component
+        open_discussions:
+          one: Open %{count} discussion on %{label}
+          other: Open %{count} discussions on %{label}
+        point: Point (%{x}, %{y})
+        posting: Posting when ready…
+        preparing: Preparing image…
+        quick_guide: Quick guide
+        retry_preview: Preview unavailable. Choose Preview to retry.
+        root_guide: You write regular browser JavaScript here. root is the %{root_element} element inside this component’s frame. Use root.style to change its appearance and root.append(element) to add a child.
+        save_failed: Could not save the component image. Your draft is still here. Try again.
+        selected_area: Selected area of the component
+        source: Source
+        type: Type
+        types: Component types
+        unknown_library: 'Unknown JavaScript module: %{name}'
+        unknown_type: 'Unknown component type: %{name}'
+        view: Component view

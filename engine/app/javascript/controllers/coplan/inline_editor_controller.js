@@ -92,6 +92,7 @@ export default class extends Controller {
       if (!await this.refreshThreads()) throw new Error(t("coplan.client.editor.refresh_comments_failed"))
       const body = this.readerTarget.querySelector("#plan-content-body")
       const deckPositions = captureDeckPositions(body)
+      body.dispatchEvent(new CustomEvent("coplan:before-content-replaced", { bubbles: true }))
       body.innerHTML = html
       restoreDeckPositions(body, deckPositions)
       body.setAttribute("data-coplan--live-update-revision-value", revision)

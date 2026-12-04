@@ -1,4 +1,4 @@
-<% use_coplan_client_messages(:reader) %>
+<% use_coplan_client_messages(:components, :reader) %>
 <p class="mb-md"><%= link_to t("coplan.versions.messages.back_to_history"), plan_history_browse_path(@plan, from: @first_version.revision, to: @version.revision) %></p>
 
 <div class="page-header">
@@ -45,7 +45,7 @@
   <button type="button" class="content-nav-show-btn" data-action="coplan--content-nav#toggle" data-coplan--content-nav-target="showBtn" title="<%= t("coplan.common.show_table_of_contents_t") %>">☰ <kbd>t</kbd></button>
 
   <div class="plan-layout__content card" data-coplan--content-nav-target="content">
-    <%= render_content_regions(@version.content_markdown, interactive: false) %>
+    <%= render_content_regions(@version.content_markdown, interactive: false, version: @version) %>
     <% version_footnotes = render_markdown(@version.content_markdown, interactive: false, footnotes: :only) %>
     <%= tag.div(version_footnotes, class: "markdown-rendered") if version_footnotes.present? %>
   </div>

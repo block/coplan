@@ -1,0 +1,45 @@
+---
+es:
+  coplan:
+    client:
+      components:
+        add_comment: Comentar el componente
+        annotate: Haz clic o arrastra para anotar. Pulsa Intro para seleccionar toda la vista o Escape para cancelar.
+        area: "%{w} × %{h} en (%{x}, %{y})"
+        available: 'Disponible aquí: %{bindings}'
+        base_guide: Usa un color del tema para el fondo como en el ejemplo, o prueba un color CSS como "lavender". Usa root.textContent para mostrar texto sin formato.
+        collapse: Contraer componente
+        comment_on: Comentar %{label}
+        conflict: Versiones incompatibles de %{name}
+        discard: Descartar anotación
+        dom: Introducción al DOM en MDN
+        edit: Editar
+        error_block: 'Error del componente (bloque en la línea %{line}): %{message}'
+        error_line: 'Error del componente (línea %{line}): %{message}'
+        expand: Ampliar componente
+        guide_close: Cerrar la guía rápida
+        guide_title: Guía rápida de %{label}
+        image_unavailable: Imagen no disponible
+        invalid: La anotación del componente no es válida. Vuelve a seleccionar el área.
+        javascript: JavaScript del componente
+        js_modules: Módulos JavaScript
+        modules: Módulos
+        modules_count: Módulos (%{count})
+        name: Componente
+        open_discussions:
+          one: Abrir %{count} discusión sobre %{label}
+          other: Abrir %{count} discusiones sobre %{label}
+        point: Punto (%{x}, %{y})
+        posting: Se publicará cuando esté listo…
+        preparing: Preparando la imagen…
+        quick_guide: Guía rápida
+        retry_preview: Vista previa no disponible. Selecciona Vista previa para volver a intentarlo.
+        root_guide: Aquí se usa JavaScript estándar del navegador. root es el elemento %{root_element} dentro del marco del componente. Usa root.style para cambiar su aspecto y root.append(element) para añadir un elemento hijo.
+        save_failed: No se pudo guardar la imagen del componente. Tu borrador se conserva. Vuelve a intentarlo.
+        selected_area: Área seleccionada del componente
+        source: Código fuente
+        type: Tipo
+        types: Tipos de componentes
+        unknown_library: 'Módulo de JavaScript desconocido: %{name}'
+        unknown_type: 'Tipo de componente desconocido: %{name}'
+        view: Vista del componente

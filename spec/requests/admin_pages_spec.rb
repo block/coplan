@@ -18,6 +18,7 @@ RSpec.describe "Admin pages", type: :request do
       )
     },
     "api_tokens" => -> { create(:api_token) },
+    "component_bundles" => -> { Coplan::ComponentBundle.create!(id: Digest::SHA256.hexdigest("export {}"), source: "export {}") },
     "comment_reactions" => -> { create(:comment_reaction) },
     "comment_threads" => -> { create(:comment_thread) },
     "plan_comments" => -> { create(:comment) },

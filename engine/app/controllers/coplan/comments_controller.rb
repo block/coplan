@@ -1,7 +1,13 @@
 module Coplan
   class CommentsController < ApplicationController
+    include ComponentSnapshotDownload
     before_action :set_plan
     before_action :set_thread
+
+    def snapshot
+      authorize!(@plan, :show?)
+      send_component_snapshot(@thread.comments.kept.find(params[:id]))
+    end
 
     def create
       authorize!(@plan, :show?)

@@ -19,6 +19,32 @@ to be re-enqueued if their serialized names use the previous namespace.
 To roll back, pause writers again, run the migration down using the new code,
 then start the previous application version.
 
+## Interactive document components
+
+Interactive components are off by default in the engine. Plans show their JavaScript source, the editor hides the insert action, and the component frame endpoint returns 404. This repository’s demo host explicitly enables execution.
+
+Before enabling components in another host, verify the deployment in a staging browser. The host page’s enforced Content Security Policy must allow the mounted `/_/component-frame` URL in `frame-src`. Confirm that the frame response reaches the browser with the engine’s enforced `Content-Security-Policy`, including `sandbox allow-scripts`, `default-src 'none'`, and `connect-src 'none'`. Preserve the iframe’s `sandbox="allow-scripts"` and the frame response headers through your proxy. The frame uses an opaque origin on the existing host.
+
+The shell blocks remote resources and fetch, disables peer connections, and sends a deny-all connection policy where supported. Check the browsers your readers use. Complete network isolation varies by browser, and author code can consume CPU in the reader’s tab. Hosts that require guaranteed zero egress can keep source-only rendering.
+
+Base is the only built-in component type and uses standard browser JavaScript. Hosts can register additional types and browser-ready ES modules at boot. The catalog, examples, and registered source appear in the public `/agent-instructions/components` guide. Bundle only code intended for delivery to readers. A type may export async `setup({root, title})` returning its declared bindings and `mount({root, ...bindings})` to render the result. Both run inside the same frame as the author script.
+
+```ruby
+Coplan.configure do |config|
+  config.components_enabled = true
+  config.component_catalog.library("backoff@1",
+    source: "export const delay = n => 2 ** n", example: 'const { delay } = await import("backoff")')
+  config.component_catalog.type("retry", uses: [ "backoff@1" ], bindings: [ "delay" ],
+    source: 'import { delay } from "backoff"; export function setup() { return { delay }; }',
+    guide: "Use delay(attempt) to calculate the backoff in seconds.",
+    example: 'root.textContent = delay(3)')
+end
+```
+
+The visual editor lists registered types under **+ → Component**. Supply a runnable author script in `example:` to seed new blocks. Optional plain-text `guide:` explains the type in the editor’s quick guide and the agent reference.
+
+Install the engine migration when upgrading. Each revision pins the digests of its selected modules and type wrappers. The engine stores identical host bundle source once across revisions. Authoring examples come from the current host configuration. Removing a registered type keeps previously saved revisions readable from their snapshots. Before editing and saving a document that uses the retired type, convert those blocks to Base or register a compatible type under the same name. Old revisions without a catalog display source. Disabling execution also disables the frame endpoint.
+
 ## Rendered-content caching
 
 Rendered plan bodies, comments, previews, and citations use standard Rails
