@@ -328,7 +328,7 @@ export default class extends Controller {
       : this.selectedText
     this.anchorPreviewTarget.style.display = "block"
     this.formTarget.querySelector("textarea").value = draft?.body || this.reattachDraft || ""
-    if (!draft) this.reattachDraft = null
+    this.reattachDraft = null
 
     this.showCommentForm(this.popoverTarget.getBoundingClientRect())
   }
@@ -681,6 +681,7 @@ export default class extends Controller {
   }
 
   _positionPopoverAtMark(popover, mark) {
+    if (!mark?.isConnected) return
     if (popover.dataset.positioned === "true") return
     // Small screens: thread popovers become a fixed bottom sheet instead
     // of floating beside the mark (where they'd overflow the viewport).

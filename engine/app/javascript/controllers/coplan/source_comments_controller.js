@@ -135,13 +135,14 @@ export default class extends Controller {
       this.discardTarget.hidden = false
       this.renderAnnotation()
     }
-    this.tokenTarget.value = target.token
-    const draft = annotation || this.drafts.get(target.token)
     const expanded = element.closest("dialog.expander, .document-component:popover-open")
+    const draft = annotation || this.drafts.get(target.token)
+    this.openDraft = draft
+    this.tokenTarget.value = draft?.target?.token || target.token
     this.revisionTarget.value = draft?.revision || expanded?.dataset.sourceRevision || this.sourceRevision(element)
     const canReattach = !draft?.body && (annotation || !this.matchingThreads(target).some(thread => thread.dataset.threadStatus === "open"))
     this.bodyTarget.value = draft?.body || (canReattach && this.reattachDraft) || ""
-    if (canReattach) this.reattachDraft = null
+    if (canReattach || draft?.body) this.reattachDraft = null
     this.element.querySelector("#source-comment-error").textContent = ""
 
     const panel = this.panelTarget
@@ -176,15 +177,18 @@ export default class extends Controller {
 
   saveDraft() {
     if (!this.selection) return
-    const token = this.selection.token
+    const target = this.openDraft?.target || this.selection
+    const token = target.token
     const body = this.bodyTarget.value
     const drafts = this.annotation ? this.annotationDrafts : this.drafts
     if (this.panelTarget.querySelector("#source-comment-error [data-selection-changed]")) {
       this.reattachDraft = body
       drafts.delete(token)
     } else if (body.trim()) {
-      const draft = Object.assign(this.annotation || {}, { body, revision: this.revisionTarget.value, target: this.selection })
+      const revision = this.openDraft?.revision || this.revisionTarget.value
+      const draft = Object.assign(this.openDraft || this.annotation || {}, { body, revision, target })
       drafts.set(token, draft)
+      this.openDraft = draft
     } else drafts.delete(token)
   }
 
@@ -301,6 +305,7 @@ export default class extends Controller {
     if (this.panelHome.nextSibling !== this.panelTarget) this.panelHome.after(this.panelTarget)
     this.clearAnnotation()
     this.selection = null
+    this.openDraft = null
     this.selectionBeforeUpdate = null
     this.openThreadIds = new Set()
     this.showingOutdated = false
@@ -317,6 +322,9 @@ export default class extends Controller {
 
   beforeContentReplaced(event) {
     if (event.target.contains(this.panelTarget)) this.dismiss(null, false)
+    // The grid/diagram controller closes its expander after the body swap.
+    // Save its open draft now so it can move with the other stored drafts.
+    else if (event.target.id === "plan-content-body" && this.panelTarget.closest("dialog.expander[open]")) this.saveDraft()
   }
 
   submitted(event) {
@@ -326,11 +334,12 @@ export default class extends Controller {
       return
     }
     if (event.target.contains(this.bodyTarget)) {
+      const token = this.openDraft?.target?.token || this.selection?.token
       if (!this.regionTarget.disabled && this.selection) this.quoteTarget.textContent = this.selection.label
       this.clearAnnotation()
       this.bodyTarget.value = ""
-      this.drafts.delete(this.selection?.token)
-      this.annotationDrafts.delete(this.selection?.token)
+      this.drafts.delete(token)
+      this.annotationDrafts.delete(token)
     } else {
       event.target.querySelectorAll("textarea").forEach(textarea => { textarea.value = "" })
       this.replyDrafts.delete(event.target.closest("[data-thread-id]")?.dataset.threadId)
@@ -428,7 +437,7 @@ export default class extends Controller {
       [thread.dataset.threadId, thread.querySelector(".thread-popover__reply")]))
     const editingComments = new Map(Array.from(this.discussionsTarget.querySelectorAll(".comment:has(.comment__editor:not([hidden]))"))
       .map(comment => [comment.dataset.commentId, comment]))
-    let matches = !this.regionTarget.disabled ? [] : this.showingOutdated ? this.outdatedThreads() : this.matchingThreads(this.selection)
+    let matches = !this.regionTarget.disabled ? [] : this.showingOutdated ? this.outdatedThreads() : this.matchingThreads(this.openDraft?.target || this.selection)
     if (matches.length) this.selectionBeforeUpdate = null
     else if (this.regionTarget.disabled && this.selectionBeforeUpdate) matches = this.matchingThreads(this.selectionBeforeUpdate)
     const openThreads = matches.filter(thread => thread.dataset.threadStatus === "open")

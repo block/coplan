@@ -138,7 +138,7 @@ module Coplan
         edits_from_operations(operations).map do |edit|
           start, finish = edit.fetch("resolved_range")
           delta = delta_of(edit)
-          old_text, new_text = edit.values_at("old_text", "new_text")
+          old_text, new_text = edit.values_at("old_text", "new_text").map(&:to_s)
           if old_text.present? && new_text.present? && old_text.length == finish - start && new_text.length - old_text.length == delta
             prefix = common_prefix_length(old_text, new_text)
             suffix = common_prefix_length(old_text[prefix..].reverse, new_text[prefix..].reverse)
