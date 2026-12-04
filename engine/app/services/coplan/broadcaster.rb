@@ -21,7 +21,12 @@ module Coplan
 
       def replace_to(streamable, target:, html: nil, partial: nil, locals: {})
         broadcast_html(streamable, html:, partial:, locals:) do |stream, markup|
-          Turbo::StreamsChannel.broadcast_replace_to(stream, target: target, html: markup)
+          if Coplan.configuration.async_document_updates && streamable.is_a?(Plan) && %w[writing-provenance plan-version-label].include?(target)
+            custom_action_to(stream, action: "coplan-replace-projection", target: target, html: markup,
+              attrs: { "data-revision" => streamable.current_revision })
+          else
+            Turbo::StreamsChannel.broadcast_replace_to(stream, target: target, html: markup)
+          end
         end
       end
 
@@ -60,9 +65,12 @@ module Coplan
       # only emit the built-in actions (replace/update/append/etc.); a custom
       # action requires building the <turbo-stream> element ourselves.
       def custom_action_to(streamable, action:, target:, html:, attrs: {})
-        attr_string = attrs.map { |k, v| %( #{k}="#{ERB::Util.html_escape(v)}") }.join
-        stream = %(<turbo-stream action="#{action}" target="#{target}"#{attr_string}><template>#{html}</template></turbo-stream>)
-        Turbo::StreamsChannel.broadcast_stream_to(streamable, content: stream.html_safe)
+        if Coplan.configuration.async_document_updates && action == "coplan-replace-if-clean" &&
+            %w[plan-citations plan-extracted-references references-count nav-references-count].include?(target)
+          action = "coplan-replace-projection"
+          attrs = attrs.merge("data-projection-update" => "true")
+        end
+        Turbo::StreamsChannel.broadcast_stream_to(streamable, content: action_markup(action:, target:, html:, attrs:))
       end
 
       # Convenience wrapper for the most common content-mutation broadcast:
@@ -91,6 +99,7 @@ module Coplan
         threads = plan.comment_threads.where.not(anchor_kind: nil).with_kept_comments
           .includes({ comments: { reactions: :user } }, :created_by_user).to_a
 
+        deliveries = []
         each_ui_stream(plan) do |stream|
           html = render(partial: "coplan/plans/content_body", locals: { plan: plan })
           if version
@@ -105,15 +114,20 @@ module Coplan
             source_projection ||= source_edits(version).to_json
             attrs["data-source-edits"] = source_projection
           end
-          custom_action_to(stream, action: "coplan-replace-if-clean", target: "plan-content-body", html: html, attrs: attrs)
+          deliveries << [ stream, action_markup(action: "coplan-replace-if-clean", target: "plan-content-body", html:, attrs:) ]
           updates = threads.map do |thread|
             target = ERB::Util.html_escape(ActionView::RecordIdentifier.dom_id(thread))
             html = render(partial: "coplan/comment_threads/thread_popover", locals: { plan: plan, thread: thread })
-            action = immediate ? "coplan-replace-discussion" : "replace"
+            action = immediate ? "coplan-replace-projection" : "replace"
             %(<turbo-stream action="#{action}" target="#{target}" data-revision="#{plan.current_revision}"><template>#{html}</template></turbo-stream>)
           end
-          Turbo::StreamsChannel.broadcast_stream_to(stream, content: updates.join.html_safe) if updates.any?
+          deliveries << [ stream, updates.join.html_safe ] if updates.any?
         end
+        # Rendering may race a save. Publish only if every projection was read
+        # before another revision committed; otherwise its later job will refresh.
+        return if immediate && Plan.where(id: plan.id).pick(:current_revision) != plan.current_revision
+
+        deliveries.each { |stream, content| Turbo::StreamsChannel.broadcast_stream_to(stream, content:) }
       end
 
       # Reference extraction runs after the version transaction commits. Build
@@ -163,6 +177,11 @@ module Coplan
       end
 
       private
+
+      def action_markup(action:, target:, html:, attrs: {})
+        attr_string = attrs.map { |k, v| %( #{k}="#{ERB::Util.html_escape(v)}") }.join
+        %(<turbo-stream action="#{action}" target="#{target}"#{attr_string}><template>#{html}</template></turbo-stream>).html_safe
+      end
 
       def broadcast_html(streamable, html:, partial:, locals:)
         return yield(streamable, html) if html

@@ -189,9 +189,32 @@ RSpec.describe Coplan::Broadcaster do
         expected = I18n.with_locale(locale) { Coplan::ApplicationController.helpers.section_update_details(plan.current_plan_version) }
         expect(attribution).to eq(expected.stringify_keys)
         projection = Nokogiri::HTML.fragment(discussions).at_css("turbo-stream")
-        expect(projection["action"]).to eq("coplan-replace-discussion")
+        expect(projection["action"]).to eq("coplan-replace-projection")
         expect(projection["data-revision"]).to eq(plan.current_revision.to_s)
       end
+    end
+
+    it "discards a delayed render if a save commits while its projections are being read" do
+      allow(described_class).to receive(:render).and_wrap_original do |method, **args|
+        html = method.call(**args)
+        Coplan::Plan.where(id: plan.id).update_all(current_revision: 2)
+        html
+      end
+      expect(Turbo::StreamsChannel).not_to receive(:broadcast_stream_to)
+      described_class.replace_plan_content(plan, immediate: true)
+    end
+
+    it "holds citation and provenance projections for the matching displayed revision" do
+      allow(Coplan.configuration).to receive(:async_document_updates).and_return(true)
+      payloads = []
+      allow(Turbo::StreamsChannel).to receive(:broadcast_stream_to) { |_, content:| payloads << content.to_s }
+      described_class.replace_plan_references(plan)
+      described_class.replace_to(plan, target: "writing-provenance", partial: "coplan/plans/writing_provenance", locals: { plan: })
+      streams = payloads.flat_map { |html| Nokogiri::HTML.fragment(html).css("turbo-stream") }
+      expect(streams.map { |stream| stream["action"] }).to all(eq("coplan-replace-projection"))
+      expect(streams.map { |stream| stream["data-revision"] }).to all(eq("1"))
+      expect(streams.first["data-projection-update"]).to eq("true")
+      expect(streams.last["data-projection-update"]).to be_nil
     end
   end
 
