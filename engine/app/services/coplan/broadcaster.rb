@@ -75,7 +75,7 @@ module Coplan
       # changed_sections (section keys from Plans::ChangedSections) rides
       # along so viewing tabs can flash exactly the sections this revision
       # touched instead of hard-swapping the whole body silently.
-      def replace_plan_content(plan, changed_sections: nil, immediate: false)
+      def replace_plan_content(plan, changed_sections: nil, immediate: false, section_versions: nil)
         if !immediate && Coplan.configuration.async_document_updates
           plan_id, revision = plan.id, plan.current_revision
           ActiveRecord.after_all_transactions_commit do
@@ -98,13 +98,18 @@ module Coplan
           html = render(partial: "coplan/plans/content_body", locals: { plan: plan })
           if version
             details = ApplicationController.helpers.section_update_details(version)
-            attrs["data-section-update"] = details.merge(keys: changes.keys, rewritten: changes.rewritten?).to_json
+            details = details.merge(keys: changes.keys, rewritten: changes.rewritten?)
+            if section_versions
+              details[:updates] = section_versions.transform_values { |source| ApplicationController.helpers.section_update_details(source) }
+            end
+            attrs["data-section-update"] = details.to_json
           end
           custom_action_to(stream, action: "coplan-replace-if-clean", target: "plan-content-body", html: html, attrs: attrs)
           updates = threads.map do |thread|
             target = ERB::Util.html_escape(ActionView::RecordIdentifier.dom_id(thread))
             html = render(partial: "coplan/comment_threads/thread_popover", locals: { plan: plan, thread: thread })
-            %(<turbo-stream action="replace" target="#{target}"><template>#{html}</template></turbo-stream>)
+            action = immediate ? "coplan-replace-discussion" : "replace"
+            %(<turbo-stream action="#{action}" target="#{target}" data-revision="#{plan.current_revision}"><template>#{html}</template></turbo-stream>)
           end
           Turbo::StreamsChannel.broadcast_stream_to(stream, content: updates.join.html_safe) if updates.any?
         end

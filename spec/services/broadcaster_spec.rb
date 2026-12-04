@@ -168,6 +168,31 @@ RSpec.describe Coplan::Broadcaster do
       expect(payloads.first).to include('data-revision="2"')
       expect(payloads.first).to include("Updated")
     end
+
+    it "localizes attribution across a delayed burst and revision-fences its discussions" do
+      allow(Coplan.configuration).to receive(:ui_locales).and_return(%i[en es])
+      thread = create(:comment_thread, plan: plan, anchor_text: "Some content")
+      thread.update_column(:anchor_kind, "table_cell")
+      create(:comment, comment_thread: thread, author_id: author.id)
+      payloads = Hash.new { |hash, key| hash[key] = [] }
+      allow(Turbo::StreamsChannel).to receive(:broadcast_stream_to) { |stream, content:| payloads[stream] << content.to_s }
+      changes = Coplan::Plans::ChangedSections::Result.new(keys: [ "design" ], rewritten: false)
+
+      described_class.replace_plan_content(plan, immediate: true, changed_sections: changes,
+        section_versions: { "design" => plan.current_plan_version })
+
+      %i[en es].each do |locale|
+        body, discussions = payloads.fetch([ plan, "ui-#{locale}" ])
+        stream = Nokogiri::HTML.fragment(body).at_css("turbo-stream")
+        expect(JSON.parse(stream["data-changed-sections"])["keys"]).to eq([ "design" ])
+        attribution = JSON.parse(stream["data-section-update"])["updates"]["design"]
+        expected = I18n.with_locale(locale) { Coplan::ApplicationController.helpers.section_update_details(plan.current_plan_version) }
+        expect(attribution).to eq(expected.stringify_keys)
+        projection = Nokogiri::HTML.fragment(discussions).at_css("turbo-stream")
+        expect(projection["action"]).to eq("coplan-replace-discussion")
+        expect(projection["data-revision"]).to eq(plan.current_revision.to_s)
+      end
+    end
   end
 
   describe ".replace_plan_references" do

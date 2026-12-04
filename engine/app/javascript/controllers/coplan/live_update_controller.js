@@ -45,6 +45,17 @@ export default class extends Controller {
       return
     }
 
+    // A delayed body and its discussion projections can finish out of order
+    // on different workers. Never attach older source offsets to a newer body.
+    window.Turbo.StreamActions["coplan-replace-discussion"] = function () {
+      const body = document.getElementById("plan-content-body")
+      const revision = Number(this.getAttribute("data-revision"))
+      const current = Number(body?.getAttribute("data-coplan--live-update-revision-value")) || 0
+      if (!Number.isSafeInteger(revision) || revision !== current) return
+      const target = document.getElementById(this.getAttribute("target"))
+      target?.replaceWith(this.templateContent)
+    }
+
     window.Turbo.StreamActions["coplan-replace-if-clean"] = function () {
       // `this` is the <turbo-stream> element. Standard Turbo API.
       const targetId = this.getAttribute("target")

@@ -536,18 +536,7 @@ module Coplan
           return nil if thread.anchor_kind.present?
           return 0 unless content.present? && thread.anchor_start.present? && stripped_data
 
-          stripped = stripped_data.text
-          stripped_start = stripped_data.output_at_or_after(thread.anchor_start)
-          return nil if stripped_start.nil?
-
-          normalized_anchor = thread.anchor_text.gsub("\t", " ")
-          ranges = []
-          start_pos = 0
-          while (idx = stripped.index(normalized_anchor, start_pos))
-            ranges << idx
-            start_pos = idx + normalized_anchor.length
-          end
-          ranges.index { |s| s >= stripped_start } || 0
+          stripped_data.occurrence(thread.anchor_start, thread.anchor_text.gsub("\t", " "))
         end
 
         def thread_json(thread)
