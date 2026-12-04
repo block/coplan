@@ -5,11 +5,13 @@ module Coplan
     # Walk backward with at most two Markdown versions in memory at a time.
     class RecentSectionUpdates
       Result = Data.define(:changes, :versions)
+      MAX_VERSIONS = 8
 
       def self.call(plan:, delay: 10.seconds)
         version = plan.current_plan_version
         versions = {}
         rewritten = false
+        processed = 0
         while version && version.revision > 1
           previous = plan.plan_versions.find_by(revision: version.revision - 1)
           changes = ChangedSections.call(old_content: previous&.content_markdown, new_content: version.content_markdown)
@@ -20,6 +22,12 @@ module Coplan
           ))
           changes.keys.each { |key| versions[key] ||= metadata }
           break unless previous && version.created_at - previous.created_at <= delay
+          processed += 1
+          if processed >= MAX_VERSIONS && previous.revision > 1
+            # An hours-long autosave chain must not monopolize a worker.
+            # Use the overall-update notice without inventing section authors.
+            return Result.new(changes: ChangedSections::Result.new(keys: [], rewritten: true), versions: {})
+          end
           version = previous
         end
         Result.new(changes: ChangedSections::Result.new(keys: rewritten ? [] : versions.keys, rewritten:), versions:)
