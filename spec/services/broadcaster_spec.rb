@@ -209,10 +209,12 @@ RSpec.describe Coplan::Broadcaster do
       payloads = []
       allow(Turbo::StreamsChannel).to receive(:broadcast_stream_to) { |_, content:| payloads << content.to_s }
       described_class.replace_plan_references(plan)
+      described_class.replace_to(plan, target: "plan-header", partial: "coplan/plans/header", locals: { plan: })
       described_class.replace_to(plan, target: "writing-provenance", partial: "coplan/plans/writing_provenance", locals: { plan: })
       streams = payloads.flat_map { |html| Nokogiri::HTML.fragment(html).css("turbo-stream") }
       expect(streams.map { |stream| stream["action"] }).to all(eq("coplan-replace-projection"))
       expect(streams.map { |stream| stream["data-revision"] }).to all(eq("1"))
+      expect(streams.map { |stream| stream["target"] }).to include("plan-header")
       expect(streams.first["data-projection-update"]).to eq("true")
       expect(streams.last["data-projection-update"]).to be_nil
     end
