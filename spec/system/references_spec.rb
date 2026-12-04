@@ -109,6 +109,42 @@ RSpec.describe "Plan references", type: :system do
   end
 
   describe "footnote section" do
+    context "with a long citation" do
+      let(:identifier) { "x" * 180 }
+      let(:document) do
+        Coplan::Plans::Create.call(user: user, content: <<~MARKDOWN)
+          # Wrap references
+
+          See the generated identifier.[^identifier] Another source adds context.[^context]
+
+          [^identifier]: The system reported `#{identifier}`.
+          [^context]: Additional context.
+        MARKDOWN
+      end
+
+      it "wraps long inline code in current and historical references" do
+        {
+          plan_page_path(document) => ".reference-citations > ol",
+          plan_version_page_path(document, document.current_plan_version) => ".markdown-rendered section[data-footnotes] > ol"
+        }.each do |path, selector|
+          visit path
+          list = find(selector)
+          expect(list).to have_css("#fn-identifier code", text: identifier)
+          expect(list).to have_css("#fn-context", text: "Additional context.")
+          expect(page.evaluate_script("arguments[0].scrollWidth - arguments[0].clientWidth", list)).to eq(0)
+        end
+      end
+
+      it "wraps long inline code in the citation preview" do
+        visit plan_page_path(document)
+
+        find('a.reference-anchor--footnote[href="#fn-identifier"]').hover
+        preview = find(".reference-preview:popover-open")
+        expect(preview).to have_css("code", text: identifier)
+        expect(page.evaluate_script("arguments[0].scrollWidth - arguments[0].clientWidth", preview)).to eq(0)
+      end
+    end
+
     it "shows content and references on one page" do
       visit plan_page_path(plan)
 
