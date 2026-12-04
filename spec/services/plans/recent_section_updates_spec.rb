@@ -46,4 +46,15 @@ RSpec.describe Coplan::Plans::RecentSectionUpdates do
     expect(updates.changes.keys).to be_empty
     expect(updates.versions["design"].revision).to eq(3)
   end
+
+  it "bounds full-document comparisons during a continuous autosave session" do
+    (described_class::MAX_VERSIONS + 2).times do |index|
+      append(original.sub("Original design", "Design #{index}"), at: Time.current + index.seconds)
+    end
+    expect(Coplan::Plans::ChangedSections).to receive(:call).exactly(described_class::MAX_VERSIONS).times.and_call_original
+    updates = described_class.call(plan:)
+    expect(updates.changes).to be_rewritten
+    expect(updates.changes.keys).to be_empty
+    expect(updates.versions).to be_empty
+  end
 end

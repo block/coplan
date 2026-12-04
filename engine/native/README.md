@@ -74,4 +74,6 @@ Diff selection and semantic edit resolution remain the Ruby reference algorithms
 
 Live refreshes are optional, delayed, and best effort. A later revision suppresses an earlier queued refresh. Rendering or delivery failure is reported without failing the save. No outbox, delivery table, or new attention notification is created. This does not change explicit notification subscriptions or their policies.
 
+Refreshes retain section attribution for bursts of up to eight versions. Longer continuous sessions use the overall-update notice, without section flashes or guessed section authors. This bounds background comparisons; exact authorship and every saved version remain available in History and writing provenance.
+
 Selective section reuse, preserving component frames across browser updates, and browser/WASM processing are later rollout stages. They are not enabled by these settings.
