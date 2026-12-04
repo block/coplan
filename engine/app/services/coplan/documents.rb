@@ -32,15 +32,39 @@ module Coplan
       def output_at_or_after(source)
         positions.index { |position| position && position >= source }
       end
+
+      def occurrence(source, quote)
+        first = output_at_or_after(source)
+        return if first.nil?
+        ordinal = cursor = 0
+        while (position = text.index(quote, cursor))
+          return ordinal if position >= first
+          cursor = position + quote.length
+          ordinal += 1
+        end
+        0
+      end
     end
 
     class NativeIndex
       attr_reader :text
-      delegate :html, :positions, :spans, :output_at_or_after, to: :@document
+      delegate :html, :positions, :spans, to: :@document
 
-      def initialize(document)
-        @document = document
+      def initialize(document, reference: nil)
+        @document, @reference = document, reference
         @text = document.text.freeze
+      end
+
+      def output_at_or_after(source)
+        actual = @document.output_at_or_after(source)
+        Documents.compare!(@reference.output_at_or_after(source), actual, :lookup) if @reference
+        actual
+      end
+
+      def occurrence(source, quote)
+        actual = @document.occurrence(source, quote)
+        Documents.compare!(@reference.occurrence(source, quote), actual, :occurrence) if @reference
+        actual
       end
     end
 
@@ -59,8 +83,9 @@ module Coplan
       load_native!
       # Derived data only: no user permissions, unread state, or component
       # runtime state. Changing the parser or mapping rules invalidates it.
+      persist = cache && !Rails.cache.is_a?(ActiveSupport::Cache::NullStore)
       key = [ "coplan/documents/index-v3", Coplan::VERSION, COMMONMARKER_VERSION, Digest::SHA256.hexdigest(JSON.generate(render_configuration)), Digest::SHA256.hexdigest(content), options.values ]
-      cached = Rails.cache.read(key) if cache
+      cached = Rails.cache.read(key) if persist
       document = begin
         Native.restore(cached) if cached.is_a?(String)
       rescue ArgumentError
@@ -77,13 +102,15 @@ module Coplan
         end
         request = options.merge(excluded_lines:, html: cache, markdown: render_configuration)
         document = Native.compile(source, normalized, JSON.generate(request))
-        Rails.cache.write(key, document.dump, expires_in: 7.days) if cache
+        Rails.cache.write(key, document.dump, expires_in: 7.days) if persist
       end
       result = NativeIndex.new(document)
       if backend == :verify
         actual = [ result.text, result.positions ]
         actual << result.spans if source_spans
-        compare!(reference.call, actual, :extraction)
+        expected = reference.call
+        compare!(expected, actual, :extraction)
+        result = NativeIndex.new(document, reference: ReferenceIndex.new(expected))
       end
       result
     rescue NotImplementedError => error
@@ -102,7 +129,7 @@ module Coplan
 
       load_native!
       markdown = Commonmarker::Config.process_options(options[:options] || {})
-      if markdown == render_configuration && !ContentRegions::Split.region_source?(source)
+      if source.bytesize >= 4.kilobytes && markdown == render_configuration && !ContentRegions::Split.region_source?(source)
         # Normal document reads and snapshots share one prepared artifact:
         # Comrak renders and indexes the same tree before it is discarded.
         document = index(source, source_spans: true, exclude_images: true)

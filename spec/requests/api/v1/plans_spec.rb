@@ -618,7 +618,7 @@ RSpec.describe "Api::V1::Plans", type: :request do
   describe "GET /api/v1/plans/:id/snapshot" do
     it "does not extract a document with no positioned text discussions" do
       create(:comment_thread, plan: plan, created_by_user: alice)
-      expect(Coplan::CommentThread).not_to receive(:strip_markdown)
+      expect(Coplan::Documents).not_to receive(:index)
 
       get snapshot_api_v1_plan_path(plan), headers: headers
 

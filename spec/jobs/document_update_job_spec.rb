@@ -11,7 +11,7 @@ RSpec.describe Coplan::DocumentUpdateJob do
     allow(Coplan::Broadcaster).to receive(:replace_plan_content)
     described_class.new.perform(plan.id, 1)
     expect(Coplan::Broadcaster).not_to have_received(:replace_plan_content)
-    expect(Coplan::Broadcaster).to receive(:replace_plan_content).with(plan, immediate: true) do |snapshot|
+    expect(Coplan::Broadcaster).to receive(:replace_plan_content).with(plan, immediate: true, changed_sections: kind_of(Coplan::Plans::ChangedSections::Result), section_versions: kind_of(Hash)) do |snapshot|
       expect(snapshot.current_revision).to eq(2)
       expect(snapshot.current_plan_version.id).to eq(version.id)
     end
