@@ -28,10 +28,6 @@ export default class extends Controller {
     this.constructor.registerStreamAction()
   }
 
-  revisionValueChanged() {
-    flushProjections(this.element)
-  }
-
   static registerStreamAction() {
     if (typeof window === "undefined") return
     if (window.__coplanLiveUpdateRegistered) return
@@ -39,25 +35,6 @@ export default class extends Controller {
       // Turbo not ready yet — try again once it loads.
       document.addEventListener("turbo:load", () => this.registerStreamAction(), { once: true })
       return
-    }
-
-    // Projections belong to the displayed body. Keep future ones until that
-    // revision is installed, including when a presentation defers the body.
-    window.Turbo.StreamActions["coplan-replace-projection"] = function () {
-      const body = document.getElementById("plan-content-body")
-      const revision = Number(this.getAttribute("data-revision"))
-      if (!body || !Number.isSafeInteger(revision) || revision < 1) return
-      const projection = {
-        revision, target: this.getAttribute("target"), fragment: this.templateContent,
-        update: this.getAttribute("data-projection-update") === "true"
-      }
-      const current = Number(body.getAttribute("data-coplan--live-update-revision-value")) || 0
-      if (revision < current) return
-      if (revision === current) applyProjection(projection)
-      else {
-        body.__pendingProjections ||= new Map()
-        body.__pendingProjections.set(`${revision}:${projection.target}`, projection)
-      }
     }
 
     window.Turbo.StreamActions["coplan-replace-if-clean"] = function () {
@@ -87,7 +64,6 @@ export default class extends Controller {
       if (incomingRevision && currentRevision >= incomingRevision) {
         // A local save already installed the body. Keep marker attribution
         // current without swapping it again or disturbing an active editor.
-        if (currentRevision === incomingRevision) flushProjections(target)
         if (currentRevision === incomingRevision && sectionUpdate) {
           target.dispatchEvent(new CustomEvent("coplan:section-update", {
             bubbles: true, detail: { keys: sectionUpdate.keys || changedKeys, update: sectionUpdate }
@@ -132,25 +108,6 @@ export default class extends Controller {
   }
 }
 
-function applyProjection(projection) {
-  const target = document.getElementById(projection.target)
-  if (projection.update) target?.replaceChildren(projection.fragment)
-  else target?.replaceWith(projection.fragment)
-}
-
-function flushProjections(body) {
-  const revision = Number(body.getAttribute("data-coplan--live-update-revision-value")) || 0
-  // A header contains the version label and provenance. Install parents first
-  // so their matching child projections survive the same revision's flush.
-  const pending = [...(body.__pendingProjections || [])]
-    .sort((a, b) => Number(b[1].target === "plan-header") - Number(a[1].target === "plan-header"))
-  for (const [key, projection] of pending) {
-    if (projection.revision > revision) continue
-    body.__pendingProjections.delete(key)
-    if (projection.revision === revision) applyProjection(projection)
-  }
-}
-
 function mergeSectionUpdates(previous, incoming) {
   if (!previous) return incoming
   if (!incoming) return previous
@@ -177,7 +134,6 @@ function applyContent(target, fragment, incomingRevision, changedKeys, sectionUp
   target.replaceChildren(fragment)
   restoreDeckPositions(target, deckPositions)
   if (incomingRevision) target.setAttribute("data-coplan--live-update-revision-value", String(incomingRevision))
-  flushProjections(target)
   target.dispatchEvent(new CustomEvent("coplan:content-updated", {
     bubbles: true, detail: { keys: sectionUpdate?.keys || changedKeys, update: sectionUpdate, sourceEdits, previousRevision }
   }))

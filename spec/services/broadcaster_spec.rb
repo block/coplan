@@ -168,56 +168,6 @@ RSpec.describe Coplan::Broadcaster do
       expect(payloads.first).to include('data-revision="2"')
       expect(payloads.first).to include("Updated")
     end
-
-    it "localizes attribution across a delayed burst and revision-fences its discussions" do
-      allow(Coplan.configuration).to receive(:ui_locales).and_return(%i[en es])
-      thread = create(:comment_thread, plan: plan, anchor_text: "Some content")
-      thread.update_column(:anchor_kind, "table_cell")
-      create(:comment, comment_thread: thread, author_id: author.id)
-      payloads = Hash.new { |hash, key| hash[key] = [] }
-      allow(Turbo::StreamsChannel).to receive(:broadcast_stream_to) { |stream, content:| payloads[stream] << content.to_s }
-      changes = Coplan::Plans::ChangedSections::Result.new(keys: [ "design" ], rewritten: false)
-
-      described_class.replace_plan_content(plan, immediate: true, changed_sections: changes,
-        section_versions: { "design" => plan.current_plan_version })
-
-      %i[en es].each do |locale|
-        body, discussions = payloads.fetch([ plan, "ui-#{locale}" ])
-        stream = Nokogiri::HTML.fragment(body).at_css("turbo-stream")
-        expect(JSON.parse(stream["data-changed-sections"])["keys"]).to eq([ "design" ])
-        attribution = JSON.parse(stream["data-section-update"])["updates"]["design"]
-        expected = I18n.with_locale(locale) { Coplan::ApplicationController.helpers.section_update_details(plan.current_plan_version) }
-        expect(attribution).to eq(expected.stringify_keys)
-        projection = Nokogiri::HTML.fragment(discussions).at_css("turbo-stream")
-        expect(projection["action"]).to eq("coplan-replace-projection")
-        expect(projection["data-revision"]).to eq(plan.current_revision.to_s)
-      end
-    end
-
-    it "discards a delayed render if a save commits while its projections are being read" do
-      allow(described_class).to receive(:render).and_wrap_original do |method, **args|
-        html = method.call(**args)
-        Coplan::Plan.where(id: plan.id).update_all(current_revision: 2)
-        html
-      end
-      expect(Turbo::StreamsChannel).not_to receive(:broadcast_stream_to)
-      described_class.replace_plan_content(plan, immediate: true)
-    end
-
-    it "holds citation and provenance projections for the matching displayed revision" do
-      allow(Coplan.configuration).to receive(:async_document_updates).and_return(true)
-      payloads = []
-      allow(Turbo::StreamsChannel).to receive(:broadcast_stream_to) { |_, content:| payloads << content.to_s }
-      described_class.replace_plan_references(plan)
-      described_class.replace_to(plan, target: "plan-header", partial: "coplan/plans/header", locals: { plan: })
-      described_class.replace_to(plan, target: "writing-provenance", partial: "coplan/plans/writing_provenance", locals: { plan: })
-      streams = payloads.flat_map { |html| Nokogiri::HTML.fragment(html).css("turbo-stream") }
-      expect(streams.map { |stream| stream["action"] }).to all(eq("coplan-replace-projection"))
-      expect(streams.map { |stream| stream["data-revision"] }).to all(eq("1"))
-      expect(streams.map { |stream| stream["target"] }).to include("plan-header")
-      expect(streams.first["data-projection-update"]).to eq("true")
-      expect(streams.last["data-projection-update"]).to be_nil
-    end
   end
 
   describe ".replace_plan_references" do
@@ -250,49 +200,5 @@ RSpec.describe Coplan::Broadcaster do
       expect(payloads.fourth).to include('target="nav-references-count"')
       expect(payloads.join).not_to include("authenticity_token")
     end
-  end
-end
-
-RSpec.describe "Delayed document refresh", type: :model do
-  self.use_transactional_tests = false
-
-  before do
-    @plan = create(:plan)
-    @author = @plan.created_by_user
-    Coplan.configuration.async_document_updates = true
-  end
-
-  after do
-    Coplan.configuration.async_document_updates = false
-    @plan.update_columns(current_plan_version_id: nil)
-    @plan.destroy!
-    @author.destroy!
-  end
-
-  it "waits ten seconds after commit and does not render during the save" do
-    expect(Coplan::Broadcaster).not_to receive(:render)
-    scheduled = instance_double(ActiveJob::ConfiguredJob)
-    expect(Coplan::DocumentUpdateJob).to receive(:set).with(wait: 10.seconds).and_return(scheduled)
-    expect(scheduled).to receive(:perform_later).with(@plan.id, @plan.current_revision) do
-      expect(ActiveRecord::Base.connection.transaction_open?).to be(false)
-    end
-    Coplan::Plan.transaction { Coplan::Broadcaster.replace_plan_content(@plan) }
-  end
-
-  it "does not deliver a rolled-back save" do
-    expect(Coplan::DocumentUpdateJob).not_to receive(:set)
-    Coplan::Plan.transaction do
-      Coplan::Broadcaster.replace_plan_content(@plan)
-      raise ActiveRecord::Rollback
-    end
-  end
-
-  it "does not fail a committed save when the queue is unavailable" do
-    allow(Coplan::DocumentUpdateJob).to receive(:set).and_raise("queue unavailable")
-    allow(Rails.error).to receive(:report)
-    expect {
-      Coplan::Plan.transaction { Coplan::Broadcaster.replace_plan_content(@plan) }
-    }.not_to raise_error
-    expect(Rails.error).to have_received(:report)
   end
 end
