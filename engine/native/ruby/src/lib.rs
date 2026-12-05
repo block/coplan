@@ -3,13 +3,20 @@ use magnus::{function, method, prelude::*, Error, Ruby};
 
 #[derive(magnus::TypedData)]
 #[magnus(class = "Coplan::Native::Document", free_immediately, size)]
-struct NativeDocument(Document);
+struct NativeDocument(Document, isize);
 impl magnus::DataTypeFunctions for NativeDocument {
     fn size(&self) -> usize {
         std::mem::size_of::<Self>() + self.0.memory_bytes()
     }
 }
 impl NativeDocument {
+    fn new(ruby: &Ruby, document: Document) -> Self {
+        let bytes = document.memory_bytes().min(isize::MAX as usize) as isize;
+        // Only retained buffers are accounted here, after reacquiring the GVL.
+        // The parser's temporary allocations remain owned by the worker call.
+        ruby.gc_adjust_memory_usage(bytes);
+        Self(document, bytes)
+    }
     fn dump(ruby: &Ruby, this: &Self) -> Result<String, Error> {
         this.0
             .dump()
@@ -41,6 +48,14 @@ impl NativeDocument {
     }
 }
 
+impl Drop for NativeDocument {
+    fn drop(&mut self) {
+        // SAFETY: construction and Ruby's free_immediately callback both run
+        // under the GVL. No NativeDocument is sent to the parsing worker.
+        unsafe { rb_sys::rb_gc_adjust_memory_usage((-self.1) as _) };
+    }
+}
+
 fn compile(
     ruby: &Ruby,
     source: String,
@@ -52,7 +67,7 @@ fn compile(
     without_gvl(ruby, move || {
         coplan_document_core::compile(&source, &normalized, &request)
     })
-    .map(NativeDocument)
+    .map(|document| NativeDocument::new(ruby, document))
 }
 
 fn splice(
@@ -97,7 +112,7 @@ where
 
 fn restore(ruby: &Ruby, json: String) -> Result<NativeDocument, Error> {
     Document::restore(&json)
-        .map(NativeDocument)
+        .map(|document| NativeDocument::new(ruby, document))
         .map_err(|e| Error::new(ruby.exception_arg_error(), e))
 }
 

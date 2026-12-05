@@ -169,6 +169,22 @@ RSpec.describe Coplan::Documents do
       expect(Coplan::Native.compile("雪", "雪", "{}").text).to eq("雪")
     end
 
+    %i[compile restore].each do |operation|
+      it "accounts retained #{operation} buffers in Ruby's GC pressure" do
+        source = "雪 **bold** &amp; text.\n\n" * 3000
+        serialized = Coplan::Native.compile(source, source, "{}").dump
+        GC.start
+        was_disabled = GC.disable
+        before = GC.stat(:malloc_increase_bytes)
+        document = operation == :compile ? Coplan::Native.compile(source, source, "{}") : Coplan::Native.restore(serialized)
+        increase = GC.stat(:malloc_increase_bytes) - before
+        expect(document.memory_bytes).to be > 100_000
+        expect(increase).to be >= document.memory_bytes
+      ensure
+        GC.enable unless was_disabled
+      end
+    end
+
     it "never hides a parity mismatch" do
       expect { described_class.compare!([ "original" ], [ "wrong" ], :extraction) }.to raise_error(described_class::ParityError)
     end
