@@ -5,7 +5,7 @@ require "rbconfig"
 root = File.expand_path("..", __dir__)
 Dir.chdir(root)
 env = { "COPLAN_DOCUMENT_BACKEND" => "native", "COPLAN_DOCUMENT_WRITE_BACKEND" => "native",
-  "COPLAN_PREPARE_DOCUMENT_WRITES" => "1", "COPLAN_ASYNC_DOCUMENT_UPDATES" => "1" }
+  "COPLAN_PREPARE_DOCUMENT_WRITES" => "1" }
 files = -> { Dir["engine/native/{core,ruby}/src/**/*.rs", "engine/native/Cargo.toml", "engine/native/{core,ruby}/Cargo.toml", "engine/native/Cargo.lock"].to_h { |path| [ path, File.mtime(path).to_f ] } }
 build = -> { system(RbConfig.ruby, "bin/build-native") }
 abort "Native build failed" unless build.call

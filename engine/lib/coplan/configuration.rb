@@ -21,7 +21,7 @@ module Coplan
     end
 
     # Independent from native reads; false preserves the reference save path.
-    attr_accessor :prepare_document_writes, :async_document_updates
+    attr_accessor :prepare_document_writes
 
     attr_accessor :authenticate, :api_authenticate, :sign_in_path
     attr_accessor :ui_locales, :ui_default_locale

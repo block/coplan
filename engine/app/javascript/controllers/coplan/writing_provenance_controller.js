@@ -156,8 +156,7 @@ export default class extends Controller {
       if (!response.ok || response.redirected || response.status === 202) throw new Error(t("coplan.client.reader.sources_unavailable"))
       const data = await response.json()
       if (this.abort.signal.aborted) return
-      const displayedRevision = Number(root?.getAttribute("data-coplan--live-update-revision-value"))
-      if (data.revision !== this.revisionValue || data.revision !== displayedRevision) throw new Error(t("coplan.client.reader.source_document_changed"))
+      if (data.revision !== this.revisionValue) throw new Error(t("coplan.client.reader.source_document_changed"))
       if (this.editing || document.querySelector('[data-editing="true"]')) { this.updateAvailability(); return }
       const ranges = this.sourceRanges(root, data.rendered)
       if (!Object.values(ranges).some(list => list.length)) throw new Error(t("coplan.client.reader.no_source_matches"))

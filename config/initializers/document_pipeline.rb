@@ -4,8 +4,7 @@ Coplan.configure do |config|
     key = "COPLAN_#{setting.upcase}"
     config.public_send("#{setting}=", ENV.fetch(key).to_sym) if ENV.key?(key)
   end
-  %w[prepare_document_writes async_document_updates].each do |setting|
-    key = "COPLAN_#{setting.upcase}"
-    config.public_send("#{setting}=", ENV.fetch(key) == "1") if ENV.key?(key)
+  if ENV.key?("COPLAN_PREPARE_DOCUMENT_WRITES")
+    config.prepare_document_writes = ENV.fetch("COPLAN_PREPARE_DOCUMENT_WRITES") == "1"
   end
 end

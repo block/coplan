@@ -21,12 +21,7 @@ module Coplan
 
       def replace_to(streamable, target:, html: nil, partial: nil, locals: {})
         broadcast_html(streamable, html:, partial:, locals:) do |stream, markup|
-          if Coplan.configuration.async_document_updates && streamable.is_a?(Plan) && %w[plan-header writing-provenance plan-version-label].include?(target)
-            custom_action_to(stream, action: "coplan-replace-projection", target: target, html: markup,
-              attrs: { "data-revision" => streamable.current_revision })
-          else
-            Turbo::StreamsChannel.broadcast_replace_to(stream, target: target, html: markup)
-          end
+          Turbo::StreamsChannel.broadcast_replace_to(stream, target: target, html: markup)
         end
       end
 
@@ -40,8 +35,6 @@ module Coplan
 
       def remove_to(streamable, target:)
         Turbo::StreamsChannel.broadcast_remove_to(streamable, target: target)
-      rescue StandardError => error
-        report_optional_refresh_failure(error)
       end
 
       # Tells every browser watching `streamable` to re-fetch its own page.
@@ -58,8 +51,6 @@ module Coplan
       # that caused the change doesn't refresh on top of its own response.
       def refresh_to(streamable)
         Turbo::StreamsChannel.broadcast_refresh_to(streamable)
-      rescue StandardError => error
-        report_optional_refresh_failure(error)
       end
 
       # Broadcasts a custom turbo-stream action that the client may apply
@@ -71,14 +62,9 @@ module Coplan
       # only emit the built-in actions (replace/update/append/etc.); a custom
       # action requires building the <turbo-stream> element ourselves.
       def custom_action_to(streamable, action:, target:, html:, attrs: {})
-        if Coplan.configuration.async_document_updates && action == "coplan-replace-if-clean" &&
-            %w[plan-citations plan-extracted-references references-count nav-references-count].include?(target)
-          action = "coplan-replace-projection"
-          attrs = attrs.merge("data-projection-update" => "true")
-        end
-        Turbo::StreamsChannel.broadcast_stream_to(streamable, content: action_markup(action:, target:, html:, attrs:))
-      rescue StandardError => error
-        report_optional_refresh_failure(error)
+        attr_string = attrs.map { |k, v| %( #{k}="#{ERB::Util.html_escape(v)}") }.join
+        stream = %(<turbo-stream action="#{action}" target="#{target}"#{attr_string}><template>#{html}</template></turbo-stream>)
+        Turbo::StreamsChannel.broadcast_stream_to(streamable, content: stream.html_safe)
       end
 
       # Convenience wrapper for the most common content-mutation broadcast:
@@ -89,16 +75,7 @@ module Coplan
       # changed_sections (section keys from Plans::ChangedSections) rides
       # along so viewing tabs can flash exactly the sections this revision
       # touched instead of hard-swapping the whole body silently.
-      def replace_plan_content(plan, changed_sections: nil, immediate: false, section_versions: nil)
-        if !immediate && Coplan.configuration.async_document_updates
-          plan_id, revision = plan.id, plan.current_revision
-          ActiveRecord.after_all_transactions_commit do
-            DocumentUpdateJob.set(wait: 10.seconds).perform_later(plan_id, revision)
-          rescue StandardError => error
-            Rails.error.report(error)
-          end
-          return
-        end
+      def replace_plan_content(plan, changed_sections: nil)
         attrs = { "data-revision" => plan.current_revision }
         attrs["data-changed-sections"] = changed_sections.to_json if changed_sections.present?
         version = plan.current_plan_version
@@ -108,31 +85,20 @@ module Coplan
         threads = plan.comment_threads.where.not(anchor_kind: nil).with_kept_comments
           .includes({ comments: { reactions: :user } }, :created_by_user).to_a
 
-        deliveries = []
         each_ui_stream(plan) do |stream|
           html = render(partial: "coplan/plans/content_body", locals: { plan: plan })
           if version
             details = ApplicationController.helpers.section_update_details(version)
-            details = details.merge(keys: changes.keys, rewritten: changes.rewritten?)
-            if section_versions
-              details[:updates] = section_versions.transform_values { |source| ApplicationController.helpers.section_update_details(source) }
-            end
-            attrs["data-section-update"] = details.to_json
+            attrs["data-section-update"] = details.merge(keys: changes.keys, rewritten: changes.rewritten?).to_json
           end
-          deliveries << [ stream, action_markup(action: "coplan-replace-if-clean", target: "plan-content-body", html:, attrs:) ]
+          custom_action_to(stream, action: "coplan-replace-if-clean", target: "plan-content-body", html: html, attrs: attrs)
           updates = threads.map do |thread|
             target = ERB::Util.html_escape(ActionView::RecordIdentifier.dom_id(thread))
             html = render(partial: "coplan/comment_threads/thread_popover", locals: { plan: plan, thread: thread })
-            action = immediate ? "coplan-replace-projection" : "replace"
-            %(<turbo-stream action="#{action}" target="#{target}" data-revision="#{plan.current_revision}"><template>#{html}</template></turbo-stream>)
+            %(<turbo-stream action="replace" target="#{target}"><template>#{html}</template></turbo-stream>)
           end
-          deliveries << [ stream, updates.join.html_safe ] if updates.any?
+          Turbo::StreamsChannel.broadcast_stream_to(stream, content: updates.join.html_safe) if updates.any?
         end
-        # Rendering may race a save. Publish only if every projection was read
-        # before another revision committed; otherwise its later job will refresh.
-        return if immediate && Plan.where(id: plan.id).pick(:current_revision) != plan.current_revision
-
-        deliveries.each { |stream, content| Turbo::StreamsChannel.broadcast_stream_to(stream, content:) }
       end
 
       # Reference extraction runs after the version transaction commits. Build
@@ -173,8 +139,6 @@ module Coplan
             )
           end
         end
-      rescue StandardError => error
-        report_optional_refresh_failure(error)
       end
 
       def localized_stream(streamable, locale)
@@ -185,23 +149,10 @@ module Coplan
 
       private
 
-      def action_markup(action:, target:, html:, attrs: {})
-        attr_string = attrs.map { |k, v| %( #{k}="#{ERB::Util.html_escape(v)}") }.join
-        %(<turbo-stream action="#{action}" target="#{target}"#{attr_string}><template>#{html}</template></turbo-stream>).html_safe
-      end
-
       def broadcast_html(streamable, html:, partial:, locals:)
         return yield(streamable, html) if html
 
         each_ui_stream(streamable) { |stream| yield(stream, render(partial:, locals:)) }
-      rescue StandardError => error
-        report_optional_refresh_failure(error)
-      end
-
-      def report_optional_refresh_failure(error)
-        raise error unless Coplan.configuration.async_document_updates
-
-        Rails.error.report(error)
       end
 
       def each_ui_stream(streamable)
