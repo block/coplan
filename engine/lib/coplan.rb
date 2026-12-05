@@ -1,3 +1,4 @@
+require "coplan/version"
 require "commonmarker"
 require "diffy"
 require "openai"
