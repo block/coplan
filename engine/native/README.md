@@ -7,7 +7,7 @@ The default backend remains Ruby. Enable comparison before enabling native respo
 ```ruby
 Coplan.configure do |config|
   config.document_backend = :verify       # :ruby, :verify, or :native
-  config.prepare_document_writes = true   # prepare before taking the save lock
+  config.prepare_document_writes = true   # reuse prepared replacement work
   config.document_write_backend = :verify # compare native replacement assembly
 end
 ```
@@ -68,6 +68,11 @@ Run the second command from the repository root. This builds a platform gem for 
 ## Save behavior
 
 Preparation uses an immutable saved version. The commit rechecks version and title dependencies, edit leases, and the human-edit fence. Changed dependencies use the existing conflict or rebase rules. Authorship, comment movement, and version creation remain in the transaction.
+
+Direct replacement calls prepare before taking their lock. Browser saves still
+hold the outer `SaveHumanDraft` lock during preparation, so this setting does not
+yet reduce browser-save lock duration. Moving preparation outside that outer lock
+requires retaining merge and dependency checks when the lock is acquired.
 
 Diff selection and semantic edit resolution remain the Ruby reference algorithms, preserving their tie-breaking. Rust assembles disjoint replacements without repeatedly copying the entire document. Stale rebases remain on the reference path.
 
