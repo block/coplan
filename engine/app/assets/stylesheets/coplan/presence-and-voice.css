@@ -186,7 +186,8 @@
    broadcast revision lands: changed blocks tint-and-fade, inline
    insertions get an <ins> wash, removed text lingers struck-through in a
    <del> then collapses. Green wash = new words, not "success". */
-.agent-flash-block {
+.agent-flash-block:not(tr),
+tr.agent-flash-block > :is(th, td) {
   animation: agent-flash-bg 2.4s ease-out;
 }
 
@@ -204,8 +205,7 @@ del.agent-flash {
 }
 
 @keyframes agent-flash-bg {
-  0% { background: color-mix(in srgb, var(--color-primary) 14%, transparent); }
-  100% { background: transparent; }
+  from { background-color: color-mix(in srgb, var(--color-primary) 14%, transparent); }
 }
 
 @keyframes agent-flash-ins {
@@ -221,7 +221,7 @@ del.agent-flash {
 
 @media (prefers-reduced-motion: reduce) {
   .agent-pill__dot { animation: none; }
-  .agent-flash-block, ins.agent-flash { animation: none; }
+  .agent-flash-block, tr.agent-flash-block > :is(th, td), ins.agent-flash { animation: none; }
   del.agent-flash { animation: none; display: none; }
 }
 

@@ -201,14 +201,51 @@ function snapshotSections(root, keys) {
   const snapshot = new Map()
   for (const [key, blocks] of sectionBlocks(root)) {
     if (!wanted.has(key)) continue
-    snapshot.set(key, blocks.map((el) => ({
-      tag: el.tagName,
-      html: el.outerHTML,
-      text: el.textContent,
-      plainText: el.childElementCount === 0
-    })))
+    snapshot.set(key, blocks.map(el => {
+      const rows = tableRows(el)
+      if (rows) return { rows: rows.map(tableRowContent) }
+      return { tag: el.tagName, html: el.outerHTML, text: el.textContent, plainText: el.childElementCount === 0 }
+    }))
   }
   return snapshot
+}
+
+function tableRows(block) {
+  if (block.matches("table")) return Array.from(block.rows)
+  if (block.matches(".data-grid")) {
+    const table = block.querySelector(":scope > .data-grid__frame > table")
+    if (table) return Array.from(table.rows)
+  }
+}
+
+function tableRowContent(row) {
+  const copy = row.cloneNode(true)
+  copy.querySelectorAll("[data-source-badge]").forEach(badge => badge.remove())
+  copy.querySelectorAll("mark.anchor-highlight").forEach(mark => mark.replaceWith(...mark.childNodes))
+  copy.querySelectorAll("[data-sourcepos], [data-line]").forEach(node => {
+    node.removeAttribute("data-sourcepos")
+    node.removeAttribute("data-line")
+  })
+  // Signed targets and discussion decoration change independently of the cells.
+  copy.querySelectorAll("[data-source-target]").forEach(cell => {
+    cell.removeAttribute("data-source-target")
+    cell.removeAttribute("aria-label")
+    cell.classList.remove("has-source-comments", "is-source-selected", "is-source-browsing")
+    if (!cell.classList.length) cell.removeAttribute("class")
+  })
+  return `${row.parentElement.tagName}:${copy.innerHTML}`
+}
+
+function changedTableRows(rows, contents, oldRows) {
+  const remaining = new Map()
+  for (const content of oldRows) remaining.set(content, (remaining.get(content) || 0) + 1)
+  return rows.filter((row, i) => {
+    const content = contents[i]
+    const count = remaining.get(content)
+    if (!count) return true
+    remaining.set(content, count - 1)
+    return false
+  })
 }
 
 function flashChangedSections(root, keys, oldSections) {
@@ -220,8 +257,28 @@ function flashChangedSections(root, keys, oldSections) {
     if (!wanted.has(key)) continue
     const oldBlocks = oldSections.get(key) || []
     const oldHtml = new Set(oldBlocks.map((b) => b.html))
+    const oldTables = oldBlocks.filter(block => block.rows)
+    let tableIndex = 0
+    const recordFlash = element => {
+      flashed.push(element)
+      const rect = element.getBoundingClientRect()
+      if (rect.bottom <= 0 || rect.top >= window.innerHeight) offscreen.add(key)
+    }
 
     blocks.forEach((block, i) => {
+      const rows = tableRows(block)
+      if (rows) {
+        const oldRows = oldTables[tableIndex++]?.rows || []
+        const contents = rows.map(tableRowContent)
+        // Inserting another table can move this table within the section.
+        if (oldTables.some(table => table.rows.length === contents.length &&
+            table.rows.every((content, index) => content === contents[index]))) return
+        for (const row of changedTableRows(rows, contents, oldRows)) {
+          row.classList.add("agent-flash-block")
+          recordFlash(row)
+        }
+        return
+      }
       if (oldHtml.has(block.outerHTML)) return // block untouched
 
       const old = oldBlocks[i]
@@ -233,9 +290,7 @@ function flashChangedSections(root, keys, oldSections) {
       } else {
         block.classList.add("agent-flash-block")
       }
-      flashed.push(block)
-      const rect = block.getBoundingClientRect()
-      if (rect.bottom <= 0 || rect.top >= window.innerHeight) offscreen.add(key)
+      recordFlash(block)
     })
   }
 

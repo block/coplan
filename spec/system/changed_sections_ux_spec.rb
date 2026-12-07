@@ -18,6 +18,7 @@ RSpec.describe "Updated section signposts", type: :system do
       | Field | Purpose |
       | --- | --- |
       | Rule UID | Attribution |
+      | Rule name | Display label |
 
       ```mermaid
       flowchart LR
@@ -125,6 +126,26 @@ RSpec.describe "Updated section signposts", type: :system do
     broadcast_section_update(keys: %w[design], revision: 4)
     expect(page).to have_css('#design .section-update-marker[aria-label*="Live editor"]')
     expect(page).to have_no_css(".changed-sections-note", visible: :all)
+  end
+
+  it "flashes edited table rows without flashing rows that only received new comment metadata" do
+    expect(page).to have_css("turbo-cable-stream-source[connected]", visible: :all, wait: 10)
+    revised = plan.current_content.sub("## Design\n", "## Design\n\nAdd a note before the table.\n")
+    rev = plan.current_revision
+    Coplan::Plans::ReplaceContent.call(plan:, new_content: revised, base_revision: rev,
+      actor_type: "human", actor_id: author.id)
+
+    expect(page).to have_css("#plan-content-body .agent-flash-block", text: "Add a note before the table.")
+    expect(page).to have_no_css("#plan-content-body .data-grid.agent-flash-block, #plan-content-body tr.agent-flash-block", wait: 0)
+
+    rev = plan.current_revision
+    revised = plan.current_content.sub("| Rule UID | Attribution |", "| Rule UID | Owner attribution |")
+    Coplan::Plans::ReplaceContent.call(plan:, new_content: revised, base_revision: rev,
+      actor_type: "human", actor_id: author.id)
+
+    expect(page).to have_css("#plan-content-body tbody tr.agent-flash-block", text: "Owner attribution")
+    expect(page).to have_css("#plan-content-body tr.agent-flash-block", count: 1, wait: 0)
+    expect(page).to have_no_css("#plan-content-body .data-grid.agent-flash-block", wait: 0)
   end
 
   it "marks only section starts and keeps rich content's own surfaces in both modes" do
