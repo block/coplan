@@ -1185,21 +1185,23 @@ export default class extends Controller {
   }
   async clearDraft() {
     const key = this.draftKey(), recovered = this.recoveredDraft, legacy = this.legacySource
-    this.backupGeneration = (this.backupGeneration || 0) + 1
+    const tabKey = this.tabDraftKey()
+    const generation = this.backupGeneration = (this.backupGeneration || 0) + 1
     this.backupError = false
     if (this.active) this.backupNoticeTarget.hidden = true
-    this.legacySource = null
-    this.recoveredDraft = null
+    const drafts = [{ key }, ...[recovered, legacy].filter(Boolean)]
+    const results = await Promise.allSettled(drafts.map(draft => removeDraft(draft.key, draft.raw)))
+    // A newer backup owns its session tracking. Failed cleanups retain their
+    // recovery references so the next clean save or disconnect retries them.
+    if (generation !== this.backupGeneration) return
+    const cleared = drafts.filter((_, index) => results[index].status === "fulfilled")
+    if (cleared.includes(recovered) && this.recoveredDraft === recovered) this.recoveredDraft = null
+    if (cleared.includes(legacy) && this.legacySource === legacy) this.legacySource = null
     try {
-      const ownedDrafts = this.tabDraftKeys().filter(key => key !== this.draftKey() && key !== recovered?.key)
-      if (ownedDrafts.length) sessionStorage.setItem(this.tabDraftKey(), JSON.stringify(ownedDrafts))
-      else sessionStorage.removeItem(this.tabDraftKey())
+      const ownedDrafts = JSON.parse(sessionStorage.getItem(tabKey) || "[]").filter(key => !cleared.some(draft => draft.key === key))
+      if (ownedDrafts.length) sessionStorage.setItem(tabKey, JSON.stringify(ownedDrafts))
+      else sessionStorage.removeItem(tabKey)
     } catch {}
-    await Promise.allSettled([
-      removeDraft(key),
-      ...(recovered ? [removeDraft(recovered.key, recovered.raw)] : []),
-      ...(legacy ? [removeDraft(legacy.key, legacy.raw)] : [])
-    ])
   }
   discardDraft() { this.clearDraft(); this.applyBase(); this.blocked = false; this.draftNoticeTarget.hidden = true; this.refresh() }
 }

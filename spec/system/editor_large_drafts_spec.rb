@@ -159,6 +159,31 @@ RSpec.describe "Large editor draft backups", type: :system do
     expect(result).to eq("recovered" => nil, "legacy" => nil)
   end
 
+  it "retries failed cleanup of a recovered draft on the next clean save" do
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[0];
+      (async () => {
+        const storage = await import("coplan/draft_storage");
+        const controller = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("form.document-editor"), "coplan--editor");
+        const recovered = {key: controller.draftPrefix() + "previous-token", raw: JSON.stringify({content: "Discarded edit", savedAt: Date.now()})};
+        await storage.writeDraft(recovered.key, recovered.raw);
+        controller.recoveredDraft = recovered;
+        sessionStorage.setItem(controller.tabDraftKey(), JSON.stringify([recovered.key]));
+        const original = IDBDatabase.prototype.transaction;
+        IDBDatabase.prototype.transaction = () => { throw new DOMException("Storage unavailable", "QuotaExceededError") };
+        await controller.clearDraft();
+        const retryRetained = controller.recoveredDraft === recovered && controller.tabDraftKeys().includes(recovered.key);
+        IDBDatabase.prototype.transaction = original;
+        // A clean save and disconnect both use persistDraft to retire backups.
+        await controller.persistDraft();
+        const entries = await storage.draftEntries(controller.draftPrefix());
+        done({retryRetained, cleared: !entries.some(entry => entry.key === recovered.key),
+          forgotten: !controller.recoveredDraft && !controller.tabDraftKeys().includes(recovered.key)});
+      })().catch(error => done({failure: error.message}));
+    JS
+    expect(result).to eq("retryRetained" => true, "cleared" => true, "forgotten" => true)
+  end
+
   it "explains backup failures without preventing a server save" do
     page.execute_script(<<~JS)
       const controller = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("form.document-editor"), "coplan--editor");
