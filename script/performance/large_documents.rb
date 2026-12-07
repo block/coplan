@@ -38,6 +38,24 @@ module LargeDocumentPerformance
     Coplan::Plans::MarkdownTextExtractor.call(text, source_spans: true)
   end
 
+  def self.table_wrapping(helper)
+    block = "<p>Café 雪 👩‍💻 — Preserve every character.</p>" * 10 + "<table><tr><td>東京</td></tr></table>"
+    helper.send(:wrap_data_tables, block)
+    failures = []
+    samples = [ 100, 400 ].map do |count|
+      html = block * count
+      runs = Array.new(SAMPLES) { measure { helper.send(:wrap_data_tables, html) } }
+      output = Nokogiri::HTML::DocumentFragment.parse(runs.last.first)
+      if output.css(".data-grid__frame > table").length != count || output.text != Nokogiri::HTML::DocumentFragment.parse(html).text
+        failures << "table wrapping changed table count or visible Unicode text"
+      end
+      { tables: count, median_cpu_seconds: median(runs.map { |_, metrics| metrics.fetch(:cpu_seconds) }) }
+    end
+    ratio = samples.last.fetch(:median_cpu_seconds) / samples.first.fetch(:median_cpu_seconds)
+    failures << "table wrapping: 4x input used #{ratio.round(2)}x CPU (budget 7x)" if ratio > 7
+    { samples: samples, failures: failures }
+  end
+
   def self.run(large: false, &on_progress)
     report = { status: "running", ruby: RUBY_DESCRIPTION, samples: SAMPLES, extraction: {}, rendering: {}, failures: [] }
     checkpoint = lambda do |workload|
@@ -134,6 +152,9 @@ module LargeDocumentPerformance
       report[:failures] << "render #{name}: 4x input used #{ratio.round(2)}x CPU (budget 7x)" if ratio > 7
     end
     report[:rendering][:status] = "gated"
+    checkpoint.call("table wrapping scaling")
+    report[:table_wrapping] = table_wrapping(helper)
+    report[:failures].concat(report[:table_wrapping].fetch(:failures))
     if large
       checkpoint.call("extract multi-million-character document")
       text = source(48_000, unicode: true)
