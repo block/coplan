@@ -49,9 +49,8 @@ plain text alone does not prove comment anchors still work.
 ## What the report does not guarantee
 
 Uncached `render_plan_document` timings are recorded for ASCII and Unicode at
-two sizes. They are explicitly diagnostic: the existing source-position CSS
-selector has a separate scaling cost. Fix and establish a passing rendering
-budget before making this a gate; do not increase thresholds to hide it.
+two sizes. Rendering now has allocation and scaling gates too. These synthetic
+budgets detect regressions; they do not establish a total request latency target.
 
 History also recomputes diffs for imported revisions without stored diffs.
 That needs its own representative workload and budget. This extractor suite
@@ -81,3 +80,51 @@ After rollout, verify actual request percentiles, queue time, CPU and memory
 headroom for large documents. Track page and snapshot requests separately from
 intentional long-poll waits and SSE lifetimes. A local benchmark cannot establish
 those production values.
+
+## Request comparison
+
+The shared performance demos and `bin/performance-requests` use the same
+deterministic generator: approximately 100 KB, 1 MB, and 3 MB of multilingual
+prose, tables, repeated phrases, and a large but inexpensive JavaScript component.
+
+Run the full comparison serially, with no competing benchmark processes:
+
+```sh
+DATABASE_URL=mysql2://root@localhost/coplan_document_pipeline_test bin/performance-compare
+```
+
+This fails on any saved-text, operation-metadata, or checkpoint-position mismatch
+and prints median request times. `--reports-only` rechecks the saved reports.
+To run one backend separately:
+
+```sh
+DATABASE_URL=mysql2://root@localhost/coplan_document_pipeline_test bin/performance-requests --backend ruby
+DATABASE_URL=mysql2://root@localhost/coplan_document_pipeline_test bin/performance-requests --backend native
+DATABASE_URL=mysql2://root@localhost/coplan_document_pipeline_test bin/performance-requests --backend verify
+```
+
+Use `--size 100kb` or `--samples 1` for a shorter trial. Build the native extension
+first with `bin/build-native`. The script requires the test environment and an
+explicit database URL. It creates its own user and documents and removes them
+afterward; it does not reset the database or edit seeded examples.
+
+Each sample changes a paragraph near the beginning, middle, or end, then runs
+the human-save endpoint, authenticated API snapshot, and rendered-body endpoint.
+Requests commit normally, including synchronous callbacks. Deferred jobs are
+queued with the test adapter, without calling an AI provider. Measurements include
+wall time, SQL time, preparation time, allocations, response size, and native
+fallback count. Preparation includes SQL in some paths; do not add overlapping
+timings together. Reports are saved incrementally in `tmp/performance/requests-*.json`.
+
+Every save must persist the exact text and checksum, increment the revision, and
+retain human authorship. Snapshots must return the exact content with valid
+checkpoint ranges. Compare the reports' `checks` arrays between backends: saved
+text digests, operation metadata digests, and anchor positions must match exactly.
+The `verify` run also compares native processing with the Ruby reference internally;
+its timings are not representative of native performance.
+
+These are Rails integration requests with an uncached test configuration, not
+browser or production latency measurements. They exclude network transfer,
+browser rendering, and deferred jobs. Use the live demos to check typing, Saved,
+reopening, History, and checkpoint discussions. Measure concurrent readers and
+production memory separately before choosing a rollout capacity.

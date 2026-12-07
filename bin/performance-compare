@@ -1,0 +1,35 @@
+#!/usr/bin/env ruby
+require "json"
+require "rbconfig"
+require "optparse"
+
+root = File.expand_path("..", __dir__)
+reports_only = ARGV.delete("--reports-only")
+unless reports_only
+  %w[ruby native verify].each do |backend|
+    abort "#{backend} trial failed" unless system(RbConfig.ruby, File.join(__dir__, "performance-requests"), "--backend", backend, *ARGV)
+  end
+end
+abort "--reports-only does not accept other arguments" if reports_only && ARGV.any?
+reports = %w[ruby native verify].to_h do |backend|
+  [ backend, JSON.parse(File.read(File.join(root, "tmp/performance/requests-#{backend}.json"))) ]
+end
+reference = reports.fetch("ruby")
+reports.each do |backend, report|
+  abort "#{backend} did not finish successfully" unless report["status"] == "passed"
+  actual = report.fetch("cases").map { |sample| sample.slice("size", "bytes", "characters", "checks") }
+  expected = reference.fetch("cases").map { |sample| sample.slice("size", "bytes", "characters", "checks") }
+  abort "#{backend}: saved text, operations, or anchors differ from Ruby" unless actual == expected
+end
+puts "Exact saved text, operation metadata, and checkpoint anchors match across Ruby, native, and verification runs."
+puts "Median request wall time (ms; local, uncached; deferred jobs and browser excluded):"
+reference.fetch("cases").each do |sample|
+  %w[save snapshot render].each do |action|
+    values = %w[ruby native].map do |backend|
+      timings = reports.fetch(backend).fetch("cases").find { |item| item["size"] == sample["size"] }
+        .fetch("requests").select { |item| item["action"] == action }.map { |item| item.fetch("wall_ms") }.sort
+      timings.fetch(timings.length / 2).round
+    end
+    puts "#{sample.fetch('size')} #{action}: Ruby #{values.first}, Rust #{values.last}"
+  end
+end
