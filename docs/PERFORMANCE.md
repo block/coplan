@@ -95,6 +95,9 @@ DATABASE_URL=mysql2://root@localhost/coplan_document_pipeline_test bin/performan
 
 This fails on any saved-text, operation-metadata, or checkpoint-position mismatch
 and prints median request times. `--reports-only` rechecks the saved reports.
+On macOS and Linux, `memory-*.txt` records each backend process's peak resident
+memory, including boot and all document sizes. This is not per-request memory;
+verification holds both implementations and should be evaluated separately.
 To run one backend separately:
 
 ```sh

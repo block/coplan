@@ -100,6 +100,7 @@ begin
         end
         sample[:requests] << metrics.merge(action: "snapshot", sample: iteration + 1)
         metrics = measure_request(session) { session.get(routes.content_body_plan_path(plan)) }
+        raise "Component rendered as prose or disabled source" unless session.response.body.include?('data-coplan--component-target="frame"')
         sample[:requests] << metrics.merge(action: "render", sample: iteration + 1)
         sample[:checks] << { revision: version.revision, content_sha256: version.content_sha256,
           operations_sha256: Digest::SHA256.hexdigest(JSON.generate(version.operations_json)), anchors: anchors }
