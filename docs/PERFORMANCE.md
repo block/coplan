@@ -52,6 +52,11 @@ Uncached `render_plan_document` timings are recorded for ASCII and Unicode at
 two sizes. Rendering now has allocation and scaling gates too. These synthetic
 budgets detect regressions; they do not establish a total request latency target.
 
+Table wrapping has a separate scaling check: 400 tables with surrounding Unicode
+prose must use at most seven times the CPU of 100 tables. The output must preserve
+every table and its visible text. This catches searching the entire document
+again for each table.
+
 History also recomputes diffs for imported revisions without stored diffs.
 That needs its own representative workload and budget. This extractor suite
 does not certify History, SQL, concurrent requests, proxy queues or browser
