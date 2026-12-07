@@ -9,7 +9,7 @@ RSpec.describe "Editing a large document", type: :system do
     visit sign_in_path
     fill_in "Email address", with: author.email
     click_button "Sign In"
-    expect(page).to have_current_path(root_path)
+    expect(page).to have_current_path(library_page_path(author))
 
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     visit plan_edit_page_path(plan)
