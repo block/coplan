@@ -799,7 +799,7 @@ RSpec.describe "Inline plan editing", type: :system do
   end
 
   [ "An unsaved comment edit", "" ].each do |draft|
-    it "preserves a #{draft.empty? ? 'cleared' : 'changed'} comment edit when a remote document update arrives" do
+    it "applies a remote document update while preserving a #{draft.empty? ? 'cleared' : 'changed'} comment edit" do
       thread = create(:comment_thread, plan: plan, created_by_user: author)
       create(:comment, comment_thread: thread, author_id: author.id, body_markdown: "Original comment")
       visit plan_page_path(plan)
@@ -815,10 +815,87 @@ RSpec.describe "Inline plan editing", type: :system do
         new_content: content + "\nA remote document update.\n",
         base_revision: plan.current_revision, actor_type: "local_agent", actor_id: author.id)
 
-      expect(page).to have_css("#plan-stale-banner", text: "Your draft is preserved", wait: 10)
+      expect(page).to have_css("#plan-content-body", text: "A remote document update.", wait: 10)
       expect(page).to have_field("Edit comment", enable_aria_label: true, with: draft)
-      expect(page).to have_no_css("#plan-content-body", text: "A remote document update.")
+      expect(page).to have_no_css("#plan-stale-banner")
     end
+  end
+
+  it "keeps an anchored draft open through an unrelated update and checks the selection when posting" do
+    expect(page).to have_css("turbo-cable-stream-source[connected]", visible: :all, wait: 10)
+    comment_on_paragraph("Second paragraph.")
+    within("#new-comment-form") do
+      fill_in "comment_thread_body_markdown", with: "Please keep this note."
+    end
+
+    Coplan::Plans::ReplaceContent.call(plan: plan.reload,
+      new_content: content.sub("First paragraph.", "Updated first paragraph."),
+      base_revision: plan.current_revision, actor_type: "local_agent", actor_id: author.id)
+    expect(page).to have_css("#plan-content-body", text: "Updated first paragraph.", wait: 10)
+    expect(page).to have_css("#new-comment-form:popover-open textarea:focus")
+
+    Coplan::Plans::ReplaceContent.call(plan: plan.reload,
+      new_content: plan.current_content.sub("Second paragraph.", "A replacement passage."),
+      base_revision: plan.current_revision, actor_type: "local_agent", actor_id: author.id)
+    expect(page).to have_css("#plan-content-body", text: "A replacement passage.", wait: 10)
+    within("#new-comment-form") do
+      click_button "Comment"
+      expect(page).to have_text("Your selection changed.")
+      expect(page).to have_field("comment_thread_body_markdown", with: "Please keep this note.")
+    end
+    expect(plan.comment_threads).to be_empty
+
+    page.driver.browser.action.send_keys(:escape).perform
+    expect(page).to have_no_css("#new-comment-form:popover-open")
+    expect(page).to have_no_css("#plan-content-body .agent-flash", wait: 10)
+    comment_on_paragraph("A replacement passage.")
+    within("#new-comment-form") do
+      expect(page).to have_field("comment_thread_body_markdown", with: "Please keep this note.")
+      click_button "Comment"
+    end
+    expect(page).to have_no_css("#new-comment-form:popover-open")
+    expect(plan.comment_threads.reload.last).to have_attributes(anchor_text: "A replacement passage.", anchor_revision: 3)
+  end
+
+  it "keeps a conflicted draft out of a later unrelated composer" do
+    expect(page).to have_css("turbo-cable-stream-source[connected]", visible: :all, wait: 10)
+    comment_on_paragraph("First paragraph.")
+    fill_in "comment_thread_body_markdown", with: "The first passage already has a draft."
+    find("#plan-content-body h1").click
+    expect(page).to have_no_css("#new-comment-form:popover-open")
+
+    comment_on_paragraph("Second paragraph.")
+    fill_in "comment_thread_body_markdown", with: "A draft that needs a new selection."
+    updated = content.sub("Second paragraph.", "A replacement passage.") + "\nAnother unrelated paragraph.\n"
+    Coplan::Plans::ReplaceContent.call(plan:, new_content: updated,
+      base_revision: plan.current_revision, actor_type: "local_agent", actor_id: author.id)
+    expect(page).to have_css("#plan-content-body", text: "Another unrelated paragraph.", wait: 10)
+    within("#new-comment-form") do
+      click_button "Comment"
+      expect(page).to have_text("Your selection changed.")
+    end
+    page.driver.browser.action.send_keys(:escape).perform
+    expect(page).to have_no_css("#new-comment-form:popover-open")
+    expect(page).to have_no_css("#plan-content-body .agent-flash", wait: 10)
+
+    comment_on_paragraph("First paragraph.")
+    expect(page).to have_field("comment_thread_body_markdown", with: "The first passage already has a draft.")
+    find("#plan-content-body h1").click
+    comment_on_paragraph("Another unrelated paragraph.")
+    expect(page).to have_field("comment_thread_body_markdown", with: "")
+  end
+
+  def comment_on_paragraph(text)
+    page.execute_script(<<~JS, text)
+      const paragraph = Array.from(document.querySelectorAll('#plan-content-body p'))
+        .find(node => node.textContent === arguments[0]);
+      const range = document.createRange();
+      range.selectNodeContents(paragraph.firstChild);
+      window.getSelection().removeAllRanges();
+      window.getSelection().addRange(range);
+      paragraph.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    JS
+    find(".comment-popover button", text: "Comment").click
   end
 
   it "keeps the reading passage in place and pulses the outline for an offscreen agent edit" do

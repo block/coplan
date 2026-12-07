@@ -237,32 +237,3 @@
     padding: var(--space-xl) var(--space-md);
   }
 }
-
-/* Stale-content banner — shown when the plan body was updated in another tab
-   but the local tab has a dirty draft (textarea/contenteditable). User can't
-   safely auto-swap, so we warn them and offer a reload button. */
-.plan-stale-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-md);
-  margin: 0 0 var(--space-md);
-  padding: var(--space-md) var(--space-lg);
-  background: var(--color-warning-soft);
-  border: 1px solid var(--color-warning);
-  border-radius: var(--radius);
-  font-size: var(--text-sm);
-  color: var(--color-text);
-  position: sticky;
-  top: var(--space-sm);
-  z-index: 5;
-}
-
-.plan-stale-banner__message {
-  flex: 1;
-  line-height: 1.5;
-}
-
-.plan-stale-banner__reload {
-  flex-shrink: 0;
-}

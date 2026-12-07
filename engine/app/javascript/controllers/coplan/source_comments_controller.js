@@ -8,7 +8,7 @@ import { revealSections } from "coplan/collapsed_sections"
 // Only signed source ranges cross the wire; SVG ids are render-time lookup
 // keys, and never become comment identities.
 export default class extends Controller {
-  static targets = ["panel", "quote", "discussions", "token", "body", "outdated", "composer", "threadTools", "preview", "imageStatus", "attachment", "region", "file", "discard"]
+  static targets = ["panel", "quote", "discussions", "token", "revision", "body", "outdated", "composer", "threadTools", "preview", "imageStatus", "attachment", "region", "file", "discard"]
 
   connect() {
     this.drafts = new Map()
@@ -122,6 +122,7 @@ export default class extends Controller {
     this.clearAnnotation()
     const target = JSON.parse(element.dataset.sourceTarget)
     this.selection = target
+    this.selectionBeforeUpdate = null
     this.showingOutdated = false
     this.trigger = element
     const preview = element.cloneNode(true)
@@ -134,12 +135,17 @@ export default class extends Controller {
       this.discardTarget.hidden = false
       this.renderAnnotation()
     }
-    this.tokenTarget.value = target.token
-    this.bodyTarget.value = annotation ? annotation.body || "" : this.drafts.get(target.token) || ""
+    const expanded = element.closest("dialog.expander, .document-component:popover-open")
+    const draft = annotation || this.drafts.get(target.token)
+    this.openDraft = draft
+    this.tokenTarget.value = draft?.target?.token || target.token
+    this.revisionTarget.value = draft?.revision || expanded?.dataset.sourceRevision || this.sourceRevision(element)
+    const canReattach = !draft?.body && (annotation || !this.matchingThreads(target).some(thread => thread.dataset.threadStatus === "open"))
+    this.bodyTarget.value = draft?.body || (canReattach && this.reattachDraft) || ""
+    if (canReattach || draft?.body) this.reattachDraft = null
     this.element.querySelector("#source-comment-error").textContent = ""
 
     const panel = this.panelTarget
-    const expanded = element.closest("dialog.expander, .document-component:popover-open")
     try { panel.hidePopover() } catch {}
     if (expanded) expanded.append(panel)
     else this.panelHome.after(panel)
@@ -171,12 +177,19 @@ export default class extends Controller {
 
   saveDraft() {
     if (!this.selection) return
-    const token = this.selection.token
-    if (!this.annotation) this.drafts.set(token, this.bodyTarget.value)
-    else if (this.bodyTarget.value.trim()) {
-      this.annotation.body = this.bodyTarget.value
-      this.annotationDrafts.set(token, this.annotation)
-    } else this.annotationDrafts.delete(token)
+    const target = this.openDraft?.target || this.selection
+    const token = target.token
+    const body = this.bodyTarget.value
+    const drafts = this.annotation ? this.annotationDrafts : this.drafts
+    if (this.panelTarget.querySelector("#source-comment-error [data-selection-changed]")) {
+      this.reattachDraft = body
+      drafts.delete(token)
+    } else if (body.trim()) {
+      const revision = this.openDraft?.revision || this.revisionTarget.value
+      const draft = Object.assign(this.openDraft || this.annotation || {}, { body, revision, target })
+      drafts.set(token, draft)
+      this.openDraft = draft
+    } else drafts.delete(token)
   }
 
   resumeAnnotation(event) {
@@ -292,6 +305,8 @@ export default class extends Controller {
     if (this.panelHome.nextSibling !== this.panelTarget) this.panelHome.after(this.panelTarget)
     this.clearAnnotation()
     this.selection = null
+    this.openDraft = null
+    this.selectionBeforeUpdate = null
     this.openThreadIds = new Set()
     this.showingOutdated = false
     this.paintSelection()
@@ -307,6 +322,9 @@ export default class extends Controller {
 
   beforeContentReplaced(event) {
     if (event.target.contains(this.panelTarget)) this.dismiss(null, false)
+    // The grid/diagram controller closes its expander after the body swap.
+    // Save its open draft now so it can move with the other stored drafts.
+    else if (event.target.id === "plan-content-body" && this.panelTarget.closest("dialog.expander[open]")) this.saveDraft()
   }
 
   submitted(event) {
@@ -316,11 +334,14 @@ export default class extends Controller {
       return
     }
     if (event.target.contains(this.bodyTarget)) {
+      const token = this.openDraft?.target?.token || this.selection?.token
       if (!this.regionTarget.disabled && this.selection) this.quoteTarget.textContent = this.selection.label
       this.clearAnnotation()
       this.bodyTarget.value = ""
-      this.drafts.delete(this.selection?.token)
-      this.annotationDrafts.delete(this.selection?.token)
+      this.drafts.delete(token)
+      this.annotationDrafts.delete(token)
+      this.openDraft = null
+      this.selectionBeforeUpdate = null
     } else {
       event.target.querySelectorAll("textarea").forEach(textarea => { textarea.value = "" })
       this.replyDrafts.delete(event.target.closest("[data-thread-id]")?.dataset.threadId)
@@ -335,6 +356,11 @@ export default class extends Controller {
       thread.dataset.anchorDigest === target.digest && thread.dataset.anchorKind === target.kind && thread.dataset.outOfDate !== "true" &&
       Number(thread.dataset.anchorStart) === target.start && Number(thread.dataset.anchorEnd) === target.end &&
       thread.dataset.anchorText === target.text)
+  }
+
+  sourceRevision(element) {
+    return element?.closest("form.document-editor")?.getAttribute("data-coplan--editor-revision-value") ||
+      this.element.querySelector("#plan-content-body")?.getAttribute("data-coplan--live-update-revision-value") || ""
   }
 
   saveReplyDrafts() {
@@ -413,7 +439,9 @@ export default class extends Controller {
       [thread.dataset.threadId, thread.querySelector(".thread-popover__reply")]))
     const editingComments = new Map(Array.from(this.discussionsTarget.querySelectorAll(".comment:has(.comment__editor:not([hidden]))"))
       .map(comment => [comment.dataset.commentId, comment]))
-    const matches = !this.regionTarget.disabled ? [] : this.showingOutdated ? this.outdatedThreads() : this.matchingThreads(this.selection)
+    let matches = !this.regionTarget.disabled ? [] : this.showingOutdated ? this.outdatedThreads() : this.matchingThreads(this.openDraft?.target || this.selection)
+    if (matches.length) this.selectionBeforeUpdate = null
+    else if (this.regionTarget.disabled && this.selectionBeforeUpdate) matches = this.matchingThreads(this.selectionBeforeUpdate)
     const openThreads = matches.filter(thread => thread.dataset.threadStatus === "open")
     if (this.openThreadIds?.size && !openThreads.length) {
       this.dismiss()
@@ -499,7 +527,11 @@ export default class extends Controller {
     panel.style.top = `${Math.max(minimumTop, Math.min(rect.top, window.innerHeight - panel.offsetHeight - 16))}px`
   }
 
-  refresh() {
+  refresh(event) {
+    if (event?.type === "coplan:expander-opened") event.target.dataset.sourceRevision = this.sourceRevision()
+    if (event?.target.id === "plan-content-body" && event.detail?.previousRevision) {
+      this.advanceSelections(event.target, event.detail.previousRevision, event.detail.sourceEdits)
+    }
     const outdatedCount = this.outdatedThreads().length
     this.outdatedTarget.hidden = outdatedCount === 0
     this.outdatedTarget.textContent = t("coplan.client.discussions.outdated_discussions", { count: outdatedCount })
@@ -534,11 +566,54 @@ export default class extends Controller {
       const surface = this.panelTarget.closest("dialog.expander[open]") || this.element
       const replacement = Array.from(surface.querySelectorAll("[data-source-target]:not(.source-edge-hit):not(.source-edge-label):not([data-source-badge])"))
         .find(element => JSON.parse(element.dataset.sourceTarget).token === this.selection.token)
-      if (replacement) this.trigger = replacement
+      if (replacement) {
+        this.trigger = replacement
+        this.positionPanel()
+      }
     }
     this.paintSelection()
     this.renderDiscussions()
     this.element.dispatchEvent(new CustomEvent("coplan:anchors-updated", { bubbles: true }))
+  }
+
+  advanceSelections(body, previousRevision, edits) {
+    const active = !this.panelTarget.closest("dialog.expander, .document-component:popover-open") && this.revisionTarget.value === previousRevision && this.selection
+    if (!active && !this.drafts.size && !this.annotationDrafts.size) return
+
+    // Mermaid's signed targets exist before its SVG is painted.
+    const targets = Array.from(body.querySelectorAll("[data-source-target]"), element => JSON.parse(element.dataset.sourceTarget))
+    for (const source of body.querySelectorAll("[data-source-targets]")) {
+      const { nodes, edges, diagram } = JSON.parse(source.dataset.sourceTargets)
+      targets.push(...Object.values(nodes), ...edges, diagram)
+    }
+    const revision = this.sourceRevision()
+    for (const drafts of [this.drafts, this.annotationDrafts]) {
+      for (const [token, draft] of drafts) {
+        if (draft.revision !== previousRevision) continue
+        const target = advanceTarget(draft.target, edits, targets)
+        if (!target || (token !== target.token && drafts.has(target.token))) continue
+        if (token !== target.token) drafts.delete(token)
+        drafts.set(target.token, Object.assign(draft, { revision, target }))
+      }
+    }
+
+    if (!active) return
+    const replacement = advanceTarget(this.selection, edits, targets)
+    if (!replacement) {
+      // Keep the composer and its original revision. A known overlap can
+      // explain the missing highlight without pretending the new cell is it.
+      if (edits && !this.composerTarget.hidden && this.panelTarget.matches(":popover-open")) {
+        const notice = document.createElement("span")
+        notice.dataset.selectionChanged = "true"
+        notice.textContent = this.panelTarget.dataset.selectionChangedMessage
+        this.panelTarget.querySelector("#source-comment-error").replaceChildren(notice)
+      }
+      return
+    }
+    this.selectionBeforeUpdate ||= this.selection
+    this.selection = replacement
+    this.tokenTarget.value = replacement.token
+    this.revisionTarget.value = revision
   }
 
   paintSelection() {
@@ -596,4 +671,17 @@ export default class extends Controller {
       element.append(badge)
     }
   }
+}
+
+function advanceTarget(target, edits, targets) {
+  if (!edits) return targets.find(candidate => candidate?.token === target.token)
+  let { start, end } = target
+  for (const [from, to, delta] of edits) {
+    if (to <= start) {
+      start += delta
+      end += delta
+    } else if (from < end) return null
+  }
+  return targets.find(candidate => candidate?.kind === target.kind && candidate.start === start &&
+    candidate.end === end && candidate.text === target.text)
 }

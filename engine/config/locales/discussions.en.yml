@@ -41,6 +41,7 @@ en:
         resolve: Resolve
         resolve_discussion_e: Resolve discussion (E)
         saving_pending: Saving…
+        selection_changed: Your selection changed. Start a comment on the updated selection to move your draft there.
         thread_reopened: Thread reopened.
         thread_resolved: Thread resolved.
         unknown_reaction: Unknown reaction.

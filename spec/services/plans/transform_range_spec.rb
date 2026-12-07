@@ -1,6 +1,18 @@
 require "rails_helper"
 
 RSpec.describe Coplan::Plans::TransformRange do
+  describe ".selection_edits" do
+    it "uses the same text coercion as the operation when narrowing an edit" do
+      operations = [
+        { "resolved_range" => [ 10, 12 ], "new_range" => [ 10, 13 ], "old_text" => 12, "new_text" => 123 }
+      ]
+
+      expect(described_class.selection_edits(operations)).to eq([
+        { "resolved_range" => [ 12, 12 ], "delta" => 1 }
+      ])
+    end
+  end
+
   describe ".transform" do
     describe "basic transform" do
       it "shifts range when edit is entirely before" do

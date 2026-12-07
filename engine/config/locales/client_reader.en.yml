@@ -59,10 +59,7 @@ en:
         origin_unrecorded: Origin unrecorded
         pan_mouse: Drag to pan · scroll or pinch to zoom · double-click to fit · 0 fit · 1 actual size
         pan_touch: Drag to pan · pinch to zoom · double-tap to fit
-        plan_updated: This plan was updated. Your draft is preserved here — reload to see the latest version.
-        plan_updated_revision: This plan was updated (now at revision %{revision}). Your draft is preserved here — reload to see the latest version.
         processing_upload: Processing…
-        reload: Reload
         reset_sort: Reset sort order
         retry: Retry
         section_link_copied: Copied link to section
