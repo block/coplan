@@ -4,39 +4,66 @@ let database
 const writes = new Map()
 
 function openDatabase() {
-  if (!database) database = new Promise((resolve, reject) => {
-    const request = indexedDB.open("coplan-editor-drafts", 1)
-    request.onupgradeneeded = () => request.result.createObjectStore("drafts")
-    request.onerror = () => { database = null; reject(request.error) }
-    request.onsuccess = () => {
-      const db = request.result
-      db.onversionchange = () => { db.close(); database = null }
-      resolve(db)
-    }
-  }).catch(error => { database = null; throw error })
+  if (!database) {
+    const opening = new Promise((resolve, reject) => {
+      const request = indexedDB.open("coplan-editor-drafts", 1)
+      request.onupgradeneeded = () => request.result.createObjectStore("drafts")
+      request.onerror = () => reject(request.error)
+      request.onsuccess = () => {
+        const db = request.result
+        const reset = () => { if (database === opening) database = null }
+        db.onclose = reset
+        db.onversionchange = () => { db.close(); reset() }
+        resolve(db)
+      }
+    })
+    database = opening
+    opening.catch(() => { if (database === opening) database = null })
+  }
   return database
 }
 
 async function transact(mode, action) {
-  const db = await openDatabase()
+  const opening = openDatabase()
+  const db = await opening
   return new Promise((resolve, reject) => {
-    const transaction = db.transaction("drafts", mode)
+    let transaction
+    try { transaction = db.transaction("drafts", mode) }
+    catch (error) {
+      if (error.name === "InvalidStateError" && database === opening) database = null
+      reject(error)
+      return
+    }
     const request = action(transaction.objectStore("drafts"))
     transaction.oncomplete = () => resolve(request?.result)
     transaction.onerror = transaction.onabort = () => reject(transaction.error || new Error("Draft storage transaction failed"))
   })
 }
 
-function enqueue(key, action) {
-  const operation = (writes.get(key) || Promise.resolve()).catch(() => {}).then(action)
-  writes.set(key, operation)
-  const release = () => { if (writes.get(key) === operation) writes.delete(key) }
+function enqueue(key, action, coalesce = false) {
+  const previous = writes.get(key)
+  // Keep only the newest pending snapshot. Deletes are ordering barriers:
+  // a later write must never be moved ahead of an earlier cleanup operation.
+  if (coalesce && previous?.coalesce && !previous.started) {
+    previous.action = action
+    return previous.promise
+  }
+  const entry = { action, coalesce, started: false }
+  const operation = (previous?.promise || Promise.resolve()).catch(() => {}).then(() => {
+    entry.started = true
+    const run = entry.action
+    entry.action = null
+    return run()
+  })
+  entry.promise = operation
+  writes.set(key, entry)
+  const release = () => { if (writes.get(key) === entry) writes.delete(key) }
   operation.then(release, release)
   return operation
 }
 
 export function writeDraft(key, raw) {
-  return enqueue(key, () => transact("readwrite", store => store.put(raw, key)))
+  return enqueue(key, () => transact("readwrite", store => store.put(raw, key)), true)
 }
 
 export function removeDraft(key, expectedRaw) {
@@ -57,7 +84,7 @@ export function removeDraft(key, expectedRaw) {
 }
 
 export async function draftEntries(prefix) {
-  await Promise.allSettled([...writes.values()])
+  await Promise.allSettled([...writes.values()].map(entry => entry.promise))
   const entries = new Map()
   try {
     for (const key of Object.keys(localStorage)) {
