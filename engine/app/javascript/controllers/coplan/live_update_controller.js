@@ -236,16 +236,29 @@ function tableRowContent(row) {
   return `${row.parentElement.tagName}:${copy.innerHTML}`
 }
 
-function changedTableRows(rows, contents, oldRows) {
-  const remaining = new Map()
-  for (const content of oldRows) remaining.set(content, (remaining.get(content) || 0) + 1)
-  return rows.filter((row, i) => {
-    const content = contents[i]
-    const count = remaining.get(content)
-    if (!count) return true
-    remaining.set(content, count - 1)
-    return false
+function matchUnchanged(contents, previous) {
+  const moved = new Map()
+  previous.forEach((content, index) => {
+    if (content === contents[index]) return
+    if (!moved.has(content)) moved.set(content, [])
+    moved.get(content).push(index)
   })
+  // Reserve same-position matches before looking for content that moved.
+  return contents.map((content, index) => {
+    if (content === previous[index]) return index
+    return moved.get(content)?.pop()
+  })
+}
+
+function previousTableRows(tables, previous) {
+  if (tables.length === previous.length) return previous
+
+  // Match unchanged tables first when an insertion or deletion shifts their positions.
+  const matches = matchUnchanged(tables.map(rows => JSON.stringify(rows)), previous.map(rows => JSON.stringify(rows)))
+  const used = new Set(matches)
+  const remaining = previous.filter((rows, index) => !used.has(index))
+  let next = 0
+  return matches.map(index => index === undefined ? remaining[next++] : previous[index])
 }
 
 function flashChangedSections(root, keys, oldSections) {
@@ -257,7 +270,9 @@ function flashChangedSections(root, keys, oldSections) {
     if (!wanted.has(key)) continue
     const oldBlocks = oldSections.get(key) || []
     const oldHtml = new Set(oldBlocks.map((b) => b.html))
-    const oldTables = oldBlocks.filter(block => block.rows)
+    const tableBlocks = blocks.map(tableRows)
+    const tables = tableBlocks.filter(Boolean).map(rows => rows.map(tableRowContent))
+    const oldTables = previousTableRows(tables, oldBlocks.filter(block => block.rows).map(block => block.rows))
     let tableIndex = 0
     const recordFlash = element => {
       flashed.push(element)
@@ -266,14 +281,12 @@ function flashChangedSections(root, keys, oldSections) {
     }
 
     blocks.forEach((block, i) => {
-      const rows = tableRows(block)
+      const rows = tableBlocks[i]
       if (rows) {
-        const oldRows = oldTables[tableIndex++]?.rows || []
-        const contents = rows.map(tableRowContent)
-        // Inserting another table can move this table within the section.
-        if (oldTables.some(table => table.rows.length === contents.length &&
-            table.rows.every((content, index) => content === contents[index]))) return
-        for (const row of changedTableRows(rows, contents, oldRows)) {
+        const contents = tables[tableIndex]
+        const matches = matchUnchanged(contents, oldTables[tableIndex++] || [])
+        for (const [index, row] of rows.entries()) {
+          if (matches[index] !== undefined) continue
           row.classList.add("agent-flash-block")
           recordFlash(row)
         }

@@ -148,6 +148,34 @@ RSpec.describe "Updated section signposts", type: :system do
     expect(page).to have_no_css("#plan-content-body .data-grid.agent-flash-block", wait: 0)
   end
 
+  it "flashes the edited row when it becomes identical to another row and another table" do
+    expect(page).to have_css("turbo-cable-stream-source[connected]", visible: :all, wait: 10)
+    status_tables = <<~MD
+      | Status |
+      | --- |
+      | queued |
+      | running |
+
+      | Status |
+      | --- |
+      | running |
+      | running |
+
+    MD
+    revised = plan.current_content.sub("| Field |", "#{status_tables}| Field |")
+    Coplan::Plans::ReplaceContent.call(plan:, new_content: revised, base_revision: plan.current_revision,
+      actor_type: "human", actor_id: author.id)
+    expect(page).to have_css("#plan-content-body .data-grid", count: 3)
+
+    revised = revised.sub("| queued |", "| running |")
+    Coplan::Plans::ReplaceContent.call(plan:, new_content: revised, base_revision: plan.current_revision,
+      actor_type: "human", actor_id: author.id)
+
+    expect(page).to have_css("#plan-content-body[data-coplan--live-update-revision-value='#{plan.current_revision}']")
+    expect(all("#plan-content-body .data-grid").first).to have_css("tbody tr:first-child.agent-flash-block", text: "running")
+    expect(page).to have_css("#plan-content-body tr.agent-flash-block", count: 1)
+  end
+
   it "marks only section starts and keeps rich content's own surfaces in both modes" do
     %w[light dark].each do |theme|
       page.execute_script("document.documentElement.dataset.theme = '#{theme}'")
