@@ -458,7 +458,9 @@ module Coplan
     # rendered text — see exactly what they saw before.
     def wrap_data_tables(html)
       doc = markdown_fragment(html)
-      tables = doc.css("table").reject { |table| table.ancestors("table").any? }
+      # Nokogiri's filtered ancestors queries the entire document for the
+      # selector before intersecting it with the parents. Walk only the parents.
+      tables = doc.css("table").reject { |table| table.ancestors.any? { |parent| parent.name == "table" } }
       return html if tables.empty?
 
       tables.each do |table|
