@@ -1,6 +1,7 @@
 
 /* Rich editing uses the same .markdown-rendered typography as reading. */
-.document-editor { max-width: var(--max-width); margin: 0 auto; }
+.document-editor { max-width: var(--document-max-width); margin: 0 auto; }
+.document-editor[data-mode="dual"] { max-width: none; }
 .document-editor__top { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
 .document-editor__identity { flex: 1; min-width: 0; }
 .document-editor__title { width: 100%; font: inherit; font-size: 26px; font-weight: 700; padding: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; color: var(--color-text); }

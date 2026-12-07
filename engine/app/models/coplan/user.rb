@@ -29,6 +29,12 @@ module Coplan
       "off" => "Off"
     }.freeze
 
+    # How wide plan pages and the editor are. Standard keeps the shared page
+    # width, Wide allows a longer line, and Full uses the whole window. The
+    # Dual editor always uses the whole window, since it holds two panes.
+    DOCUMENT_WIDTHS = %w[standard wide full].freeze
+    DEFAULT_DOCUMENT_WIDTH = "standard".freeze
+
     has_many :api_tokens, dependent: :destroy
     has_many :agent_connection_requests, dependent: :delete_all
     has_many :created_plans, class_name: "Coplan::Plan", foreign_key: :created_by_user_id, dependent: :nullify, inverse_of: :created_by_user
@@ -47,6 +53,7 @@ module Coplan
     # pages fall back to the default (Themes.resolve).
     validates :app_theme, inclusion: { in: APP_THEMES }, if: :app_theme_changed?
     validates :voice_hotkey, inclusion: { in: VOICE_HOTKEYS }
+    validates :document_width, inclusion: { in: DOCUMENT_WIDTHS }
     validates :name, presence: true
     validates :email, uniqueness: true, allow_nil: true
     validates :username, uniqueness: true, allow_nil: true,

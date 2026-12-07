@@ -54,6 +54,14 @@ module Coplan
       end
     end
 
+    def document_width_label(width)
+      case width
+      when "standard" then t("coplan.preferences.document_widths.standard")
+      when "wide" then t("coplan.preferences.document_widths.wide")
+      when "full" then t("coplan.preferences.document_widths.full")
+      end
+    end
+
     def review_requirement_label(requirement)
       requirement == "required" ? t("coplan.interface.required_review") : t("coplan.interface.optional_review")
     end

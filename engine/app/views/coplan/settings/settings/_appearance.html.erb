@@ -1,5 +1,6 @@
-<%# Appearance: the app theme (Classic, Neutral, …) and light/dark mode.
-    Both apply as soon as they're picked; see docs/THEMES.md. %>
+<%# Appearance: the app theme (Classic, Neutral, …), light/dark mode and
+    how wide documents are. Each applies as soon as it's picked; see
+    docs/THEMES.md for themes and modes. %>
 <% site_default = Coplan::Themes.default %>
 <% chosen = coplan_app_theme_choice %>
 <section class="card mb-md settings-group" aria-labelledby="settings-appearance">
@@ -55,6 +56,25 @@
           <%= t("coplan.preferences.dark") %>
         </span>
       </label>
+    </div>
+  </div>
+  <div class="settings-row" data-controller="coplan--document-width"
+       data-coplan--document-width-url-value="<%= coplan.settings_document_width_path %>">
+    <div class="settings-row__main">
+      <span class="settings-row__label" id="settings-document-width-label"><%= t("coplan.preferences.document_width") %></span>
+      <p class="settings-row__hint"><%= t("coplan.preferences.document_width_hint") %></p>
+      <p class="settings-row__hint settings-row__hint--error" role="status"
+         data-coplan--document-width-target="error" hidden></p>
+    </div>
+    <div class="segmented" role="radiogroup" aria-labelledby="settings-document-width-label">
+      <% Coplan::User::DOCUMENT_WIDTHS.each do |width| %>
+        <label class="segmented__option" title="<%= document_width_label(width) %>">
+          <input type="radio" name="document_width" value="<%= width %>"
+                 <%= "checked" if current_user.document_width == width %>
+                 data-action="coplan--document-width#select">
+          <span class="segmented__btn"><%= document_width_label(width) %></span>
+        </label>
+      <% end %>
     </div>
   </div>
 </section>

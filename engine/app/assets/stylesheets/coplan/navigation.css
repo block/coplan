@@ -384,3 +384,19 @@
   padding: var(--space-xl) var(--space-lg);
   width: 100%;
 }
+
+/* Document width (Settings → Appearance). Only plan pages and the editor
+   widen; the nav bar and other pages keep --max-width so shared chrome
+   stays put between pages. Reading and editing share the width, so opening
+   the editor doesn't reflow the text. Dual holds two panes side by side, so
+   it always takes the whole window. */
+:root[data-document-width="wide"] { --document-max-width: 96rem; }
+:root[data-document-width="full"] { --document-max-width: none; }
+
+.main-content:has(.plan-document, .document-editor) {
+  max-width: var(--document-max-width);
+}
+
+.main-content:has(.document-editor[data-mode="dual"]) {
+  max-width: none;
+}

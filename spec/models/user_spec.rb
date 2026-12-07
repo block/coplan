@@ -95,10 +95,18 @@ RSpec.describe Coplan::User, type: :model do
     end
 
     it "validates allowed settings" do
-      user = build(:coplan_user, theme_preference: "invalid", voice_hotkey: "F13")
+      user = build(:coplan_user, theme_preference: "invalid", voice_hotkey: "F13", document_width: "enormous")
       expect(user).not_to be_valid
       expect(user.errors[:theme_preference]).to be_present
       expect(user.errors[:voice_hotkey]).to be_present
+      expect(user.errors[:document_width]).to be_present
+    end
+
+    it "defaults the document width to Standard and accepts every width" do
+      expect(described_class.new.document_width).to eq("standard")
+      described_class::DOCUMENT_WIDTHS.each do |width|
+        expect(build(:coplan_user, document_width: width)).to be_valid
+      end
     end
   end
 

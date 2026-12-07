@@ -188,6 +188,9 @@ body[data-writing-inspection] :is(#plan-toolbar a, .site-nav__edit) { opacity: .
 
   /* Layout */
   --max-width: 72rem;
+  /* Plan pages and the editor follow the person's Document width setting
+     (<html data-document-width>, see navigation.css). */
+  --document-max-width: var(--max-width);
   --nav-height: 3.5rem;
   --radius: 0.625rem;
   --radius-lg: 0.875rem;

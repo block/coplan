@@ -56,6 +56,15 @@ module Coplan
         end
         head :ok
       end
+
+      def update_document_width
+        width = params[:document_width]
+        if Coplan::User::DOCUMENT_WIDTHS.include?(width) && current_user.update(document_width: width)
+          head :ok
+        else
+          head :unprocessable_content
+        end
+      end
     end
   end
 end

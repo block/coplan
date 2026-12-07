@@ -56,8 +56,9 @@ settings apply.
 ## User settings and host integrations
 
 Coplan owns the settings shown on its Settings page. The app theme, light/dark
-mode and push-to-talk preferences live in `coplan_users.app_theme`,
-`coplan_users.theme_preference` and `coplan_users.voice_hotkey`.
+mode, push-to-talk and document width preferences live in
+`coplan_users.app_theme`, `coplan_users.theme_preference`,
+`coplan_users.voice_hotkey` and `coplan_users.document_width`.
 Notification preferences have their own column; browser subscriptions and API
 tokens have engine-owned tables. User `metadata` is available for host directory
 data and is not a settings API.
@@ -293,6 +294,7 @@ The engine manages a `coplan_users` table with these columns:
 | `app_theme` | String | Engine-owned app theme: `default` (follow `config.default_theme`) or a `Coplan::Themes` key |
 | `theme_preference` | String | Engine-owned light/dark mode: system, light, or dark |
 | `voice_hotkey` | String | Engine-owned push-to-talk preference |
+| `document_width` | String | Engine-owned document width: standard, wide, or full |
 
 `Coplan::User` is a normal ActiveRecord model. Host apps can reference it directly:
 

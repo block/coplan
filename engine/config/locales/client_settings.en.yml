@@ -14,5 +14,6 @@ en:
         notifications_inactive: Not enabled on this device.
         notifications_unsupported: This browser doesn't support web push notifications.
         requesting_notification_permission: Requesting permission…
+        save_document_width_failed: Couldn’t save the document width. Try again.
         save_hotkey_failed: Couldn't save that — try again.
         update_notifications_failed: Couldn’t update notifications. Check your connection and try again.

@@ -141,6 +141,27 @@ RSpec.describe "Settings", type: :request do
     end
   end
 
+  describe "PATCH /settings/document_width" do
+    it "persists a known width" do
+      patch settings_document_width_path, params: { document_width: "wide" }
+      expect(response).to have_http_status(:ok)
+      expect(alice.reload.document_width).to eq("wide")
+    end
+
+    it "rejects unknown widths" do
+      patch settings_document_width_path, params: { document_width: "enormous" }
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(alice.reload.document_width).to eq("standard")
+    end
+
+    it "shows the saved width in Settings and on <html>" do
+      alice.update!(document_width: "full")
+      get settings_root_path
+      expect(response.parsed_body.at_css("input[name=document_width][value=full][checked]")).to be_present
+      expect(response.parsed_body.at_css("html")["data-document-width"]).to eq("full")
+    end
+  end
+
   describe "PATCH /settings/theme" do
     it "persists an allowed theme preference" do
       patch settings_theme_path, params: { theme: "dark" }

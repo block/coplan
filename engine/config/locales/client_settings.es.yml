@@ -14,5 +14,6 @@ es:
         notifications_inactive: Desactivadas en este dispositivo.
         notifications_unsupported: Este navegador no admite notificaciones web.
         requesting_notification_permission: Solicitando permiso…
+        save_document_width_failed: No se pudo guardar el ancho del documento. Vuelve a intentarlo.
         save_hotkey_failed: No se pudo guardar el atajo. Vuelve a intentarlo.
         update_notifications_failed: No se pudieron actualizar las notificaciones. Revisa la conexión y vuelve a intentarlo.

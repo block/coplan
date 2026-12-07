@@ -6,6 +6,12 @@ es:
       dark: Oscuro
       devices_receiving_notifications: Dispositivos que reciben notificaciones
       disable_on_this_device: Desactivar en este dispositivo
+      document_width: Ancho del documento
+      document_width_hint: El ancho de los planes al leerlos y editarlos. El editor Doble siempre usa toda la ventana.
+      document_widths:
+        full: Completo
+        standard: Estándar
+        wide: Ancho
       enable_on_this_device: Activar en este dispositivo
       get_a_desktop_notification_when: Recibe una notificación de escritorio cuando alguien responda a tus comentarios o te mencione. Actívala en cada navegador donde quieras recibir notificaciones.
       hold_this_key_on_a: Mantén pulsada esta tecla en un plan para dictar un comentario y suéltala para publicarlo. El botón del micrófono funciona con cualquier opción.

@@ -183,6 +183,16 @@
 }
 
 /* The Mermaid palette in dark mode, forced */
+:root[data-app-theme="neutral"][data-document-width="wide"] {
+  /* A wider document setting widens the line in step with the page
+     (96rem / 72rem of 68ch); Full lets the text fill the page. */
+  --reading-measure: 90ch;
+}
+
+:root[data-app-theme="neutral"][data-document-width="full"] {
+  --reading-measure: none;
+}
+
 :root[data-app-theme="neutral"][data-theme="dark"] {
   --diagram-bg: #252422;
   --diagram-node: #2c2a26;

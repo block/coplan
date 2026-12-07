@@ -6,6 +6,12 @@ en:
       dark: Dark
       devices_receiving_notifications: Devices receiving notifications
       disable_on_this_device: Disable on this device
+      document_width: Document width
+      document_width_hint: How wide plans are when you read and edit them. The Dual editor always uses the whole window.
+      document_widths:
+        full: Full
+        standard: Standard
+        wide: Wide
       enable_on_this_device: Enable on this device
       get_a_desktop_notification_when: Get a desktop notification when someone replies to your comments or mentions you. Enable this once per browser you want notifications on.
       hold_this_key_on_a: Hold this key on a plan to dictate a comment, and release to post it. The mic button works whichever you pick.
