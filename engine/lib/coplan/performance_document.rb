@@ -24,7 +24,7 @@ module Coplan
         text << "Edit near middle: ready.\n\n#{ANCHORS[1]}\n\n" if section == 11
       end
       text << "## Component source\n\nThis component counts a static review dataset. It does not animate or contact a server.\n\n"
-      text << "::: {.component title=\"Review dataset\"}\nconst records = [\n"
+      text << "::: {.component title=\"Review dataset\"}\n\nconst records = [\n"
       row = 0
       while text.bytesize < bytes - 300
         text << "  {id: #{row}, region: '東京', note: 'Café 👩‍💻 — retain receipt and exact Unicode source'},\n"
