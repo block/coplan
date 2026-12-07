@@ -136,3 +136,22 @@ The current browser-save path also holds its outer document lock during
 preparation and renders reader updates synchronously. Faster extraction does not
 remove those costs. Treat total save latency and concurrent editing as separate
 acceptance criteria from snapshot speed.
+
+## Browser save and backup checks
+
+Run the browser regressions with a dedicated test database:
+
+```sh
+DATABASE_URL=mysql2://root@localhost/coplan_performance_test bundle exec rspec spec/system/editor_large_documents_spec.rb spec/system/editor_large_drafts_spec.rb spec/system/editor_recovery_spec.rb
+```
+
+The large-document test opens the shared 3 MB demo, edits its middle paragraph,
+and compares the saved Markdown exactly, including Unicode and component source.
+It records local open and save times in `tmp/large-document-browser.json`; those
+times are diagnostic, not machine-independent latency budgets.
+
+Draft backups include the document, its merge base, and authorship evidence.
+Together these can exceed localStorage's quota even when the document is only
+3 MB. New backups use IndexedDB; existing localStorage drafts remain recoverable.
+The backup tests cover large payloads, legacy recovery, ordered cleanup, newer
+draft preservation, and storage failure alongside server saves and conflicts.

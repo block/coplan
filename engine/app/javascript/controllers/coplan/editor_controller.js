@@ -1,12 +1,13 @@
 import { t } from "coplan/ui_messages"
 import { Controller } from "@hotwired/stimulus"
 import { commandFor } from "coplan/shortcuts"
+import { writeDraft, removeDraft, draftEntries } from "coplan/draft_storage"
 
 // One network operation at a time. Every response is reconciled with both the
 // sent snapshot and edits typed while it was in flight. Nothing clears a draft
 // until the server has acknowledged that exact content.
 export default class extends Controller {
-  static targets = ["textarea", "surface", "status", "statusText", "statusAnnouncement", "back", "rawSurface", "toolbar", "formatControls", "moreTools", "newLanguage", "codePicker", "contentPicker", "componentChoiceButton", "componentChoices", "componentGuide", "codeOption", "draftNotice", "legacyDraftNotice", "conflict", "error", "retry", "review", "replace", "latest", "style", "subscription", "citationDialog", "citationBody", "citationTitle", "citationError", "citationSave", "uploadNotice", "uploadMessage", "uploadDismiss"]
+  static targets = ["textarea", "surface", "status", "statusText", "statusAnnouncement", "back", "rawSurface", "toolbar", "formatControls", "moreTools", "newLanguage", "codePicker", "contentPicker", "componentChoiceButton", "componentChoices", "componentGuide", "codeOption", "draftNotice", "backupNotice", "legacyDraftNotice", "conflict", "error", "retry", "review", "replace", "latest", "style", "subscription", "citationDialog", "citationBody", "citationTitle", "citationError", "citationSave", "uploadNotice", "uploadMessage", "uploadDismiss"]
   static values = { planId: String, userId: String, draftScope: String, revision: Number, stateUrl: String, tokenUrl: String, previewUrl: String, leaseUrl: String, attachmentsUrl: String, inline: Boolean, embedDomains: Array, componentCatalog: Object }
 
   revisionValueChanged(revision) {
@@ -19,7 +20,8 @@ export default class extends Controller {
     this.base = { ...this.snapshot(), revision: this.revisionValue }
     this.token = crypto.randomUUID()
     this.creationKey = crypto.randomUUID()
-    this.restoreDraft(this.discardDraftOnReload())
+    await this.restoreDraft(await this.discardDraftOnReload())
+    if (!this.active) return
     // Turbo owns subscribing/unsubscribing as its element enters/leaves the DOM.
     // Catch up on connection, including revisions committed while disconnected.
     this.subscriptionObserver = new MutationObserver(records => {
@@ -548,6 +550,7 @@ export default class extends Controller {
   }
   back(event) {
     event.preventDefault()
+    if (this.inlineValue && this.backupError) this.backupNoticeTarget.hidden = false
     if (this.inlineValue && this.blocked) window.location.reload()
     // A recovered snapshot clears retryable before its scheduled save starts.
     // Keep the action consistent with the Retry sync control still on screen.
@@ -1045,33 +1048,50 @@ export default class extends Controller {
     try { return JSON.parse(sessionStorage.getItem(this.tabDraftKey()) || "[]").filter(key => typeof key === "string" && key.startsWith(this.draftPrefix())) }
     catch { return [] }
   }
-  discardDraftOnReload() {
+  async discardDraftOnReload() {
     if (this.isNew) return false
     if (window.__coplanEditorReloadHandled === this.draftPrefix()) return false
     const navigation = performance.getEntriesByType("navigation")[0]
     if (navigation?.type !== "reload" || navigation.name.split("#")[0] !== location.href.split("#")[0]) return false
     window.__coplanEditorReloadHandled = this.draftPrefix()
     try {
-      for (const key of this.tabDraftKeys()) localStorage.removeItem(key)
+      for (const key of this.tabDraftKeys()) await removeDraft(key)
       sessionStorage.removeItem(this.tabDraftKey())
     } catch {}
     return true
   }
-  persistDraft() {
+  async persistDraft() {
     if (!this.base) return
+    const generation = this.backupGeneration = (this.backupGeneration || 0) + 1
     try {
       if (this.dirty() || this.blocked) {
-        localStorage.setItem(this.draftKey(), JSON.stringify({ ...this.snapshot(), inputOrigins: this.inputOrigins?.draft(), creationInputSources: this.creationInputSources, revision: this.base.revision, base: this.base, creationKey: this.creationKey, creationSnapshot: this.creationSnapshot, reviewRequired: !!this.blocked, legacySource: this.legacySource, savedAt: Date.now() }))
-        sessionStorage.setItem(this.tabDraftKey(), JSON.stringify([...new Set([...this.tabDraftKeys(), this.draftKey()])]))
+        try { sessionStorage.setItem(this.tabDraftKey(), JSON.stringify([...new Set([...this.tabDraftKeys(), this.draftKey()])])) } catch {}
+        await writeDraft(this.draftKey(), JSON.stringify({ ...this.snapshot(), inputOrigins: this.inputOrigins?.draft(), creationInputSources: this.creationInputSources, revision: this.base.revision, base: this.base, creationKey: this.creationKey, creationSnapshot: this.creationSnapshot, reviewRequired: !!this.blocked, legacySource: this.legacySource, savedAt: Date.now() }))
       }
-      else this.clearDraft()
-    } catch { this.setStatus(t("coplan.client.editor.storage_unavailable"), "error") }
+      else await this.clearDraft()
+      if (generation === this.backupGeneration) {
+        const recovered = this.backupError
+        this.backupError = false
+        if (this.active) {
+          this.backupNoticeTarget.hidden = true
+          if (recovered && this.statusTextTarget.textContent === t("coplan.client.editor.storage_unavailable")) {
+            this.setStatus(this.busy ? t("coplan.client.editor.saving") : t("coplan.client.editor.ready_to_save"), this.busy ? "saving" : "queued")
+          }
+        }
+      }
+    } catch {
+      if (!this.active || generation !== this.backupGeneration) return
+      this.backupError = true
+      this.backupNoticeTarget.hidden = false
+      if (!this.blocked && !this.retryable) this.setStatus(t("coplan.client.editor.storage_unavailable"), "error")
+    }
   }
-  restoreDraft(skipScopedDrafts = false) {
+  async restoreDraft(skipScopedDrafts = false) {
     try {
       if (!this.isNew) {
-        const key = `coplan-editor-draft-${this.planIdValue}`, raw = localStorage.getItem(key)
-        let data
+        const key = `coplan-editor-draft-${this.planIdValue}`
+        let raw, data
+        try { raw = localStorage.getItem(key) } catch {}
         try { data = JSON.parse(raw) } catch {}
         if (typeof data?.content === "string" && Number.isInteger(data.revision)) {
           this.legacyDraft = { key, raw, data }
@@ -1079,9 +1099,10 @@ export default class extends Controller {
         }
       }
       if (skipScopedDrafts) return
-      const candidates = Object.keys(localStorage).filter(key => key.startsWith(this.draftPrefix())).map(key => ({ key, raw: localStorage.getItem(key) }))
+      const candidates = (await draftEntries(this.draftPrefix()))
         .map(item => { try { return { ...item, data: JSON.parse(item.raw) } } catch { return null } }).filter(item => item?.data)
         .sort((a, b) => (b.data.savedAt || 0) - (a.data.savedAt || 0))
+      if (!this.active) return
       const saved = candidates.find(item => item.key === this.draftKey()) || candidates.find(({ data }) => data.reviewRequired || data.content !== this.base.content || data.title !== this.base.title || data.tags !== this.base.tags)
       if (!saved) return
       this.recoveredDraft = saved
@@ -1162,16 +1183,22 @@ export default class extends Controller {
       button.removeAttribute("aria-busy")
     }
   }
-  clearDraft() {
+  async clearDraft() {
+    const key = this.draftKey(), recovered = this.recoveredDraft, legacy = this.legacySource
+    this.backupGeneration = (this.backupGeneration || 0) + 1
+    this.backupError = false
+    if (this.active) this.backupNoticeTarget.hidden = true
+    this.legacySource = null
+    this.recoveredDraft = null
     try {
-      const ownedDrafts = this.tabDraftKeys().filter(key => key !== this.draftKey() && key !== this.recoveredDraft?.key)
+      const ownedDrafts = this.tabDraftKeys().filter(key => key !== this.draftKey() && key !== recovered?.key)
       if (ownedDrafts.length) sessionStorage.setItem(this.tabDraftKey(), JSON.stringify(ownedDrafts))
       else sessionStorage.removeItem(this.tabDraftKey())
-      localStorage.removeItem(this.draftKey())
-      if (this.recoveredDraft && localStorage.getItem(this.recoveredDraft.key) === this.recoveredDraft.raw) localStorage.removeItem(this.recoveredDraft.key)
-      if (this.legacySource && localStorage.getItem(this.legacySource.key) === this.legacySource.raw) localStorage.removeItem(this.legacySource.key)
-      this.legacySource = null
-      this.recoveredDraft = null
+    } catch {}
+    try {
+      await removeDraft(key)
+      if (recovered) await removeDraft(recovered.key, recovered.raw)
+      if (legacy) await removeDraft(legacy.key, legacy.raw)
     } catch {}
   }
   discardDraft() { this.clearDraft(); this.applyBase(); this.blocked = false; this.draftNoticeTarget.hidden = true; this.refresh() }
