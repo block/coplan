@@ -39,6 +39,17 @@ RSpec.describe Coplan::Documents do
       "::: {.iframe src=\"https://example.com\" /}\n"
     ].freeze
 
+    it "matches Ruby Mermaid fence classification for ASCII and Unicode whitespace" do
+      [ " ", "\t", "\v", "\f", "\u00a0", "&nbsp;", "\u2003" ].each do |separator|
+        source = "```mermaid#{separator}notes\ngraph TD; A-->B\n```\n\nVisible paragraph.\n"
+        [ false, true ].each do |exclude_nonprose|
+          options = { source_spans: true, exclude_nonprose: exclude_nonprose }
+          expected = Coplan::Plans::MarkdownTextExtractor.new(source, **options).call
+          expect(described_class.extract(source, **options)).to eq(expected), separator.inspect
+        end
+      end
+    end
+
     CORPUS.each_with_index do |source, index|
       it "matches all extraction modes for corpus #{index}" do
         [ false, true ].repeated_permutation(3) do |spans, nonprose, images|

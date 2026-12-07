@@ -28,6 +28,15 @@ fn yes() -> bool {
     true
 }
 
+// Ruby String#split without an argument uses these six ASCII separators.
+// Rust's Unicode whitespace split also treats NBSP and em-space as separators,
+// while split_ascii_whitespace omits Ruby's vertical tab.
+fn first_ruby_word(value: &str) -> Option<&str> {
+    value
+        .split([' ', '\t', '\n', '\r', '\x0b', '\x0c'])
+        .find(|word| !word.is_empty())
+}
+
 pub fn request(json: &str) -> Result<Request, String> {
     serde_json::from_str(json).map_err(|e| e.to_string())
 }
@@ -487,7 +496,7 @@ impl Extractor<'_, '_> {
                 && (matches!(
                     value,
                     NodeValue::Image(_) | NodeValue::FootnoteDefinition(_)
-                ) || matches!(value, NodeValue::CodeBlock(b) if b.info.split_whitespace().next() == Some("mermaid"))
+                ) || matches!(value, NodeValue::CodeBlock(b) if first_ruby_word(&b.info) == Some("mermaid"))
                     || (matches!(value, NodeValue::Paragraph)
                         && pos.start.line == pos.end.line
                         && self.request.excluded_lines.contains(&pos.start.line)))

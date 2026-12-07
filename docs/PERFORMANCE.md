@@ -131,3 +131,8 @@ browser or production latency measurements. They exclude network transfer,
 browser rendering, and deferred jobs. Use the live demos to check typing, Saved,
 reopening, History, and checkpoint discussions. Measure concurrent readers and
 production memory separately before choosing a rollout capacity.
+
+The current browser-save path also holds its outer document lock during
+preparation and renders reader updates synchronously. Faster extraction does not
+remove those costs. Treat total save latency and concurrent editing as separate
+acceptance criteria from snapshot speed.

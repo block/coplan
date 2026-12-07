@@ -84,7 +84,7 @@ module Coplan
       # Derived data only: no user permissions, unread state, or component
       # runtime state. Changing the parser or mapping rules invalidates it.
       persist = cache && !Rails.cache.is_a?(ActiveSupport::Cache::NullStore)
-      key = [ "coplan/documents/index-v3", Coplan::VERSION, COMMONMARKER_VERSION, Digest::SHA256.hexdigest(JSON.generate(render_configuration)), Digest::SHA256.hexdigest(content), options.values ]
+      key = [ "coplan/documents/index-v4", Coplan::VERSION, COMMONMARKER_VERSION, Digest::SHA256.hexdigest(JSON.generate(render_configuration)), Digest::SHA256.hexdigest(content), options.values ]
       cached = Rails.cache.read(key) if persist
       document = begin
         Native.restore(cached) if cached.is_a?(String)
