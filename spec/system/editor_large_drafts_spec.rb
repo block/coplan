@@ -68,6 +68,97 @@ RSpec.describe "Large editor draft backups", type: :system do
     expect(result).to eq("matches" => true, "cleared" => true)
   end
 
+  it "coalesces pending backups behind slow storage while preserving deletion order" do
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[0];
+      (async () => {
+        const storage = await import("coplan/draft_storage");
+        const key = "coplan-test-queue-" + crypto.randomUUID();
+        const originalTransaction = IDBDatabase.prototype.transaction;
+        const originalPut = IDBObjectStore.prototype.put;
+        const written = [];
+        let holding = true, entered;
+        const started = new Promise(resolve => entered = resolve);
+        IDBDatabase.prototype.transaction = function(...args) {
+          const transaction = originalTransaction.apply(this, args);
+          if (holding && args[1] === "readwrite") {
+            const keepAlive = () => {
+              transaction.objectStore("drafts").get(key).onsuccess = () => { if (holding) keepAlive() };
+            };
+            keepAlive();
+          }
+          return transaction;
+        };
+        IDBObjectStore.prototype.put = function(value, storedKey) {
+          if (storedKey === key) { written.push(value); entered() }
+          return originalPut.call(this, value, storedKey);
+        };
+        try {
+          const pending = [storage.writeDraft(key, "first")];
+          await started;
+          for (let i = 0; i < 40; i++) pending.push(storage.writeDraft(key, "pending-" + i));
+          pending.push(storage.removeDraft(key));
+          pending.push(storage.writeDraft(key, "after-delete-old"));
+          pending.push(storage.writeDraft(key, "after-delete-new"));
+          holding = false;
+          await Promise.all(pending);
+          const entries = await storage.draftEntries(key);
+          await storage.removeDraft(key);
+          done({written, retained: entries[0]?.raw});
+        } finally {
+          holding = false;
+          IDBDatabase.prototype.transaction = originalTransaction;
+          IDBObjectStore.prototype.put = originalPut;
+        }
+      })().catch(error => done({error: error.stack}));
+    JS
+    expect(result).to eq("written" => [ "first", "pending-39", "after-delete-new" ], "retained" => "after-delete-new")
+  end
+
+  it "reopens the database after an unexpected close" do
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[0];
+      (async () => {
+        const storage = await import("coplan/draft_storage");
+        const key = "coplan-test-close-" + crypto.randomUUID();
+        const original = IDBDatabase.prototype.transaction;
+        let connection;
+        IDBDatabase.prototype.transaction = function(...args) { connection = this; return original.apply(this, args) };
+        try {
+          await storage.writeDraft(key, "before-close");
+          const closed = connection;
+          closed.close();
+          // Browsers dispatch close after an unexpected storage shutdown.
+          closed.dispatchEvent(new Event("close"));
+          await storage.writeDraft(key, "after-close");
+          const entries = await storage.draftEntries(key);
+          await storage.removeDraft(key);
+          done({reopened: connection !== closed, retained: entries[0]?.raw});
+        } finally { IDBDatabase.prototype.transaction = original }
+      })().catch(error => done({error: error.stack}));
+    JS
+    expect(result).to eq("reopened" => true, "retained" => "after-close")
+  end
+
+  it "cleans recovered and legacy copies even when IndexedDB is unavailable" do
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[0];
+      (async () => {
+        const controller = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("form.document-editor"), "coplan--editor");
+        const recovered = {key: controller.draftPrefix() + "recovered", raw: "recovered draft"};
+        const legacy = {key: `coplan-editor-draft-${controller.planIdValue}`, raw: "legacy draft"};
+        controller.recoveredDraft = recovered;
+        controller.legacySource = legacy;
+        localStorage.setItem(recovered.key, recovered.raw);
+        localStorage.setItem(legacy.key, legacy.raw);
+        IDBDatabase.prototype.transaction = () => { throw new DOMException("Storage unavailable", "QuotaExceededError") };
+        await controller.clearDraft();
+        done({recovered: localStorage.getItem(recovered.key), legacy: localStorage.getItem(legacy.key)});
+      })().catch(error => done({error: error.stack}));
+    JS
+    expect(result).to eq("recovered" => nil, "legacy" => nil)
+  end
+
   it "explains backup failures without preventing a server save" do
     page.execute_script(<<~JS)
       const controller = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("form.document-editor"), "coplan--editor");

@@ -1055,7 +1055,7 @@ export default class extends Controller {
     if (navigation?.type !== "reload" || navigation.name.split("#")[0] !== location.href.split("#")[0]) return false
     window.__coplanEditorReloadHandled = this.draftPrefix()
     try {
-      for (const key of this.tabDraftKeys()) await removeDraft(key)
+      await Promise.allSettled(this.tabDraftKeys().map(key => removeDraft(key)))
       sessionStorage.removeItem(this.tabDraftKey())
     } catch {}
     return true
@@ -1195,11 +1195,11 @@ export default class extends Controller {
       if (ownedDrafts.length) sessionStorage.setItem(this.tabDraftKey(), JSON.stringify(ownedDrafts))
       else sessionStorage.removeItem(this.tabDraftKey())
     } catch {}
-    try {
-      await removeDraft(key)
-      if (recovered) await removeDraft(recovered.key, recovered.raw)
-      if (legacy) await removeDraft(legacy.key, legacy.raw)
-    } catch {}
+    await Promise.allSettled([
+      removeDraft(key),
+      ...(recovered ? [removeDraft(recovered.key, recovered.raw)] : []),
+      ...(legacy ? [removeDraft(legacy.key, legacy.raw)] : [])
+    ])
   }
   discardDraft() { this.clearDraft(); this.applyBase(); this.blocked = false; this.draftNoticeTarget.hidden = true; this.refresh() }
 }
