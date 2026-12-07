@@ -3,6 +3,31 @@ require "coplan/development_seed"
 
 RSpec.describe Coplan::DevelopmentSeed do
   describe ".call" do
+    it "adds optional large documents and preserves edits and deleted discussions on reseed" do
+      described_class.call(performance: true)
+      described_class::PERFORMANCE_DOCUMENTS.each do |definition|
+        plan = seeded_plan(definition.fetch(:key))
+        target = Coplan::PerformanceDocument::SIZES.fetch(definition.fetch(:performance_size))
+        expect(plan.current_content.bytesize).to be_within(2_000).of(target)
+        expect(plan.current_content).to include("👩‍💻", "مرحبا", "const records = [", "| Montréal |")
+        expect(plan.comment_threads.pluck(:anchor_text)).to match_array(Coplan::PerformanceDocument::ANCHORS)
+        expect(plan.comment_threads.map(&:anchor_valid?)).to all(be(true))
+        expect(seeded_plan("demo-library").current_content).to include(plan.url_path)
+      end
+      plan = seeded_plan("performance-100kb")
+      plan.comment_threads.destroy_all
+      Coplan::Plans::ReplaceContent.call(plan: plan, new_content: "#{plan.current_content}\nMy retained edit.\n",
+        base_revision: plan.current_revision, actor_type: "human", actor_id: plan.created_by_user_id)
+      revision = plan.reload.current_revision
+      # A normal reseed also retains the optional examples and their index links.
+      described_class.call
+      expect(plan.reload.current_revision).to eq(revision)
+      expect(plan.current_content).to end_with("My retained edit.\n")
+      expect(plan.comment_threads).to be_empty
+      expect(seeded_plan("demo-library").current_content).to include(plan.url_path)
+      expect(Coplan::Plan.all.count { |item| item.metadata["development_seed_key"].to_s.start_with?("performance-") }).to eq(3)
+    end
+
     it "provides a retained deleted-comment scenario without recreating permanently deleted content on re-seed" do
       described_class.call
       document = seeded_plan("deleted-comments")
