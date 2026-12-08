@@ -1279,15 +1279,15 @@ export default class extends Controller {
     button.disabled = true
     button.setAttribute("aria-busy", "true")
     try {
-      // A response already in flight must finish before installing a draft
-      // that requires consent; accept() clears the previous conflict state.
-      while (this.busy || this.composing) { await this.whenIdle(); await this.whenCompositionEnds(); if (!this.active) return }
-      // Keep the current draft durably before replacing the editor. Typing or
-      // remote reconciliation during the write must also finish backing up.
+      // Keep the current draft durably before replacing the editor. Saves,
+      // remote reconciliation and composition can start while storage waits.
+      // Recheck all of them after every backup: a late accept() would otherwise
+      // clear the legacy draft's confirmation block.
       while (this.active) {
+        while (this.busy || this.composing) { await this.whenIdle(); await this.whenCompositionEnds(); if (!this.active) return }
         const backup = this.persistDraft(), generation = this.backupGeneration
         if (!await backup || !this.active) return
-        if (generation === this.backupGeneration) break
+        if (!this.busy && !this.composing && generation === this.backupGeneration) break
       }
       this.token = crypto.randomUUID()
       this.ownedDraftWritten = false

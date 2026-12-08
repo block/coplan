@@ -146,6 +146,11 @@ The browser-save path still holds its outer document lock during preparation.
 Reader updates render after the outer transaction commits, so slow rendering
 does not retain plan and foreign-key locks. A short transaction checks freshness
 and publishes the rendered result in order, including for older open tabs.
+Discussion locks never wait behind a child writer on MySQL or PostgreSQL.
+If a discussion changes during rendering, publication re-renders it outside the
+transaction, up to three attempts. The body and its discussion anchors travel in
+one message. Continued contention skips that reader update; it does not fail the
+save or change notification timing.
 Delivery failures are reported without
 failing a committed save. Rendering remains synchronous and still adds request
 latency. Treat total save latency and concurrent editing as separate acceptance

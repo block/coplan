@@ -94,9 +94,7 @@ module Coplan
       # only emit the built-in actions (replace/update/append/etc.); a custom
       # action requires building the <turbo-stream> element ourselves.
       def custom_action_to(streamable, action:, target:, html:, attrs: {})
-        attr_string = attrs.map { |k, v| %( #{k}="#{ERB::Util.html_escape(v)}") }.join
-        stream = %(<turbo-stream action="#{action}" target="#{target}"#{attr_string}><template>#{html}</template></turbo-stream>)
-        Turbo::StreamsChannel.broadcast_stream_to(streamable, content: stream.html_safe)
+        Turbo::StreamsChannel.broadcast_stream_to(streamable, content: action_markup(action:, target:, html:, attrs:).html_safe)
       end
 
       # Convenience wrapper for the most common content-mutation broadcast:
@@ -122,33 +120,22 @@ module Coplan
             attrs["data-source-edits"] = source_projection
           end
           body_html = html
-          # Discussion lifecycle changes can commit during the expensive body
-          # render. Read their current state only after that work is complete.
-          threads = plan.comment_threads.where.not(anchor_kind: nil).with_kept_comments
-            .includes({ comments: { reactions: :user } }, :created_by_user).to_a
-          updates = threads.to_h do |thread|
-            target = ERB::Util.html_escape(ActionView::RecordIdentifier.dom_id(thread))
-            html = render(partial: "coplan/comment_threads/thread_popover", locals: { plan: plan, thread: thread })
-            [ thread.id, %(<turbo-stream action="replace" target="#{target}" data-revision="#{plan.current_revision}"><template>#{html}</template></turbo-stream>) ]
-          end
-          publish_current(plan) do
-            # Hold locks only for validation and publication, never rendering.
-            # This also orders delivery for readers running predeployment JS.
-            current_threads = CommentThread.where(id: threads.map(&:id)).order(:id).lock.index_by(&:id)
-            current_comments = Comment.where(comment_thread_id: current_threads.keys).order(:id).lock.to_a
-            current_reactions = CommentReaction.where(comment_id: current_comments.map(&:id)).order(:id).lock.to_a
-            comments_by_thread = current_comments.group_by(&:comment_thread_id)
-            reactions_by_comment = current_reactions.group_by(&:comment_id)
-            current_updates = threads.filter_map do |thread|
-              comments = thread.comments.to_a
-              next unless current_threads[thread.id]&.attributes == thread.attributes
-              next unless same_records?(comments, comments_by_thread.fetch(thread.id, []))
-              next unless comments.all? { |comment| same_records?(comment.reactions.to_a, reactions_by_comment.fetch(comment.id, [])) }
-
-              updates[thread.id]
+          # Retry discussion projections outside locks if replies or reactions
+          # changed during rendering. Never advance the body without its anchors.
+          # Sustained contention may drop this best-effort update, not the save.
+          3.times do
+            threads = plan.comment_threads.where.not(anchor_kind: nil).with_kept_comments
+              .includes({ comments: { reactions: :user } }, :created_by_user).to_a
+            updates = threads.map do |thread|
+              target = ERB::Util.html_escape(ActionView::RecordIdentifier.dom_id(thread))
+              html = render(partial: "coplan/comment_threads/thread_popover", locals: { plan: plan, thread: thread })
+              %(<turbo-stream action="replace" target="#{target}" data-revision="#{plan.current_revision}"><template>#{html}</template></turbo-stream>)
             end
-            custom_action_to(stream, action: "coplan-replace-if-clean", target: "plan-content-body", html: body_html, attrs: attrs)
-            Turbo::StreamsChannel.broadcast_stream_to(stream, content: current_updates.join.html_safe) if current_updates.any?
+            published = publish_content(plan, threads) do
+              body = action_markup(action: "coplan-replace-if-clean", target: "plan-content-body", html: body_html, attrs: attrs)
+              Turbo::StreamsChannel.broadcast_stream_to(stream, content: (body + updates.join).html_safe)
+            end
+            break unless published == false
           end
         end
       end
@@ -205,7 +192,7 @@ module Coplan
       # Serialize just the short publication step with content and metadata
       # writers so even clients without freshness guards see ordered updates.
       def publish_current(plan, metadata: false)
-        Plan.transaction do
+        Plan.transaction(requires_new: true) do
           current = Plan.lock.find_by(id: plan.id)
           next unless current && current.current_revision == plan.current_revision
           if metadata
@@ -215,6 +202,43 @@ module Coplan
 
           yield
         end
+      end
+
+      def action_markup(action:, target:, html:, attrs: {})
+        attr_string = attrs.map { |k, v| %( #{k}="#{ERB::Util.html_escape(v)}") }.join
+        %(<turbo-stream action="#{action}" target="#{target}"#{attr_string}><template>#{html}</template></turbo-stream>)
+      end
+
+      def publish_content(plan, threads)
+        publish_current(plan) do
+          # Existing writers can lock a thread/comment before inserting a row
+          # with a plan FK. Never wait on their child lock while holding the
+          # plan: release our transaction instead of forming a deadlock cycle.
+          lock = Plan.connection.adapter_name.match?(/mysql|postgresql/i) ? "FOR UPDATE NOWAIT" : true
+          current_threads = CommentThread.where(id: threads.map(&:id)).order(:id).lock(lock).index_by(&:id)
+          current_comments = Comment.where(comment_thread_id: current_threads.keys).order(:id).lock(lock).to_a
+          current_reactions = CommentReaction.where(comment_id: current_comments.map(&:id)).order(:id).lock(lock).to_a
+          comments_by_thread = current_comments.group_by(&:comment_thread_id)
+          reactions_by_comment = current_reactions.group_by(&:comment_id)
+          unchanged = threads.all? do |thread|
+            comments = thread.comments.to_a
+            current_threads[thread.id]&.attributes == thread.attributes &&
+              same_records?(comments, comments_by_thread.fetch(thread.id, [])) &&
+              comments.all? { |comment| same_records?(comment.reactions.to_a, reactions_by_comment.fetch(comment.id, [])) }
+          end
+          next false unless unchanged
+
+          yield
+          true
+        end
+      rescue ActiveRecord::StatementInvalid => error
+        # PostgreSQL maps NOWAIT to LockWaitTimeout. Rails' MySQL adapter does
+        # not yet translate ER_LOCK_NOWAIT (3572). Rescue only lock contention,
+        # after rollback; other database errors still reach error reporting.
+        raise unless error.is_a?(ActiveRecord::LockWaitTimeout) ||
+          (error.cause.respond_to?(:error_number) && error.cause.error_number == 3572)
+
+        false
       end
 
       def same_records?(rendered, current)

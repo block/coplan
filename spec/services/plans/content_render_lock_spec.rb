@@ -11,6 +11,7 @@ RSpec.describe "Content rendering after the write transaction" do
 
   after do
     @user.created_plans.each do |plan|
+      plan.comment_threads.destroy_all
       plan.update_columns(current_plan_version_id: nil)
       plan.destroy!
     end
@@ -63,6 +64,52 @@ RSpec.describe "Content rendering after the write transaction" do
       expect(rendering_in_transaction).to be(false)
       expect(@plan.reload.current_revision).to eq(2)
       expect(Coplan::PlanRead.revision_for(plan: @plan, reader_type: "api_token", reader_id: @token.id)).to eq(2)
+    ensure
+      connection.execute("SET SESSION innodb_lock_wait_timeout = #{Integer(original_timeout)}") if original_timeout
+      release << true if release
+      if worker
+        worker.kill if worker.alive?
+        worker.join
+      end
+    end
+  end
+
+  [ :thread, :comment, :reaction ].each do |locked_kind|
+    it "backs off publication while a #{locked_kind} writer holds a child row" do
+      skip "MySQL foreign-key lock regression" unless ActiveRecord::Base.connection.adapter_name.match?(/mysql/i)
+      thread = create(:comment_thread, plan: @plan, created_by_user: @user,
+        anchor_text: "Original", anchor_kind: "table_cell", anchor_revision: 1)
+      comment = create(:comment, comment_thread: thread, author_id: @user.id)
+      reaction = create(:comment_reaction, comment: comment, user: @user)
+      locked = { thread: thread, comment: comment, reaction: reaction }.fetch(locked_kind)
+      ready, release = Queue.new, Queue.new
+      worker = Thread.new do
+        ActiveRecord::Base.connection_pool.with_connection do
+          locked.class.find(locked.id).with_lock do
+            ready << true
+            release.pop
+            # A child writer may subsequently need the plan's FK lock.
+            Coplan::AgentEvent.create!(plan: @plan, api_token: @token, comment_thread_id: thread.id,
+              comment_id: comment.id, event_type: "comment.replied", payload: {})
+          end
+        end
+      end
+      Timeout.timeout(10) { ready.pop }
+      connection = ActiveRecord::Base.connection
+      original_timeout = connection.select_value("SELECT @@innodb_lock_wait_timeout")
+      connection.execute("SET SESSION innodb_lock_wait_timeout = 1")
+      payloads = []
+      allow(Turbo::StreamsChannel).to receive(:broadcast_stream_to) { |*, content:| payloads << content.to_s }
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      expect { Coplan::Broadcaster.replace_plan_content(@plan) }.not_to raise_error
+      expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 1
+      expect(payloads).to be_empty
+      release << true
+      expect(worker.join(10)).to be_present
+      worker.value
+      expect(Coplan::AgentEvent.where(plan: @plan).count).to eq(1)
+      Coplan::Broadcaster.replace_plan_content(@plan)
+      expect(payloads.join).to include('target="plan-content-body"', %(target="#{ActionView::RecordIdentifier.dom_id(thread)}"))
     ensure
       connection.execute("SET SESSION innodb_lock_wait_timeout = #{Integer(original_timeout)}") if original_timeout
       release << true if release
