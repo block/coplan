@@ -65,22 +65,54 @@ RSpec.describe Coplan::Broadcaster do
       expect(updates.map { |node| node["data-thread-status"] }).to all(eq("resolved"))
     end
 
-    it "does not replace a thread after a reply arrives during its render" do
+    it "re-renders a changed discussion so its new anchors and reply reach readers together" do
       current = plan
       thread = create(:comment_thread, plan: current, anchor_text: "Some content", anchor_kind: "table_cell", anchor_revision: 1)
       create(:comment, comment_thread: thread, author_id: author.id)
+      newer = create(:plan_version, plan: current, revision: 2, content_markdown: "# Updated\n\nSome content")
+      current.update!(current_plan_version: newer, current_revision: 2)
+      thread.update_columns(anchor_revision: 2, anchor_start: 12, anchor_end: 24)
       payloads = []
       allow(Turbo::StreamsChannel).to receive(:broadcast_stream_to) { |*, content:| payloads << content.to_s }
+      changed = false
       allow(described_class).to receive(:render).and_wrap_original do |original, **options|
         html = original.call(**options)
-        if options[:partial] == "coplan/comment_threads/thread_popover"
+        if options[:partial] == "coplan/comment_threads/thread_popover" && !changed
+          changed = true
           create(:comment, comment_thread: Coplan::CommentThread.find(thread.id), author_id: author.id, body_markdown: "New reply")
         end
         html
       end
       described_class.replace_plan_after_commit(current)
-      expect(payloads.join).not_to include(%(target="#{ActionView::RecordIdentifier.dom_id(thread)}"))
+      fragment = Nokogiri::HTML.fragment(payloads.join)
+      expect(fragment.at_css('turbo-stream[target="plan-content-body"]')).to be_present
+      update = fragment.at_css("[data-thread-id='#{thread.id}']")
+      expect(update).to be_present
+      expect(update["data-anchor-digest"]).to eq(Digest::SHA256.hexdigest(newer.content_markdown))
+      expect(update["data-anchor-start"]).to eq("12")
+      expect(update["data-anchor-end"]).to eq("24")
+      expect(update.text).to include("New reply")
       expect(thread.comments.count).to eq(2)
+    end
+
+    it "leaves body and anchors together when a discussion changes on every render" do
+      current = plan
+      thread = create(:comment_thread, plan: current, anchor_text: "Some content", anchor_kind: "table_cell", anchor_revision: 1)
+      comment = create(:comment, comment_thread: thread, author_id: author.id)
+      payloads = []
+      renders = 0
+      allow(Turbo::StreamsChannel).to receive(:broadcast_stream_to) { |*, content:| payloads << content.to_s }
+      allow(described_class).to receive(:render).and_wrap_original do |original, **options|
+        html = original.call(**options)
+        if options[:partial] == "coplan/comment_threads/thread_popover"
+          renders += 1
+          comment.update_column(:body_markdown, "Reply edit #{renders}")
+        end
+        html
+      end
+      described_class.replace_plan_after_commit(current)
+      expect(renders).to be_between(1, 3)
+      expect(payloads.join).not_to include('target="plan-content-body"', %(target="#{ActionView::RecordIdentifier.dom_id(thread)}"))
     end
 
     it "does not overwrite provenance backfilled during header rendering" do
@@ -247,8 +279,8 @@ RSpec.describe Coplan::Broadcaster do
 
       described_class.replace_plan_content(plan)
 
-      expect(payloads.size).to eq(2)
-      updates = Nokogiri::HTML.fragment(payloads.last).css("turbo-stream")
+      expect(payloads.size).to eq(1)
+      updates = Nokogiri::HTML.fragment(payloads.last).css('turbo-stream[action="replace"]')
       expect(updates.map { |update| update["target"] }).to match_array(threads.map { |thread| ActionView::RecordIdentifier.dom_id(thread) })
       expect(updates.map { |update| update["action"] }).to all(eq("replace"))
       expect(updates.map { |update| update["data-revision"] }).to all(eq(plan.current_revision.to_s))
