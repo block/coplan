@@ -74,9 +74,9 @@ RSpec.describe "Large editor draft backups", type: :system do
       (async () => {
         const storage = await import("coplan/draft_storage");
         const key = "coplan-test-shadowed-" + crypto.randomUUID();
-        const old = JSON.stringify({content: "Older", savedAt: 1});
-        const recovered = JSON.stringify({content: "Recovered", savedAt: 2});
-        const newer = JSON.stringify({content: "Newer peer", savedAt: 3});
+        const old = JSON.stringify({content: "Older", savedAt: 1, backupOrder: {writer: key, sequence: 1}});
+        const recovered = JSON.stringify({content: "Recovered", savedAt: 2, backupOrder: {writer: key, sequence: 2}});
+        const newer = JSON.stringify({content: "Newer peer", savedAt: 3, backupOrder: {writer: key, sequence: 3}});
         const empty = [];
         for (const [stored, checkpoint] of [[old, recovered], [recovered, old]]) {
           await storage.writeDraft(key, stored);
@@ -184,6 +184,7 @@ RSpec.describe "Large editor draft backups", type: :system do
         const key = controller.draftKey();
         const recoveredKey = controller.draftPrefix() + "recovered-acknowledged";
         await storage.writeDraft(key, raw);
+        controller.ownedDraftWritten = true;
         await storage.writeDraft(recoveredKey, raw);
         controller.recoveredDraft = {key: recoveredKey, raw,
           retirement: JSON.stringify({digest: await storage.draftDigest(raw), savedAt: 1})};
@@ -204,6 +205,96 @@ RSpec.describe "Large editor draft backups", type: :system do
       })().catch(error => done({error: error.stack}));
     JS
     expect(result).to eq("markers" => true, "recovered" => false)
+  end
+
+  it "preserves later writes when wall-clock time moves backwards" do
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[0];
+      (async () => {
+        const storage = await import("coplan/draft_storage");
+        const key = "coplan-test-clock-" + crypto.randomUUID();
+        const old = JSON.stringify({content: "Recovered", savedAt: 200, backupOrder: {writer: key, sequence: 1}});
+        const newer = JSON.stringify({content: "Later edit", savedAt: 100, backupOrder: {writer: key, sequence: 2}});
+        await storage.writeDraft(key, newer);
+        await storage.removeDraft(key, old);
+        const retained = (await storage.draftEntries(key))[0]?.raw === newer;
+        const legacy = JSON.stringify({content: "Legacy later edit", savedAt: 50});
+        await storage.writeDraft(key, legacy);
+        await storage.removeDraft(key, old);
+        const legacyRetained = (await storage.draftEntries(key))[0]?.raw === legacy;
+        await storage.removeDraft(key);
+        done({retained, legacyRetained});
+      })().catch(error => done({error: error.stack}));
+    JS
+    expect(result).to eq("retained" => true, "legacyRetained" => true)
+  end
+
+  it "keeps distinct equal-time legacy backups and orders new backups by writer sequence" do
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[0];
+      (async () => {
+        const storage = await import("coplan/draft_storage");
+        const key = "coplan-test-equal-time-" + crypto.randomUUID();
+        const old = JSON.stringify({content: "IndexedDB copy", savedAt: 1});
+        const checkpoint = JSON.stringify({content: "Checkpoint copy", savedAt: 1});
+        await storage.writeDraft(key, old);
+        localStorage.setItem(key, checkpoint);
+        const legacy = await storage.draftEntries(key);
+        const older = JSON.stringify({...JSON.parse(old), backupOrder: {writer: key, sequence: 1}});
+        const newer = JSON.stringify({...JSON.parse(checkpoint), backupOrder: {writer: key, sequence: 2}});
+        await storage.writeDraft(key, older);
+        localStorage.setItem(key, newer);
+        const ordered = await storage.draftEntries(key);
+        await storage.removeDraft(key);
+        done({legacy: legacy.map(item => JSON.parse(item.raw).content), review: legacy.every(item => item.ambiguous),
+          ordered: ordered.map(item => JSON.parse(item.raw).content)});
+      })().catch(error => done({error: error.stack}));
+    JS
+    expect(result).to eq("legacy" => [ "Checkpoint copy", "IndexedDB copy" ], "review" => true, "ordered" => [ "Checkpoint copy" ])
+  end
+
+  it "retains retirement intent until checkpoint deletion also succeeds" do
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[0];
+      (async () => {
+        const storage = await import("coplan/draft_storage");
+        const controller = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("form.document-editor"), "coplan--editor");
+        const key = controller.draftPrefix() + "unavailable-checkpoint";
+        const raw = JSON.stringify({...controller.base, content: "Retired checkpoint", base: controller.base});
+        await storage.writeDraft(key, raw);
+        localStorage.setItem(key, raw);
+        controller.recoveredDraft = {key, raw};
+        const remove = Storage.prototype.removeItem;
+        Storage.prototype.removeItem = function(item) {
+          if (this === localStorage && item === key) throw new DOMException("Storage unavailable", "SecurityError");
+          return remove.call(this, item);
+        };
+        await controller.clearDraft();
+        const remembered = controller.discardedDraftKeys().includes(key);
+        Storage.prototype.removeItem = remove;
+        controller.recoveredDraft = null;
+        controller.pendingDiscards = undefined;
+        await controller.restoreDraft();
+        done({remembered, resurrected: !!controller.recoveredDraft, removed: localStorage.getItem(key) === null});
+      })().catch(error => done({error: error.stack}));
+    JS
+    expect(result).to eq("remembered" => true, "resurrected" => false, "removed" => true)
+  end
+
+  it "does not create retirement records for unused backup slots" do
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[0];
+      (async () => {
+        const controller = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("form.document-editor"), "coplan--editor");
+        const original = IDBDatabase.prototype.transaction;
+        IDBDatabase.prototype.transaction = () => { throw new DOMException("Unavailable", "AbortError") };
+        const token = controller.token;
+        for (let i = 0; i < 20; i++) await controller.persistDraft();
+        IDBDatabase.prototype.transaction = original;
+        done({markers: controller.discardedDraftKeys().length, unchanged: token === controller.token});
+      })().catch(error => done({error: error.stack}));
+    JS
+    expect(result).to eq("markers" => 0, "unchanged" => true)
   end
 
   it "retains the latest synchronous checkpoint when asynchronous backups cannot finish" do
@@ -437,10 +528,10 @@ RSpec.describe "Large editor draft backups", type: :system do
         (async () => {
           const storage = await import("coplan/draft_storage");
           const controller = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("form.document-editor"), "coplan--editor");
-          const raw = JSON.stringify({...controller.base, content: "Discarded copy", base: controller.base, savedAt: Date.now()});
+          const raw = JSON.stringify({...controller.base, content: "Discarded copy", base: controller.base, savedAt: Date.now(), backupOrder: {writer: "fixture", sequence: 2}});
           const recovered = {key: controller.draftPrefix() + "discarded-copy", raw};
           const legacy = {key: `coplan-editor-draft-${controller.planIdValue}`, raw};
-          const older = JSON.stringify({...JSON.parse(raw), content: "Older shadowed copy", savedAt: JSON.parse(raw).savedAt - 1});
+          const older = JSON.stringify({...JSON.parse(raw), content: "Older shadowed copy", savedAt: JSON.parse(raw).savedAt - 1, backupOrder: {writer: "fixture", sequence: 1}});
           await storage.writeDraft(recovered.key, older);
           localStorage.setItem(recovered.key, raw);
           await storage.writeDraft(legacy.key, raw);

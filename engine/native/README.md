@@ -1,6 +1,6 @@
 # Coplan document processing
 
-The native library uses Comrak 0.49.0, matching Commonmarker 2.6.3. It renders Markdown and builds a compact text index from the same parsed tree. Ruby still normalizes Coplan's Markdown extensions and sanitizes HTML.
+The native library uses Comrak 0.49.0, matching Commonmarker 2.6.3. Both source and precompiled companion gems require that exact Commonmarker version; Ruby-only installations retain the engine’s broader dependency range. It renders Markdown and builds a compact text index from the same parsed tree. Ruby still normalizes Coplan's Markdown extensions and sanitizes HTML.
 
 The default backend remains Ruby. Enable comparison before enabling native responses:
 
