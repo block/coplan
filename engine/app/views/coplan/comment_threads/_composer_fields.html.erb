@@ -1,7 +1,7 @@
 <% label = local_assigns.fetch(:label, t("coplan.discussions.messages.new_comment")) %>
 <% submit_label = local_assigns.fetch(:submit_label, t("coplan.common.comment")) %>
 <div class="composer" data-controller="coplan--comment-form"
-     data-action="coplan:composer-close@document->coplan--comment-form#composerClosed resize@window->coplan--comment-form#positionLink scroll@document->coplan--comment-form#positionLink:capture"
+     data-action="coplan:composer-close@document->coplan--comment-form#composerClosed resize@window->coplan--comment-form#positionLink coplan:reader-width-changed@window->coplan--comment-form#positionLink scroll@document->coplan--comment-form#positionLink:capture"
      data-coplan--comment-form-link-search-url-value="<%= coplan.search_path %>"
      data-coplan--comment-form-search-url-value="<%= search_users_path %>">
   <div class="composer__draft" data-coplan--comment-form-target="draft">
