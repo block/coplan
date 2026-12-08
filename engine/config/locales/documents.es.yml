@@ -118,6 +118,8 @@ es:
       plan_comment: Comentario sobre el plan
       plan_visibility: Visibilidad del plan
       references: Referencias
+      resize_reading_width: Ajustar el ancho de lectura
+      resize_reading_width_help: Arrastra o usa las flechas para ajustar el ancho. Haz doble clic o pulsa Inicio para restablecerlo.
       resolved: Resuelto
       share_with_everyone: Compartir con todos
       shares_count_the_non_whitespace: Los porcentajes se calculan a partir de los caracteres Markdown que siguen en el documento, sin contar los espacios en blanco. El texto pegado recientemente y los cambios sin registro se clasifican como de origen desconocido. El historial anterior al 18 de agosto de 2026 se clasifica como de origen desconocido, salvo que se haya registrado la identidad de un agente. Los cambios posteriores en el editor que preceden al lanzamiento de esta función se consideran de autoría humana. Las identidades declaradas por los agentes se registran por separado de la revisión humana. Inspecciona el texto para ver quién lo añadió y cuándo. Los diagramas y las imágenes conservan su apariencia.

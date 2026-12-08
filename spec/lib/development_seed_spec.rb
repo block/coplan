@@ -685,7 +685,7 @@ RSpec.describe Coplan::DevelopmentSeed do
       answered = prose.detect { |thread| thread.comments.size == 2 }
       expect(answered.comments.last.author_type).to eq("local_agent")
 
-      expect(seeded_plan("demo-library").current_content).to include("(/#{plan.url_path})", "`reading-specimen`")
+      expect(seeded_plan("demo-library").current_content).to include("(/#{plan.url_path})", "`reading-specimen`", "drag the right edge")
       count = Coplan::Comment.count
       described_class.call
       expect(Coplan::Comment.count).to eq(count)

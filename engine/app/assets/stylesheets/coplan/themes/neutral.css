@@ -218,6 +218,11 @@
 
 /* Inside the document, --color-surface is the page, so tables, back
    matter and the editor's code header blend in. */
+/* Keep Neutral’s default measure until the reader resizes the card. */
+:root[data-app-theme="neutral"] .plan-view {
+  --reading-measure: max(32ch, 68ch + var(--reader-width-adjustment, 0px));
+}
+
 :root[data-app-theme="neutral"] .plan-document {
   --color-surface: var(--color-bg);
   --color-surface-muted: var(--color-page-muted);

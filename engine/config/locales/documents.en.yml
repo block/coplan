@@ -118,6 +118,8 @@ en:
       plan_comment: Plan comment
       plan_visibility: Plan visibility
       references: References
+      resize_reading_width: Resize reading width
+      resize_reading_width_help: Drag or use the arrow keys to resize. Double-click or press Home to reset.
       resolved: Resolved
       share_with_everyone: Share with everyone
       shares_count_the_non_whitespace: Shares count the non-whitespace Markdown characters still in this document. New paste and unrecorded input are Unknown. History before August 18, 2026 is Unknown unless an agent identity was recorded. Later editor changes from before writing sources launched are assumed human-written. Reported agent identities are separate from human review. Inspect text to see who added it and when; diagrams and images keep their appearance.
