@@ -60,7 +60,7 @@ module Coplan
     def reference
       resolve_viewer
       @instructions_markdown = render_to_string(:show, formats: [ :text ], layout: false)
-      render :reference
+      render :reference, formats: [ :html ]
     end
 
     def guide
