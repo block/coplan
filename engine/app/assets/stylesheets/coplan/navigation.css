@@ -25,6 +25,22 @@
   gap: var(--space-md);
 }
 
+@media (min-width: 80rem) {
+  :root {
+    --reader-standard-width: calc(var(--max-width) - 2 * var(--space-lg));
+    --reader-min-width: 48rem;
+    /* Preserve room for the scrollbar and margin discussion avatars. */
+    --reader-max-width: calc(100vw - 2 * max(5rem, 72px));
+    --reader-applied-width: clamp(var(--reader-min-width), var(--reader-width, var(--reader-standard-width)), var(--reader-max-width));
+    --reader-width-adjustment: calc(var(--reader-applied-width) - var(--reader-standard-width));
+  }
+
+  .site-nav__inner {
+    width: calc(var(--reader-applied-width) + 2 * var(--space-lg));
+    max-width: none;
+  }
+}
+
 .site-nav__brand {
   font-size: var(--text-lg);
   font-weight: 700;

@@ -8,6 +8,13 @@
     <meta name="coplan-root-path" content="<%= coplan.root_path %>">
     <%= csrf_meta_tags %>
     <%= csp_meta_tag %>
+    <%# Restore the browser's reading width before the first paint. %>
+    <%= javascript_tag nonce: true do %>
+      try {
+        const width = parseFloat(localStorage.getItem("coplan.reader-width"))
+        if (Number.isFinite(width) && width > 0) document.documentElement.style.setProperty("--reader-width", `${width}px`)
+      } catch {}
+    <% end %>
     <% if signed_in? %>
       <meta name="coplan-current-user-id" content="<%= current_user.id %>">
     <% end %>

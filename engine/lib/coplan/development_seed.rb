@@ -124,7 +124,7 @@ module Coplan
         showcase: "In-app URL field with Cmd/Ctrl+K, URL paste over selected text, cancellation, undo, and escaped link labels" },
       { key: "reading-specimen", author: "hampton", type: "Design Doc", title: "Reading specimen: webhook delivery through a durable outbox",
         tags: %w[demo markdown reading], visibility: "published", folder: "Demo content/Rich text", group: "Tables and rich text",
-        showcase: "A realistic agent-drafted design doc for judging reading: common Markdown elements, SQL, Ruby, YAML, and diff code, a long scrolling line, two Mermaid diagrams, and open, answered, resolved, diagram, table-cell, and general discussions" },
+        showcase: "A realistic agent-drafted design doc for judging reading: common Markdown elements, SQL, Ruby, YAML, and diff code, a long scrolling line, two Mermaid diagrams, and open, answered, resolved, diagram, table-cell, and general discussions. On a wide screen, drag the right edge to resize and open a margin discussion" },
       { key: "image-resizing", author: "hampton", type: "General", title: "Images: resize and snap to full width",
         tags: %w[demo images editor], visibility: "published", folder: "Demo content/Rich text", group: "Tables and rich text",
         showcase: "Drop or paste files to upload and embed; duplicate drops reuse existing files; image resizing, wrapping, undo, and snap to full width" },
