@@ -1106,6 +1106,12 @@ export default class extends Controller {
     return drafts
   }
   discardedDraftKeys() { return [...this.discardedDrafts().keys()] }
+  async isDiscardedDraft(raw, marker) {
+    if (!marker) return false
+    if (marker === "1") return true
+    const expected = marker.startsWith("{") ? JSON.parse(marker) : { digest: marker, savedAt: 0 }
+    return draftTimestamp(raw) < expected.savedAt || await draftDigest(raw) === expected.digest
+  }
   async discardTrackedDrafts(requested = []) {
     const discarded = this.discardedDrafts()
     for (const item of requested) {
@@ -1134,9 +1140,8 @@ export default class extends Controller {
     const entries = [...discarded]
     const results = await Promise.allSettled(entries.map(async ([key, digest]) => {
       if (digest === "1") return removeDraft(key)
-      const expected = digest.startsWith("{") ? JSON.parse(digest) : { digest, savedAt: 0 }
       const stored = (await draftEntries(key, { strict: true })).find(item => item.key === key)
-      if (stored && (await draftDigest(stored.raw) === expected.digest || draftTimestamp(stored.raw) < expected.savedAt)) await removeDraft(key, stored.raw)
+      if (stored && await this.isDiscardedDraft(stored.raw, digest)) await removeDraft(key, stored.raw)
     }))
     this.pendingDiscards = new Map(entries.filter((_, index) => results[index].status === "rejected"))
     remember(this.pendingDiscards)
@@ -1180,19 +1185,21 @@ export default class extends Controller {
   async restoreDraft(skipScopedDrafts = false) {
     try {
       await this.discardTrackedDrafts()
+      const discarded = this.discardedDrafts()
       if (!this.isNew) {
         const key = `coplan-editor-draft-${this.planIdValue}`
         let raw, data
         try { raw = localStorage.getItem(key) } catch {}
         try { data = JSON.parse(raw) } catch {}
-        if (!this.discardedDraftKeys().includes(key) && typeof data?.content === "string" && Number.isInteger(data.revision)) {
+        if (!await this.isDiscardedDraft(raw, discarded.get(key)) && typeof data?.content === "string" && Number.isInteger(data.revision)) {
           this.legacyDraft = { key, raw, data }
           this.legacyDraftNoticeTarget.hidden = false
         }
       }
       if (skipScopedDrafts) return
-      const candidates = (await draftEntries(this.draftPrefix()))
-        .filter(item => !this.discardedDraftKeys().includes(item.key))
+      const recoverable = await Promise.all((await draftEntries(this.draftPrefix())).map(async item =>
+        await this.isDiscardedDraft(item.raw, discarded.get(item.key)) ? null : item))
+      const candidates = recoverable.filter(Boolean)
         .map(item => { try { return { ...item, data: JSON.parse(item.raw) } } catch { return null } }).filter(item => item?.data)
         .sort((a, b) => (b.data.savedAt || 0) - (a.data.savedAt || 0))
       if (!this.active) return
