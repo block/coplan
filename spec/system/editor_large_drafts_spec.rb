@@ -68,6 +68,109 @@ RSpec.describe "Large editor draft backups", type: :system do
     expect(result).to eq("matches" => true, "cleared" => true)
   end
 
+  it "retains the latest synchronous checkpoint when asynchronous backups cannot finish" do
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[0];
+      (async () => {
+        const storage = await import("coplan/draft_storage");
+        const key = "coplan-test-shutdown-" + crypto.randomUUID();
+        const original = IDBDatabase.prototype.transaction;
+        IDBDatabase.prototype.transaction = () => { throw new DOMException("Page closed", "AbortError") };
+        const older = JSON.stringify({content: "First draft", savedAt: 1});
+        const latest = JSON.stringify({content: "Latest Café 雪 draft", savedAt: 2});
+        const pending = [storage.writeDraft(key, older), storage.writeDraft(key, latest)];
+        const synchronous = localStorage.getItem(key) === latest;
+        await Promise.allSettled(pending);
+        IDBDatabase.prototype.transaction = original;
+        const recovered = (await storage.draftEntries(key))[0]?.raw;
+        await storage.removeDraft(key);
+        done({synchronous, recovered: recovered === latest});
+      })().catch(error => done({error: error.stack}));
+    JS
+    expect(result).to eq("synchronous" => true, "recovered" => true)
+  end
+
+  it "waits for a durable offline backup before in-app navigation" do
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[0];
+      (async () => {
+        const controller = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("form.document-editor"), "coplan--editor");
+        controller.blocked = true;
+        let content = "# Offline draft\\n\\n" + "雪x".repeat(100000);
+        controller.snapshot = () => ({content, title: "Offline draft", tags: ""});
+        const original = IDBDatabase.prototype.transaction, put = IDBObjectStore.prototype.put, turbo = window.Turbo;
+        let holding = true, entered, navigated, prevented = false, visited = false, completed, durableAtNavigation;
+        const started = new Promise(resolve => entered = resolve);
+        const navigation = new Promise(resolve => navigated = resolve);
+        IDBDatabase.prototype.transaction = function(...args) {
+          const transaction = original.apply(this, args);
+          if (holding && args[1] === "readwrite") {
+            entered();
+            const keepAlive = () => {
+              transaction.objectStore("drafts").get(controller.draftKey()).onsuccess = () => { if (holding) keepAlive() };
+            };
+            keepAlive();
+          }
+          return transaction;
+        };
+        IDBObjectStore.prototype.put = function(raw, key) {
+          if (key === controller.draftKey()) this.transaction.addEventListener("complete", () => completed = JSON.parse(raw).content);
+          return put.call(this, raw, key);
+        };
+        window.Turbo = {...turbo, visit: () => { visited = true; durableAtNavigation = completed === content; navigated() }};
+        try {
+          controller.beforeVisit({detail: {url: "/"}, preventDefault: () => prevented = true});
+          if (!prevented) { done({waited: false}); return }
+          await Promise.race([started, new Promise(resolve => setTimeout(resolve, 500))]);
+          const waited = prevented && !visited;
+          content += "\\nReconciled while backing up.";
+          controller.persistDraft();
+          holding = false;
+          await Promise.race([navigation, new Promise(resolve => setTimeout(resolve, 1500))]);
+          const storage = await import("coplan/draft_storage");
+          const saved = (await storage.draftEntries(controller.draftPrefix())).find(item => item.key === controller.draftKey());
+          done({waited, visited, durableAtNavigation, exact: saved && JSON.parse(saved.raw).content === content});
+        } finally { holding = false; IDBDatabase.prototype.transaction = original; IDBObjectStore.prototype.put = put; window.Turbo = turbo }
+      })().catch(error => done({error: error.stack}));
+    JS
+    expect(result).to eq("waited" => true, "visited" => true, "durableAtNavigation" => true, "exact" => true)
+  end
+
+  it "remembers a discarded reload draft until failed deletion can be retried" do
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[0];
+      (async () => {
+        const storage = await import("coplan/draft_storage");
+        const controller = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("form.document-editor"), "coplan--editor");
+        const key = controller.draftPrefix() + "reload-token";
+        await storage.writeDraft(key, JSON.stringify({content: "Discarded edit", revision: 1, savedAt: Date.now()}));
+        sessionStorage.setItem(controller.tabDraftKey(), JSON.stringify([key]));
+        const original = IDBDatabase.prototype.transaction, entries = performance.getEntriesByType;
+        IDBDatabase.prototype.transaction = function(...args) {
+          if (args[1] === "readwrite") throw new DOMException("Storage unavailable", "QuotaExceededError");
+          return original.apply(this, args);
+        };
+        performance.getEntriesByType = () => [{type: "reload", name: location.href}];
+        window.__coplanEditorReloadHandled = null;
+        await controller.discardDraftOnReload();
+        const tracked = controller.tabDraftKeys().includes(key);
+        // A new controller must also suppress the discarded backup while
+        // storage is still failing, using the persisted discard intent.
+        controller.pendingDiscardKeys = undefined;
+        sessionStorage.removeItem(controller.tabDraftKey() + "-discarded");
+        await controller.restoreDraft();
+        const suppressed = !controller.recoveredDraft;
+        IDBDatabase.prototype.transaction = original;
+        performance.getEntriesByType = entries;
+        await controller.persistDraft();
+        const remaining = await storage.draftEntries(controller.draftPrefix());
+        done({tracked, suppressed, cleared: !remaining.some(item => item.key === key),
+          forgotten: !controller.tabDraftKeys().includes(key)});
+      })().catch(error => done({error: error.stack}));
+    JS
+    expect(result).to eq("tracked" => true, "suppressed" => true, "cleared" => true, "forgotten" => true)
+  end
+
   it "coalesces pending backups behind slow storage while preserving deletion order" do
     result = page.evaluate_async_script(<<~JS)
       const done = arguments[0];

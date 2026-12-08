@@ -17,7 +17,7 @@ RSpec.describe Coplan::Broadcaster do
     it "still delivers content if the header broadcast fails" do
       current = plan
       error = RuntimeError.new("Header unavailable")
-      allow(described_class).to receive(:replace_to).and_raise(error)
+      allow(described_class).to receive(:render).with(partial: "coplan/plans/header", locals: { plan: current }).and_raise(error)
       expect(Rails.error).to receive(:report).with(error)
       expect(described_class).to receive(:replace_plan_content).with(current, changed_sections: nil)
       described_class.replace_plan_after_commit(current)
@@ -164,7 +164,8 @@ RSpec.describe Coplan::Broadcaster do
       expect(payloads.size).to eq(2)
       updates = Nokogiri::HTML.fragment(payloads.last).css("turbo-stream")
       expect(updates.map { |update| update["target"] }).to match_array(threads.map { |thread| ActionView::RecordIdentifier.dom_id(thread) })
-      expect(updates.map { |update| update["action"] }).to all(eq("replace"))
+      expect(updates.map { |update| update["action"] }).to all(eq("coplan-replace-at-revision"))
+      expect(updates.map { |update| update["data-revision"] }).to all(eq(plan.current_revision.to_s))
       threads.each do |thread|
         expect(payloads.last).to include(%(data-thread-id="#{thread.id}"))
       end

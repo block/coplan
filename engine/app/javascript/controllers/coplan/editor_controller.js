@@ -1,7 +1,7 @@
 import { t } from "coplan/ui_messages"
 import { Controller } from "@hotwired/stimulus"
 import { commandFor } from "coplan/shortcuts"
-import { writeDraft, removeDraft, draftEntries } from "coplan/draft_storage"
+import { writeDraft, removeDraft, draftEntries, checkpointDraft } from "coplan/draft_storage"
 
 // One network operation at a time. Every response is reconciled with both the
 // sent snapshot and edits typed while it was in flight. Nothing clears a draft
@@ -545,6 +545,9 @@ export default class extends Controller {
   beforeUnload(event) {
     if (!this.active || (!this.dirty() && !this.richEditor?.uploading)) return
     this.persistDraft()
+    // A queued IndexedDB write is not durable yet. Try a final synchronous
+    // copy; the unsaved-changes prompt remains when storage cannot fit it.
+    if (this.base && this.dirty()) checkpointDraft(this.draftKey(), this.draftSnapshot())
     event.preventDefault()
     event.returnValue = ""
   }
@@ -605,11 +608,29 @@ export default class extends Controller {
     }))
   }
   beforeVisit(event) {
-    // A failed sync should not block unrelated navigation. disconnect()
-    // retains the draft if the author chooses to return to it.
-    if (this.leaving || ((this.retryable || this.blocked) && !this.richEditor?.uploading && !this.uploadErrors?.size)) return
+    if (this.leaving) return
     event.preventDefault()
-    this.navigate(() => event.detail.url)
+    if ((this.retryable || this.blocked) && !this.richEditor?.uploading && !this.uploadErrors?.size) this.leaveWithDraft(event.detail.url)
+    else this.navigate(() => event.detail.url)
+  }
+  async leaveWithDraft(url) {
+    if (this.navigating) return
+    this.navigating = true
+    this.element.inert = true
+    try {
+      while (this.active) {
+        const backup = this.persistDraft()
+        const generation = this.backupGeneration
+        const backedUp = await backup
+        if (!this.active) return
+        // Remote reconciliation can change the draft while storage is busy.
+        if (generation !== this.backupGeneration) continue
+        if (!backedUp && !checkpointDraft(this.draftKey(), this.draftSnapshot())) return
+        this.leaving = true
+        window.Turbo.visit(url)
+        return
+      }
+    } finally { this.element.inert = false; this.navigating = false }
   }
   whenIdle() { return this.busy ? new Promise(resolve => (this.idleWaiters ||= []).push(resolve)) : Promise.resolve() }
   releaseIdle() { for (const resolve of this.idleWaiters || []) resolve(); this.idleWaiters = [] }
@@ -1054,11 +1075,55 @@ export default class extends Controller {
     const navigation = performance.getEntriesByType("navigation")[0]
     if (navigation?.type !== "reload" || navigation.name.split("#")[0] !== location.href.split("#")[0]) return false
     window.__coplanEditorReloadHandled = this.draftPrefix()
-    try {
-      await Promise.allSettled(this.tabDraftKeys().map(key => removeDraft(key)))
-      sessionStorage.removeItem(this.tabDraftKey())
-    } catch {}
+    await this.discardTrackedDrafts(this.tabDraftKeys())
     return true
+  }
+  discardedDraftKeys() {
+    const keys = new Set(this.pendingDiscardKeys || [])
+    try {
+      for (const key of JSON.parse(sessionStorage.getItem(this.tabDraftKey() + "-discarded") || "[]")) {
+        if (typeof key === "string" && key.startsWith(this.draftPrefix())) keys.add(key)
+      }
+    } catch {}
+    try {
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith("coplan-discarded-" + this.draftPrefix())) keys.add(key.slice("coplan-discarded-".length))
+      }
+    } catch {}
+    return [...keys]
+  }
+  async discardTrackedDrafts(keys = []) {
+    const discarded = [...new Set([...this.discardedDraftKeys(), ...keys])]
+    if (!discarded.length) return
+    this.pendingDiscardKeys = discarded
+    // Remember intent before async deletion so failed/aborted cleanup cannot
+    // restore a deliberately discarded draft on the next visit.
+    const remember = pending => {
+      // Local markers survive closing the tab; session tracking remains a
+      // fallback when localStorage rejects a write.
+      for (const key of discarded) {
+        try {
+          if (pending.includes(key)) localStorage.setItem("coplan-discarded-" + key, "1")
+          else localStorage.removeItem("coplan-discarded-" + key)
+        } catch {}
+      }
+      try {
+        if (pending.length) sessionStorage.setItem(this.tabDraftKey() + "-discarded", JSON.stringify(pending))
+        else sessionStorage.removeItem(this.tabDraftKey() + "-discarded")
+      } catch {}
+    }
+    remember(discarded)
+    const results = await Promise.allSettled(discarded.map(key => removeDraft(key)))
+    this.pendingDiscardKeys = discarded.filter((_, index) => results[index].status === "rejected")
+    remember(this.pendingDiscardKeys)
+    try {
+      const retained = this.tabDraftKeys().filter(key => !discarded.includes(key) || this.pendingDiscardKeys.includes(key))
+      if (retained.length) sessionStorage.setItem(this.tabDraftKey(), JSON.stringify(retained))
+      else sessionStorage.removeItem(this.tabDraftKey())
+    } catch {}
+  }
+  draftSnapshot() {
+    return JSON.stringify({ ...this.snapshot(), inputOrigins: this.inputOrigins?.draft(), creationInputSources: this.creationInputSources, revision: this.base.revision, base: this.base, creationKey: this.creationKey, creationSnapshot: this.creationSnapshot, reviewRequired: !!this.blocked, legacySource: this.legacySource, savedAt: Date.now() })
   }
   async persistDraft() {
     if (!this.base) return
@@ -1066,7 +1131,7 @@ export default class extends Controller {
     try {
       if (this.dirty() || this.blocked) {
         try { sessionStorage.setItem(this.tabDraftKey(), JSON.stringify([...new Set([...this.tabDraftKeys(), this.draftKey()])])) } catch {}
-        await writeDraft(this.draftKey(), JSON.stringify({ ...this.snapshot(), inputOrigins: this.inputOrigins?.draft(), creationInputSources: this.creationInputSources, revision: this.base.revision, base: this.base, creationKey: this.creationKey, creationSnapshot: this.creationSnapshot, reviewRequired: !!this.blocked, legacySource: this.legacySource, savedAt: Date.now() }))
+        await writeDraft(this.draftKey(), this.draftSnapshot())
       }
       else await this.clearDraft()
       if (generation === this.backupGeneration) {
@@ -1079,11 +1144,13 @@ export default class extends Controller {
           }
         }
       }
+      return true
     } catch {
-      if (!this.active || generation !== this.backupGeneration) return
+      if (!this.active || generation !== this.backupGeneration) return false
       this.backupError = true
       this.backupNoticeTarget.hidden = false
       if (!this.blocked && !this.retryable) this.setStatus(t("coplan.client.editor.storage_unavailable"), "error")
+      return false
     }
   }
   async restoreDraft(skipScopedDrafts = false) {
@@ -1099,7 +1166,9 @@ export default class extends Controller {
         }
       }
       if (skipScopedDrafts) return
+      await this.discardTrackedDrafts()
       const candidates = (await draftEntries(this.draftPrefix()))
+        .filter(item => !this.discardedDraftKeys().includes(item.key))
         .map(item => { try { return { ...item, data: JSON.parse(item.raw) } } catch { return null } }).filter(item => item?.data)
         .sort((a, b) => (b.data.savedAt || 0) - (a.data.savedAt || 0))
       if (!this.active) return
@@ -1191,6 +1260,7 @@ export default class extends Controller {
     if (this.active) this.backupNoticeTarget.hidden = true
     const drafts = [{ key }, ...[recovered, legacy].filter(Boolean)]
     const results = await Promise.allSettled(drafts.map(draft => removeDraft(draft.key, draft.raw)))
+    await this.discardTrackedDrafts()
     // A newer backup owns its session tracking. Failed cleanups retain their
     // recovery references so the next clean save or disconnect retries them.
     if (generation !== this.backupGeneration) return

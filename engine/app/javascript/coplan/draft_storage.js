@@ -2,6 +2,21 @@
 // exceed localStorage limits. Existing localStorage backups remain readable.
 let database
 const writes = new Map()
+const CHECKPOINT_LIMIT = 128 * 1024
+
+// The browser can abort IndexedDB on shutdown. Small drafts get a synchronous
+// checkpoint while the asynchronous write is pending. Large snapshots avoid
+// synchronous storage on every keystroke; shutdown may attempt one explicitly.
+export function checkpointDraft(key, raw) {
+  try { localStorage.setItem(key, raw); return true }
+  catch { return false }
+}
+
+function removeCheckpoint(key, expectedRaw) {
+  try {
+    if (expectedRaw === undefined || localStorage.getItem(key) === expectedRaw) localStorage.removeItem(key)
+  } catch {}
+}
 
 function openDatabase() {
   if (!database) {
@@ -63,14 +78,15 @@ function enqueue(key, action, coalesce = false) {
 }
 
 export function writeDraft(key, raw) {
+  if (raw.length <= CHECKPOINT_LIMIT) checkpointDraft(key, raw)
   return enqueue(key, () => transact("readwrite", store => store.put(raw, key)), true)
+    .then(() => removeCheckpoint(key, raw))
 }
 
 export function removeDraft(key, expectedRaw) {
+  // Clear the checkpoint now, before a later write can install a newer one.
+  removeCheckpoint(key, expectedRaw)
   return enqueue(key, async () => {
-    try {
-      if (expectedRaw === undefined || localStorage.getItem(key) === expectedRaw) localStorage.removeItem(key)
-    } catch {}
     // The read and conditional delete share a transaction: another tab's newer
     // backup must not be cleared by a save of the version we recovered earlier.
     await transact("readwrite", store => {
