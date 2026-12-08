@@ -348,6 +348,42 @@ RSpec.describe "Large editor draft backups", type: :system do
     expect(result).to eq("markers" => 0, "unchanged" => true)
   end
 
+  it "preserves legacy consent in lifecycle backups while retirement metadata loads", browser_sync: :manual do
+    result = page.evaluate_async_script(<<~'JS')
+      const done = arguments[0];
+      (async () => {
+        const storage = await import("coplan/draft_storage");
+        const controller = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("form.document-editor"), "coplan--editor");
+        const content = "# Unconfirmed legacy content";
+        const legacyRaw = JSON.stringify({content, revision: 1});
+        const raw = JSON.stringify({...controller.base, content, base: controller.base, reviewRequired: true, savedAt: 1,
+          legacySource: {key: `coplan-editor-draft-${controller.planIdValue}`, raw: legacyRaw}});
+        await storage.writeDraft(controller.draftPrefix() + "recover", raw);
+        const retirement = controller.draftRetirement.bind(controller);
+        let release, entered;
+        const gate = new Promise(resolve => release = resolve), started = new Promise(resolve => entered = resolve);
+        controller.draftRetirement = async raw => {
+          if (raw === legacyRaw) { entered(); await gate; }
+          return retirement(raw);
+        };
+        const restoring = controller.restoreDraft();
+        await started;
+        controller.beforeUnload({preventDefault() {}});
+        await controller.persistDraft();
+        const entries = await storage.draftEntries(controller.draftPrefix());
+        const copies = entries.map(entry => JSON.parse(entry.raw)).filter(data => data.content === content);
+        controller.active = false;
+        release();
+        await restoring;
+        controller.active = true;
+        done({retained: copies.length > 0, consent: copies.every(data => data.reviewRequired === true),
+          source: copies.every(data => data.legacySource?.raw === legacyRaw)});
+      })().catch(error => done({failure: error.stack}));
+    JS
+    expect(result).to eq("retained" => true, "consent" => true, "source" => true)
+    expect(plan.reload.current_content).to eq("# Large backup\n\nSaved content")
+  end
+
   it "opens a legacy draft after a durable small checkpoint when IndexedDB fails" do
     result = page.evaluate_async_script(<<~'JS')
       const done = arguments[0];
