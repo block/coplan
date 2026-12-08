@@ -45,6 +45,19 @@ RSpec.describe "Reading width", type: :system do
     expect(page).to have_css(".reader-width-grip[data-nearby]", visible: :all)
     expect(page).to have_css(".reader-width-grip", visible: :all) { |handle| handle.evaluate_script("getComputedStyle(this).opacity") == "1" }
 
+    hover_color = grip.evaluate_script(<<~JS)
+      (() => {
+        const swatch = document.createElement("span");
+        swatch.style.backgroundColor = "var(--color-primary-light)";
+        this.append(swatch);
+        const color = getComputedStyle(swatch).backgroundColor;
+        swatch.remove();
+        return color;
+      })()
+    JS
+    browser.action.move_to(grip.native).perform
+    expect(page).to have_css(".reader-width-grip:hover") { |handle| handle.evaluate_script("getComputedStyle(this).backgroundColor") == hover_color }
+
     browser.action.move_by(-140, 0).perform
     expect(page).to have_no_css(".reader-width-grip[data-nearby]", visible: :all)
     expect(page).to have_css(".reader-width-grip", visible: :all) { |handle| handle.evaluate_script("getComputedStyle(this).opacity") == "0" }
@@ -150,8 +163,9 @@ RSpec.describe "Reading width", type: :system do
 
     visit plan_page_path(plan)
     expect(page).to have_css(".comment-margin__card")
+    max_width = page.evaluate_script("parseFloat(getComputedStyle(document.querySelector('.plan-view')).maxWidth)")
     drag_grip(300)
-    expect(geometry(".plan-document")).to eq(1640)
+    expect(geometry(".plan-document")).to be_within(1).of(max_width)
 
     find(".comment-margin__card").click
     expect(page).to have_css(".thread-popover:popover-open", text: "How long do we keep it?")

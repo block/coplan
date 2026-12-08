@@ -216,7 +216,7 @@
     pointer-events: auto;
   }
 
-  .reader-width-grip:is(:hover, :focus-visible, [data-resizing]) {
+  .btn.reader-width-grip:is(:hover, :focus-visible, [data-resizing]) {
     background: var(--color-primary-light);
     color: var(--color-primary);
   }
