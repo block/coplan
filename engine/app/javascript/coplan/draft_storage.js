@@ -2,6 +2,7 @@
 // exceed localStorage limits. Existing localStorage backups remain readable.
 let database
 const writes = new Map()
+const activeWrites = new Map()
 const CHECKPOINT_LIMIT = 128 * 1024
 
 // The browser can abort IndexedDB on shutdown. Small drafts get a synchronous
@@ -58,9 +59,10 @@ function openDatabase() {
   return database
 }
 
-async function transact(mode, action) {
+async function transact(mode, action, signal) {
   const opening = openDatabase()
   const db = await opening
+  signal?.throwIfAborted()
   return new Promise((resolve, reject) => {
     let transaction
     try { transaction = db.transaction("drafts", mode) }
@@ -69,9 +71,14 @@ async function transact(mode, action) {
       reject(error)
       return
     }
+    const abort = () => { try { transaction.abort() } catch {} }
+    signal?.addEventListener("abort", abort, {once: true})
     const request = action(transaction.objectStore("drafts"))
-    transaction.oncomplete = () => resolve(request?.result)
-    transaction.onerror = transaction.onabort = () => reject(transaction.error || new Error("Draft storage transaction failed"))
+    transaction.oncomplete = () => { signal?.removeEventListener("abort", abort); resolve(request?.result) }
+    transaction.onerror = transaction.onabort = () => {
+      signal?.removeEventListener("abort", abort)
+      reject(transaction.error || new Error("Draft storage transaction failed"))
+    }
   })
 }
 
@@ -100,7 +107,15 @@ function enqueue(key, action, coalesce = false) {
 export function writeDraft(key, raw) {
   if (raw.length <= CHECKPOINT_LIMIT) checkpointDraft(key, raw)
   return enqueue(key, async () => {
-    await transact("readwrite", store => store.put(raw, key))
+    const controller = new AbortController()
+    const active = activeWrites.get(key) || new Set()
+    active.add(controller)
+    activeWrites.set(key, active)
+    try { await transact("readwrite", store => store.put(raw, key), controller.signal) }
+    finally {
+      active.delete(controller)
+      if (!active.size) activeWrites.delete(key)
+    }
     // The committed IndexedDB copy is durable even if redundant-checkpoint
     // cleanup fails. Explicit retirement, below, must report that failure.
     try { removeCheckpoint(key, raw) } catch {}
@@ -113,6 +128,13 @@ export async function draftDigest(raw) {
 }
 
 export function removeDraft(key, expectedRaw) {
+  if (expectedRaw === undefined) {
+    // This slot belongs to the retiring writer. Release obsolete payloads
+    // now, including active IndexedDB transactions queued behind slow storage.
+    const pending = writes.get(key)
+    if (pending?.coalesce && !pending.started) pending.action = () => Promise.resolve()
+    for (const controller of activeWrites.get(key) || []) controller.abort()
+  }
   // Clear the checkpoint now, before a later write can install a newer one.
   let checkpointError
   try { removeCheckpoint(key, expectedRaw) } catch (error) { checkpointError = error }
@@ -136,7 +158,10 @@ export async function draftEntries(prefix, { strict = false } = {}) {
   const ambiguous = []
   try {
     for (const key of Object.keys(localStorage)) {
-      if (key.startsWith(prefix)) entries.set(key, localStorage.getItem(key))
+      if (key.startsWith(prefix)) {
+        const raw = localStorage.getItem(key)
+        if (raw !== null) entries.set(key, raw)
+      }
     }
   } catch (error) {
     if (strict) throw error

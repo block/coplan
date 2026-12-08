@@ -48,8 +48,9 @@ export default class extends Controller {
         const current = document.getElementById("plan-header")
         const incomingTime = incoming?.dataset.planUpdatedAt
         const currentTime = current?.dataset.planUpdatedAt
-        if (incomingTime && currentTime && incomingTime < currentTime) return
         revision = Number(incoming?.dataset.planRevision) || revision
+        const currentRevision = Number(current?.dataset.planRevision) || 0
+        if (revision <= currentRevision && incomingTime && currentTime && incomingTime < currentTime) return
       }
       if (revision && !acceptDeliveryRevision(revision)) return
       replace.call(this)

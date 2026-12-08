@@ -135,8 +135,17 @@ module Coplan
             # Hold locks only for validation and publication, never rendering.
             # This also orders delivery for readers running predeployment JS.
             current_threads = CommentThread.where(id: threads.map(&:id)).order(:id).lock.index_by(&:id)
+            current_comments = Comment.where(comment_thread_id: current_threads.keys).order(:id).lock.to_a
+            current_reactions = CommentReaction.where(comment_id: current_comments.map(&:id)).order(:id).lock.to_a
+            comments_by_thread = current_comments.group_by(&:comment_thread_id)
+            reactions_by_comment = current_reactions.group_by(&:comment_id)
             current_updates = threads.filter_map do |thread|
-              updates[thread.id] if current_threads[thread.id]&.updated_at == thread.updated_at
+              comments = thread.comments.to_a
+              next unless current_threads[thread.id]&.attributes == thread.attributes
+              next unless same_records?(comments, comments_by_thread.fetch(thread.id, []))
+              next unless comments.all? { |comment| same_records?(comment.reactions.to_a, reactions_by_comment.fetch(comment.id, [])) }
+
+              updates[thread.id]
             end
             custom_action_to(stream, action: "coplan-replace-if-clean", target: "plan-content-body", html: body_html, attrs: attrs)
             Turbo::StreamsChannel.broadcast_stream_to(stream, content: current_updates.join.html_safe) if current_updates.any?
@@ -199,10 +208,17 @@ module Coplan
         Plan.transaction do
           current = Plan.lock.find_by(id: plan.id)
           next unless current && current.current_revision == plan.current_revision
-          next if metadata && current.updated_at.utc.iso8601(6) != plan.updated_at.utc.iso8601(6)
+          if metadata
+            next if current.updated_at.utc.iso8601(6) != plan.updated_at.utc.iso8601(6)
+            next if current.writing_provenance_summary != plan.writing_provenance_summary
+          end
 
           yield
         end
+      end
+
+      def same_records?(rendered, current)
+        rendered.sort_by(&:id).map(&:attributes) == current.sort_by(&:id).map(&:attributes)
       end
 
       def broadcast_html(streamable, html:, partial:, locals:)

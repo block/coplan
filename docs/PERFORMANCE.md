@@ -176,8 +176,10 @@ localStorage's quota. Do not describe queued writes as durable.
 Retirement of saved or discarded backups survives a failed deletion, including
 across tabs, and cleanup retries when storage recovers. Recovered copies are identified by digest so an
 explicit discard preserves another tab's newer backup. Coalescing releases
-superseded payloads as well as avoiding redundant writes; a browser garbage-
-collection check bounds the retained snapshots while storage is stalled.
+superseded payloads as well as avoiding redundant writes. Retirement cancels
+obsolete pending writes across save cycles; browser garbage-collection checks
+bound retained snapshots while storage is stalled. Opening a legacy draft waits
+for a durable backup of current edits and preserves them if that backup fails.
 Discard suspends autosave and lifecycle backups, and retires older copies in
 both storage backends.
 New backups carry a per-writer sequence, so clock changes and equal timestamps
@@ -194,4 +196,7 @@ order and verifies that the header, document body, and signed discussion anchors
 all retain the newer revision. It also delivers a delayed content header after
 a visibility change and checks that sharing metadata remains current. Standard
 replacement actions remain readable by tabs opened before deployment. These
-checks protect rendering outside the write lock.
+checks protect rendering outside the write lock. Publication also checks child
+comments, reactions, and provenance backfill so a slow render cannot overwrite
+independently updated state. Higher content revisions take precedence over
+header timestamps when application clocks move backwards.
