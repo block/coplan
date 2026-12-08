@@ -144,6 +144,68 @@ RSpec.describe "Large editor draft backups", type: :system do
     expect(author.created_plans.where(title: "Unwanted recovery")).not_to exist
   end
 
+  it "does not recreate a backup from lifecycle events while discard is pending", browser_sync: :manual do
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[0];
+      (async () => {
+        const storage = await import("coplan/draft_storage");
+        const controller = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("form.document-editor"), "coplan--editor");
+        controller.blocked = true;
+        controller.updateEditors("# Discard this draft");
+        controller.textareaTarget.value = "# Discard this draft";
+        await controller.persistDraft();
+        const original = controller.discardTrackedDrafts.bind(controller);
+        let release, entered;
+        const held = new Promise(resolve => release = resolve);
+        const started = new Promise(resolve => entered = resolve);
+        controller.discardTrackedDrafts = async (...args) => { await original(...args); entered(); await held };
+        controller.refresh = async () => {};
+        const discarding = controller.discardDraft();
+        await started;
+        await controller.persistDraft(); // Focus, refresh and disconnect use this producer.
+        controller.beforeUnload({preventDefault() {}});
+        release();
+        await discarding;
+        const entries = await storage.draftEntries(controller.draftPrefix());
+        done({remaining: entries.length});
+      })().catch(error => done({error: error.stack}));
+    JS
+    expect(result).to eq("remaining" => 0)
+  end
+
+  it "retires saved backups across tabs even when deletion fails" do
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[0];
+      (async () => {
+        const storage = await import("coplan/draft_storage");
+        const controller = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("form.document-editor"), "coplan--editor");
+        const base = {...controller.base};
+        const raw = JSON.stringify({...base, content: "Acknowledged edit", base, savedAt: 1});
+        const key = controller.draftKey();
+        const recoveredKey = controller.draftPrefix() + "recovered-acknowledged";
+        await storage.writeDraft(key, raw);
+        await storage.writeDraft(recoveredKey, raw);
+        controller.recoveredDraft = {key: recoveredKey, raw,
+          retirement: JSON.stringify({digest: await storage.draftDigest(raw), savedAt: 1})};
+        const original = IDBDatabase.prototype.transaction;
+        IDBDatabase.prototype.transaction = () => { throw new DOMException("Tab closed", "AbortError") };
+        const cleanup = controller.clearDraft(); // The save response acknowledged this snapshot.
+        const markers = [key, recoveredKey].every(key => localStorage.getItem("coplan-discarded-" + key));
+        await cleanup;
+        controller.pendingDiscards = undefined;
+        controller.recoveredDraft = null;
+        sessionStorage.clear();
+        controller.token = crypto.randomUUID();
+        // Another writer intentionally restored the former base; B must not return.
+        controller.base = base;
+        IDBDatabase.prototype.transaction = original;
+        await controller.restoreDraft();
+        done({markers, recovered: !!controller.recoveredDraft});
+      })().catch(error => done({error: error.stack}));
+    JS
+    expect(result).to eq("markers" => true, "recovered" => false)
+  end
+
   it "retains the latest synchronous checkpoint when asynchronous backups cannot finish" do
     result = page.evaluate_async_script(<<~JS)
       const done = arguments[0];

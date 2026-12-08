@@ -45,4 +45,32 @@ RSpec.describe "Document delivery ordering", type: :system do
     expect(page).to have_css("#{selector}[data-anchor-digest='#{digest}']", visible: :all)
     expect(page).to have_css("#plan-content-body[data-coplan--live-update-revision-value='3']", text: "Revision 3.")
   end
+
+  it "keeps newer visibility metadata when a same-revision content header arrives late" do
+    author = create(:coplan_user, email: "metadata-order@example.com")
+    plan = Coplan::Plans::Create.call(content: "# Visibility order\n\nContent.", user: author)
+    plan.update!(visibility: "draft")
+    visit sign_in_path
+    fill_in "Email address", with: author.email
+    click_button "Sign In"
+    expect(page).to have_current_path(library_page_path(author))
+    visit plan_page_path(plan)
+    expect(page).to have_css("#plan-header .plan-visibility-button[data-visibility='draft']")
+
+    payloads = []
+    allow(Turbo::StreamsChannel).to receive(:broadcast_stream_to) { |*, content:| payloads << content.to_s }
+    Coplan::Broadcaster.replace_plan_after_commit(plan)
+    stale = payloads.join
+    plan.update!(visibility: "published")
+    payloads.clear
+    Coplan::Broadcaster.replace_to(plan, target: "plan-header", partial: "coplan/plans/header", locals: { plan: plan })
+    page.execute_script("Turbo.renderStreamMessage(arguments[0])", payloads.join)
+    expect(page).to have_css("#plan-header .plan-visibility-button[data-visibility='published']")
+    page.evaluate_async_script(<<~JS, stale)
+      const done = arguments[1];
+      Turbo.renderStreamMessage(arguments[0]);
+      requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 0)));
+    JS
+    expect(page).to have_css("#plan-header .plan-visibility-button[data-visibility='published']")
+  end
 end

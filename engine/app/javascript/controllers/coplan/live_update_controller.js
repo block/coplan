@@ -37,9 +37,22 @@ export default class extends Controller {
       return
     }
 
-    window.Turbo.StreamActions["coplan-replace-at-revision"] = function () {
-      const revision = parseInt(this.getAttribute("data-revision"), 10) || 0
-      if (acceptDeliveryRevision(revision)) window.Turbo.StreamActions.replace.call(this)
+    // Keep the wire action compatible with tabs opened before deployment.
+    // Upgraded readers additionally reject stale projections. Header markup
+    // carries metadata freshness for broadcasts and direct request responses.
+    const replace = window.Turbo.StreamActions.replace
+    window.Turbo.StreamActions.replace = function () {
+      let revision = Number(this.getAttribute("data-revision")) || 0
+      if (this.getAttribute("target") === "plan-header") {
+        const incoming = this.templateContent.querySelector("#plan-header")
+        const current = document.getElementById("plan-header")
+        const incomingTime = incoming?.dataset.planUpdatedAt
+        const currentTime = current?.dataset.planUpdatedAt
+        if (incomingTime && currentTime && incomingTime < currentTime) return
+        revision = Number(incoming?.dataset.planRevision) || revision
+      }
+      if (revision && !acceptDeliveryRevision(revision)) return
+      replace.call(this)
     }
 
     window.Turbo.StreamActions["coplan-replace-if-clean"] = function () {
