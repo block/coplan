@@ -47,8 +47,9 @@ module Coplan
 
       def replace_to(streamable, target:, html: nil, partial: nil, locals: {})
         if target == "plan-header" && partial == "coplan/plans/header"
-          plan = locals.fetch(:plan).reload
-          return broadcast_html(streamable, html: nil, partial: partial, locals: locals) do |stream, markup|
+          # Keep the caller's saved-change tracking for history and analytics.
+          plan = Plan.uncached { Plan.find(locals.fetch(:plan).id) }
+          return broadcast_html(streamable, html: nil, partial: partial, locals: locals.merge(plan: plan)) do |stream, markup|
             publish_current(plan, metadata: true) do
               Turbo::StreamsChannel.broadcast_replace_to(stream, target: target, html: markup)
             end
@@ -218,7 +219,7 @@ module Coplan
           # Existing writers can lock a thread/comment before inserting a row
           # with a plan FK. Never wait on their child lock while holding the
           # plan: release our transaction instead of forming a deadlock cycle.
-          lock = Plan.connection.adapter_name.match?(/mysql|postgresql/i) ? "FOR UPDATE NOWAIT" : true
+          lock = Plan.connection.adapter_name.match?(/mysql|trilogy|postgresql/i) ? "FOR UPDATE NOWAIT" : true
           current_threads = CommentThread.where(id: threads.map(&:id)).order(:id).lock(lock).index_by(&:id)
           current_comments = Comment.where(comment_thread_id: current_threads.keys).order(:id).lock(lock).to_a
           current_reactions = CommentReaction.where(comment_id: current_comments.map(&:id)).order(:id).lock(lock).to_a
@@ -240,7 +241,8 @@ module Coplan
         # not yet translate ER_LOCK_NOWAIT (3572). Rescue only lock contention,
         # after rollback; other database errors still reach error reporting.
         raise unless error.is_a?(ActiveRecord::LockWaitTimeout) ||
-          (error.cause.respond_to?(:error_number) && error.cause.error_number == 3572)
+          (error.cause.respond_to?(:error_number) && error.cause.error_number == 3572) ||
+          (error.cause.respond_to?(:error_code) && error.cause.error_code == 3572)
 
         false
       end

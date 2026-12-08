@@ -74,8 +74,8 @@ RSpec.describe "Content rendering after the write transaction" do
     end
   end
 
-  [ :thread, :comment, :reaction ].each do |locked_kind|
-    it "backs off publication while a #{locked_kind} writer holds a child row" do
+  [ [ :thread, nil ], [ :comment, nil ], [ :reaction, nil ], [ :comment, "Trilogy" ] ].each do |locked_kind, adapter|
+    it "backs off publication while a #{locked_kind} writer holds a child row#{" (#{adapter})" if adapter}" do
       skip "MySQL foreign-key lock regression" unless ActiveRecord::Base.connection.adapter_name.match?(/mysql/i)
       thread = create(:comment_thread, plan: @plan, created_by_user: @user,
         anchor_text: "Original", anchor_kind: "table_cell", anchor_revision: 1)
@@ -100,6 +100,18 @@ RSpec.describe "Content rendering after the write transaction" do
       connection.execute("SET SESSION innodb_lock_wait_timeout = 1")
       payloads = []
       allow(Turbo::StreamsChannel).to receive(:broadcast_stream_to) { |*, content:| payloads << content.to_s }
+      if adapter
+        allow(connection).to receive(:adapter_name).and_return(adapter)
+        # Exercise the same real MySQL lock, but expose Trilogy's driver API.
+        allow(connection).to receive(:select_all).and_wrap_original do |original, *args, **kwargs|
+          original.call(*args, **kwargs)
+        rescue ActiveRecord::StatementInvalid => error
+          raise unless error.cause.respond_to?(:error_number) && error.cause.error_number == 3572
+
+          driver_error = Class.new(StandardError) { def error_code = 3572 }.new("NOWAIT")
+          raise ActiveRecord::StatementInvalid.new("NOWAIT"), cause: driver_error
+        end
+      end
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       expect { Coplan::Broadcaster.replace_plan_content(@plan) }.not_to raise_error
       expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 1
