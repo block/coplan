@@ -120,6 +120,34 @@ RSpec.describe "Content rendering after the write transaction" do
     end
   end
 
+  it "refreshes a discussion changed by another connection despite request query caching" do
+    thread = create(:comment_thread, plan: @plan, created_by_user: @user,
+      anchor_text: "Original", anchor_kind: "table_cell", anchor_revision: 1)
+    comment = create(:comment, comment_thread: thread, author_id: @user.id, body_markdown: "Original reply")
+    payloads = []
+    renders = 0
+    allow(Turbo::StreamsChannel).to receive(:broadcast_stream_to) { |*, content:| payloads << content.to_s }
+    allow(Coplan::Broadcaster).to receive(:render).and_wrap_original do |original, **options|
+      html = original.call(**options)
+      if options[:partial] == "coplan/comment_threads/thread_popover"
+        renders += 1
+        if renders == 1
+          Thread.new do
+            ActiveRecord::Base.connection_pool.with_connection do
+              Coplan::Comment.find(comment.id).update!(body_markdown: "Changed on another connection")
+            end
+          end.value
+        end
+      end
+      html
+    end
+
+    ActiveRecord::Base.cache { Coplan::Broadcaster.replace_plan_content(@plan) }
+
+    expect(payloads.join).to include("Changed on another connection", 'target="plan-content-body"')
+    expect(renders).to eq(2)
+  end
+
   it "keeps the committed version successful when reader rendering fails" do
     error = RuntimeError.new("Reader render unavailable")
     allow(Coplan::Broadcaster).to receive(:replace_plan_content).and_raise(error)
