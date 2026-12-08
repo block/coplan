@@ -124,8 +124,12 @@ module Coplan
           # changed during rendering. Never advance the body without its anchors.
           # Sustained contention may drop this best-effort update, not the save.
           3.times do
-            threads = plan.comment_threads.where.not(anchor_kind: nil).with_kept_comments
-              .includes({ comments: { reactions: :user } }, :created_by_user).to_a
+            # Another connection may have changed the discussion. A request's
+            # query cache must not replay the rejected snapshot on every retry.
+            threads = Plan.uncached do
+              plan.comment_threads.where.not(anchor_kind: nil).with_kept_comments
+                .includes({ comments: { reactions: :user } }, :created_by_user).to_a
+            end
             updates = threads.map do |thread|
               target = ERB::Util.html_escape(ActionView::RecordIdentifier.dom_id(thread))
               html = render(partial: "coplan/comment_threads/thread_popover", locals: { plan: plan, thread: thread })
