@@ -135,6 +135,9 @@ RSpec.describe "Reading width", type: :system do
     grip.send_keys(:arrow_left, :arrow_left)
     expect(geometry(".plan-document")).to eq(base_width - 48)
 
+    grip.send_keys(:enter, :space)
+    expect(geometry(".plan-document")).to eq(base_width - 48)
+
     refresh
     expect(geometry(".plan-document")).to eq(base_width - 48)
     find_button("Resize reading width", enable_aria_label: true, visible: :all).send_keys(:home)
@@ -162,12 +165,17 @@ RSpec.describe "Reading width", type: :system do
     thread.comments.create!(author_type: "human", author_id: author.id, body_markdown: "How long do we keep it?")
 
     visit plan_page_path(plan)
-    expect(page).to have_css(".comment-margin__card")
+    find(".comment-margin__card").click
+    popover = ".thread-popover:popover-open"
+    expect(page).to have_css(popover, text: "How long do we keep it?")
+    initial_left = geometry(popover, "left")
+    find_button("Resize reading width", enable_aria_label: true, visible: :all).send_keys(:arrow_right)
+    expect(page).to have_css(popover) { |window| window.evaluate_script("this.getBoundingClientRect().left") != initial_left }
+
     max_width = page.evaluate_script("parseFloat(getComputedStyle(document.querySelector('.plan-view')).maxWidth)")
     drag_grip(300)
     expect(geometry(".plan-document")).to be_within(1).of(max_width)
-
     find(".comment-margin__card").click
-    expect(page).to have_css(".thread-popover:popover-open", text: "How long do we keep it?")
+    expect(page).to have_css(popover, text: "How long do we keep it?")
   end
 end

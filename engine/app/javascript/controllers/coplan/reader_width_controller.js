@@ -16,6 +16,11 @@ export default class extends Controller {
     }
   }
 
+  disconnect() {
+    cancelAnimationFrame(this.repositionFrame)
+    this.repositionFrame = null
+  }
+
   sync(event) {
     if (event.key === STORAGE_KEY || event.key === null) this.restore(event.newValue)
   }
@@ -106,8 +111,6 @@ export default class extends Controller {
   }
 
   reset(event) {
-    if (event.type === "click" && event.detail !== 0) return
-
     event.preventDefault()
     this.setWidth(null)
   }
@@ -129,8 +132,16 @@ export default class extends Controller {
 
   apply(width) {
     const style = document.documentElement.style
-    if (width === null) style.removeProperty(WIDTH_PROPERTY)
-    else style.setProperty(WIDTH_PROPERTY, `${width}px`)
+    const value = width === null ? "" : `${width}px`
+    if (style.getPropertyValue(WIDTH_PROPERTY) === value) return
+
+    if (value) style.setProperty(WIDTH_PROPERTY, value)
+    else style.removeProperty(WIDTH_PROPERTY)
+
+    this.repositionFrame ??= requestAnimationFrame(() => {
+      this.repositionFrame = null
+      window.dispatchEvent(new CustomEvent("coplan:reader-width-changed"))
+    })
   }
 
   remember(width) {
