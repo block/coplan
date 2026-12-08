@@ -216,6 +216,55 @@ RSpec.describe "Api::V1::Plans", type: :request do
     expect(JSON.parse(response.body)["title"]).to eq("Untitled")
   end
 
+  describe "references on plan writes" do
+    let(:reference) { { url: "https://github.com/example/project", key: "project", title: "Project" } }
+
+    it "rejects a non-object entry before creating a plan or folder" do
+      expect {
+        post api_v1_plans_path, params: { content: "# Plan", folder_path: "New Folder", references: [ reference, [] ] },
+          headers: headers, as: :json
+      }.not_to change(Coplan::Plan, :count)
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.parsed_body.fetch("error")).to eq("references[1] must be an object")
+      expect(alice.library.folders).to be_empty
+    end
+
+    it "rejects a non-object entry before saving references or metadata" do
+      patch api_v1_plan_path(plan), params: { archived: true, references: [ reference, [] ] }, headers: headers, as: :json
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.parsed_body.fetch("error")).to eq("references[1] must be an object")
+      expect(plan.reload).not_to be_archived
+      expect(plan.references).to be_empty
+    end
+
+    it "rejects an object in place of the references array" do
+      post api_v1_plans_path, params: { content: "# Plan", references: reference }, headers: headers, as: :json
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.parsed_body.fetch("error")).to eq("references must be an array")
+    end
+
+    it "still treats a null references field as omitted" do
+      patch api_v1_plan_path(plan), params: { archived: true, references: nil }, headers: headers, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(plan.reload).to be_archived
+    end
+
+    it "continues to create and update object references" do
+      post api_v1_plans_path, params: { content: "# Plan", references: [ reference ] }, headers: headers, as: :json
+      expect(response).to have_http_status(:created)
+      created_plan = Coplan::Plan.find(response.parsed_body.fetch("id"))
+      expect(created_plan.references.sole).to have_attributes(reference.merge(reference_type: "repository", source: "explicit"))
+
+      patch api_v1_plan_path(created_plan), params: { references: [ reference.merge(title: "New title") ] }, headers: headers, as: :json
+      expect(response).to have_http_status(:ok)
+      expect(created_plan.references.reload.sole.title).to eq("New title")
+    end
+  end
+
   describe "filing on create" do
     it "files the plan via folder_path, creating the hierarchy in the caller's library" do
       post api_v1_plans_path, params: { title: "Filed Plan", content: "# Filed", folder_path: "Team EBT/Q3/Android/Rollout/Retro" }, headers: headers, as: :json

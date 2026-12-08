@@ -78,7 +78,7 @@ Extracted keys are omitted when a label cannot form a valid key or another URL a
 
 - `url` is required. Always set `key`, a short stable name such as `auth-repo` or `impl-pr` (lowercase letters, numbers, `-`, and `_`; unique in the plan). Set `title` to a name that people can read, not the URL.
 - Coplan sets the type (repository, pull request, plan, document, or link) from the URL.
-- Only the plan author can add or remove references through the API. You can also send `references` on create or in a `PATCH` to the plan.
+- Only the plan author can add or remove references through the API. On create or in a `PATCH` to the plan, send `references` as an array of objects with `url`, `key`, and `title`. To skip references, omit the field or send `null`. Coplan returns `422` with an `error` message if any other value is not an array or an entry is not an object.
 - `GET <%= @base %>/api/v1/plans/$PLAN_ID/references` lists the references of a plan.
 - `GET <%= @base %>/api/v1/references/search?url=...` finds the plans that refer to a URL.
 
