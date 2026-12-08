@@ -1,7 +1,7 @@
 import { t } from "coplan/ui_messages"
 import { Controller } from "@hotwired/stimulus"
 import { commandFor } from "coplan/shortcuts"
-import { writeDraft, removeDraft, draftEntries, checkpointDraft, draftDigest } from "coplan/draft_storage"
+import { writeDraft, removeDraft, draftEntries, checkpointDraft, draftDigest, draftTimestamp } from "coplan/draft_storage"
 
 // One network operation at a time. Every response is reconciled with both the
 // sent snapshot and edits typed while it was in flight. Nothing clears a draft
@@ -246,11 +246,12 @@ export default class extends Controller {
   }
   scheduleSave(delay = 900) {
     clearTimeout(this.saveTimer)
-    if (!this.blocked && !this.retryable) this.saveTimer = setTimeout(() => this.flush(false), delay)
+    if (!this.discarding && !this.blocked && !this.retryable) this.saveTimer = setTimeout(() => this.flush(false), delay)
   }
   submit(event) { event.preventDefault(); this.flush(true) }
   async flush(manual = false, overwriteRevision = null, finalize = false) {
     clearTimeout(this.saveTimer)
+    if (this.discarding) return false
     if (this.editor && !this.isNew && !this.dirty() && !overwriteRevision && !finalize) return true
     // A selected type may prefill a template. Choosing it is still a local
     // draft; the first content edit, including a title edit, creates the plan.
@@ -445,11 +446,14 @@ export default class extends Controller {
   }
   async discardChanges(event) {
     event?.preventDefault()
+    if (this.discarding) return
+    this.discarding = true
+    clearTimeout(this.saveTimer)
     this.setStatus(t("coplan.client.editor.reverting"), "saving")
-    await this.whenIdle()
-    if (!this.active) return
     this.element.inert = true
     try {
+      await this.whenIdle()
+      if (!this.active) return
       await this.clearDraft({ discard: true })
       if (!this.active) return
       this.token = crypto.randomUUID()
@@ -467,7 +471,7 @@ export default class extends Controller {
       this.draftNoticeTarget.hidden = true
       this.setStatus(t("coplan.client.editor.reverted", { revision: latest.revision }), "saved")
       this.refresh()
-    } finally { this.element.inert = false }
+    } finally { this.element.inert = false; this.discarding = false }
   }
   applyBase() {
     this.inputOrigins?.record(this.base.content, "unknown")
@@ -1106,7 +1110,7 @@ export default class extends Controller {
     const discarded = this.discardedDrafts()
     for (const item of requested) {
       const {key, raw} = typeof item === "string" ? {key: item} : item
-      discarded.set(key, raw === undefined ? "1" : await draftDigest(raw))
+      discarded.set(key, raw === undefined ? "1" : JSON.stringify({ digest: await draftDigest(raw), savedAt: draftTimestamp(raw) }))
     }
     if (!discarded.size) return
     this.pendingDiscards = discarded
@@ -1130,8 +1134,9 @@ export default class extends Controller {
     const entries = [...discarded]
     const results = await Promise.allSettled(entries.map(async ([key, digest]) => {
       if (digest === "1") return removeDraft(key)
+      const expected = digest.startsWith("{") ? JSON.parse(digest) : { digest, savedAt: 0 }
       const stored = (await draftEntries(key, { strict: true })).find(item => item.key === key)
-      if (stored && await draftDigest(stored.raw) === digest) await removeDraft(key, stored.raw)
+      if (stored && (await draftDigest(stored.raw) === expected.digest || draftTimestamp(stored.raw) < expected.savedAt)) await removeDraft(key, stored.raw)
     }))
     this.pendingDiscards = new Map(entries.filter((_, index) => results[index].status === "rejected"))
     remember(this.pendingDiscards)
@@ -1300,9 +1305,14 @@ export default class extends Controller {
     } catch {}
   }
   async discardDraft() {
+    if (this.discarding) return
+    this.discarding = true
+    clearTimeout(this.saveTimer)
     this.setStatus(t("coplan.client.editor.reverting"), "saving")
     this.element.inert = true
     try {
+      await this.whenIdle()
+      if (!this.active) return
       await this.clearDraft({ discard: true })
       if (!this.active) return
       this.token = crypto.randomUUID()
@@ -1311,6 +1321,6 @@ export default class extends Controller {
       this.draftNoticeTarget.hidden = true
       this.setStatus(t("coplan.client.editor.reverted", { revision: this.base.revision }), "saved")
       this.refresh()
-    } finally { this.element.inert = false }
+    } finally { this.element.inert = false; this.discarding = false }
   }
 }

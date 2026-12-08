@@ -176,6 +176,8 @@ retries when storage recovers. Recovered copies are identified by digest so an
 explicit discard preserves another tab's newer backup. Coalescing releases
 superseded payloads as well as avoiding redundant writes; a browser garbage-
 collection check bounds the retained snapshots while storage is stalled.
+Discard suspends autosave and retires older copies in both storage backends.
+Newer or ambiguously ordered copies are preserved.
 The backup tests cover large payloads, legacy
 recovery, ordered cleanup, newer draft preservation, pending writes at shutdown,
 and storage failure alongside server saves and conflicts.
