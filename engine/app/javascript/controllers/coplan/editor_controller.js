@@ -82,6 +82,7 @@ export default class extends Controller {
 
   disconnect() {
     this.active = false
+    this.legacyReview = null
     this.subscriptionObserver?.disconnect()
     this.commentsObserver?.disconnect()
     this.toolResizeObserver?.disconnect()
@@ -448,6 +449,7 @@ export default class extends Controller {
     event?.preventDefault()
     if (this.discarding) return
     this.discarding = true
+    this.legacyReview = null
     clearTimeout(this.saveTimer)
     this.setStatus(t("coplan.client.editor.reverting"), "saving")
     this.element.inert = true
@@ -1274,7 +1276,9 @@ export default class extends Controller {
   }
 
   async reviewLegacyDraft(event) {
-    if (!this.legacyDraft || !this.richEditor) return
+    if (!this.legacyDraft || !this.richEditor || this.discarding) return
+    const review = this.legacyReview = Symbol()
+    const cancelled = () => this.legacyReview !== review || !this.active || this.discarding
     const button = event.currentTarget
     button.disabled = true
     button.setAttribute("aria-busy", "true")
@@ -1283,15 +1287,22 @@ export default class extends Controller {
       // remote reconciliation and composition can start while storage waits.
       // Recheck all of them after every backup: a late accept() would otherwise
       // clear the legacy draft's confirmation block.
-      while (this.active) {
-        while (this.busy || this.composing) { await this.whenIdle(); await this.whenCompositionEnds(); if (!this.active) return }
+      while (!cancelled()) {
+        while (this.busy || this.composing) {
+          await this.whenIdle()
+          if (cancelled()) return
+          await this.whenCompositionEnds()
+          if (cancelled()) return
+        }
         const backup = this.persistDraft(), generation = this.backupGeneration
         const backedUp = await backup
-        if (!this.active) return
+        if (cancelled()) return
         if (this.busy || this.composing || generation !== this.backupGeneration) continue
         if (!backedUp && !checkpointDraft(this.draftKey(), this.draftSnapshot())) return
         break
       }
+      // Discard wins even if its cleanup finished while this backup waited.
+      if (cancelled()) return
       this.token = crypto.randomUUID()
       this.ownedDraftWritten = false
       const latest = this.pendingRemote || this.base
@@ -1306,6 +1317,7 @@ export default class extends Controller {
       this.showConflict(latest, t("coplan.client.editor.review_before_replacing"))
       this.editor.view.focus()
     } finally {
+      if (this.legacyReview === review) this.legacyReview = null
       button.disabled = false
       button.removeAttribute("aria-busy")
     }
@@ -1340,6 +1352,7 @@ export default class extends Controller {
   async discardDraft() {
     if (this.discarding) return
     this.discarding = true
+    this.legacyReview = null
     clearTimeout(this.saveTimer)
     this.setStatus(t("coplan.client.editor.reverting"), "saving")
     this.element.inert = true

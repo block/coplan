@@ -173,6 +173,57 @@ RSpec.describe "Large editor draft backups", type: :system do
     expect(result).to eq("remaining" => 0)
   end
 
+  %w[discardDraft discardChanges].each do |method|
+    [ false, true ].each do |finish_discard_first|
+      it "cancels pending legacy recovery on #{method} (discard finishes first: #{finish_discard_first})", browser_sync: :manual do
+        result = page.evaluate_async_script(<<~'JS', method, finish_discard_first)
+          const method = arguments[0], finishDiscardFirst = arguments[1], done = arguments[2];
+          (async () => {
+            const storage = await import("coplan/draft_storage");
+            const controller = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("form.document-editor"), "coplan--editor");
+            const content = "# Discard this recovered draft";
+            controller.updateEditors(content);
+            controller.textareaTarget.value = content;
+            controller.inputOrigins.record(content, "unknown");
+            controller.blocked = true;
+            const raw = controller.draftSnapshot(), key = controller.draftPrefix() + "recovered";
+            await storage.writeDraft(key, raw);
+            controller.recoveredDraft = {key, raw, retirement: await controller.draftRetirement(raw)};
+            controller.legacyDraft = {key: `coplan-editor-draft-${controller.planIdValue}`,
+              raw: JSON.stringify({content: "# Older legacy draft", revision: 1}), data: {content: "# Older legacy draft", revision: 1}};
+            let releaseBackup, enteredBackup, releaseDiscard, enteredDiscard;
+            const backupGate = new Promise(resolve => releaseBackup = resolve);
+            const backupStarted = new Promise(resolve => enteredBackup = resolve);
+            const discardGate = new Promise(resolve => releaseDiscard = resolve);
+            const discardStarted = new Promise(resolve => enteredDiscard = resolve);
+            const persist = controller.persistDraft.bind(controller), cleanup = controller.discardTrackedDrafts.bind(controller);
+            let first = true;
+            controller.persistDraft = async () => {
+              const hold = first; first = false;
+              const backedUp = await persist();
+              if (hold) { enteredBackup(); await backupGate; }
+              return backedUp;
+            };
+            controller.discardTrackedDrafts = async (...args) => { await cleanup(...args); enteredDiscard(); await discardGate; };
+            controller.refresh = async () => {};
+            const review = controller.reviewLegacyDraft({currentTarget: document.createElement("button")});
+            await backupStarted;
+            const discarding = controller[method]();
+            await discardStarted;
+            if (finishDiscardFirst) { releaseDiscard(); await discarding; releaseBackup(); }
+            else { releaseBackup(); await review; releaseDiscard(); }
+            await Promise.all([review, discarding]);
+            const entries = await storage.draftEntries(controller.draftPrefix());
+            done({remaining: entries.length, reverted: controller.textareaTarget.value === controller.base.content,
+              requiresConsent: controller.blocked, idle: !controller.discarding && !controller.element.inert});
+          })().catch(error => done({failure: error.stack}));
+        JS
+        expect(result).to eq("remaining" => 0, "reverted" => true, "requiresConsent" => false, "idle" => true)
+        expect(plan.reload.current_content).to eq("# Large backup\n\nSaved content")
+      end
+    end
+  end
+
   it "retires saved backups across tabs even when deletion fails" do
     result = page.evaluate_async_script(<<~JS)
       const done = arguments[0];
