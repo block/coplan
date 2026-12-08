@@ -429,6 +429,32 @@ RSpec.describe "Large editor draft backups", type: :system do
     expect(result).to eq("preserved" => true, "remembered" => 0)
   end
 
+  it "recovers a newer checkpoint while obsolete discard cleanup cannot access IndexedDB" do
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[0];
+      (async () => {
+        const storage = await import("coplan/draft_storage");
+        const controller = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("form.document-editor"), "coplan--editor");
+        const key = controller.draftPrefix() + "newer-checkpoint";
+        const old = JSON.stringify({...controller.base, content: "Discarded copy", base: controller.base, savedAt: 1});
+        const newer = JSON.stringify({...controller.base, content: "Newer surviving copy", base: controller.base, savedAt: 2});
+        await storage.writeDraft(key, old);
+        const original = IDBDatabase.prototype.transaction;
+        IDBDatabase.prototype.transaction = () => { throw new DOMException("Storage unavailable", "QuotaExceededError") };
+        await controller.discardTrackedDrafts([{key, raw: old}]);
+        localStorage.setItem(key, newer);
+        controller.pendingDiscards = undefined;
+        sessionStorage.removeItem(controller.tabDraftKey() + "-discarded");
+        await controller.restoreDraft();
+        const recovered = controller.recoveredDraft?.data.content;
+        IDBDatabase.prototype.transaction = original;
+        await storage.removeDraft(key);
+        done({recovered});
+      })().catch(error => done({error: error.stack}));
+    JS
+    expect(result).to eq("recovered" => "Newer surviving copy")
+  end
+
   it "cleans recovered and legacy copies even when IndexedDB is unavailable" do
     result = page.evaluate_async_script(<<~JS)
       const done = arguments[0];
