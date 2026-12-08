@@ -172,7 +172,11 @@ prompt: a forced shutdown can still lose a large pending backup that exceeds
 localStorage's quota. Do not describe queued writes as durable.
 
 Discard intent survives a failed deletion, including across tabs, and cleanup
-retries when storage recovers. The backup tests cover large payloads, legacy
+retries when storage recovers. Recovered copies are identified by digest so an
+explicit discard preserves another tab's newer backup. Coalescing releases
+superseded payloads as well as avoiding redundant writes; a browser garbage-
+collection check bounds the retained snapshots while storage is stalled.
+The backup tests cover large payloads, legacy
 recovery, ordered cleanup, newer draft preservation, pending writes at shutdown,
 and storage failure alongside server saves and conflicts.
 

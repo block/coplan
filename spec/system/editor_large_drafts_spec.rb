@@ -156,7 +156,7 @@ RSpec.describe "Large editor draft backups", type: :system do
         const tracked = controller.tabDraftKeys().includes(key);
         // A new controller must also suppress the discarded backup while
         // storage is still failing, using the persisted discard intent.
-        controller.pendingDiscardKeys = undefined;
+        controller.pendingDiscards = undefined;
         sessionStorage.removeItem(controller.tabDraftKey() + "-discarded");
         await controller.restoreDraft();
         const suppressed = !controller.recoveredDraft;
@@ -241,6 +241,114 @@ RSpec.describe "Large editor draft backups", type: :system do
       })().catch(error => done({error: error.stack}));
     JS
     expect(result).to eq("reopened" => true, "retained" => "after-close")
+  end
+
+  it "releases superseded payloads while storage is stalled", browser_sync: :manual do
+    page.evaluate_async_script(<<~JS)
+      const done = arguments[0];
+      (async () => {
+        const storage = await import("coplan/draft_storage");
+        const key = "coplan-test-retention-" + crypto.randomUUID();
+        const original = IDBDatabase.prototype.transaction;
+        window.holdBackups = true;
+        window.backupRefs = [];
+        window.backupWrites = [];
+        let entered;
+        const started = new Promise(resolve => entered = resolve);
+        IDBDatabase.prototype.transaction = function(...args) {
+          const transaction = original.apply(this, args);
+          if (window.holdBackups && args[1] === "readwrite") {
+            entered();
+            const keepAlive = () => {
+              transaction.objectStore("drafts").get(key).onsuccess = () => { if (window.holdBackups) keepAlive() };
+            };
+            keepAlive();
+          }
+          return transaction;
+        };
+        const queue = index => {
+          // Box strings only so WeakRef can observe retention. They have the
+          // same length and pass through the same large-payload queue path.
+          const raw = new String(String(index) + "x".repeat(256000));
+          window.backupRefs.push(new WeakRef(raw));
+          window.backupWrites.push(storage.writeDraft(key, raw));
+        };
+        queue(0);
+        await started;
+        for (let i = 1; i <= 40; i++) queue(i);
+        window.releaseBackups = async () => {
+          window.holdBackups = false;
+          await Promise.allSettled(window.backupWrites);
+          IDBDatabase.prototype.transaction = original;
+          await storage.removeDraft(key);
+        };
+        done();
+      })().catch(error => done(error.stack));
+    JS
+    page.driver.browser.execute_cdp("HeapProfiler.collectGarbage")
+    retained = page.evaluate_script("window.backupRefs.filter(ref => ref.deref()).length")
+    expect(retained).to be <= 2
+  ensure
+    page.evaluate_async_script("const done = arguments[0]; window.releaseBackups?.().then(done, done)")
+  end
+
+  %w[discardDraft discardChanges].each do |action|
+    it "remembers #{action} across controllers when deletion fails" do
+      result = page.evaluate_async_script(<<~JS, action)
+        const action = arguments[0], done = arguments[1];
+        (async () => {
+          const storage = await import("coplan/draft_storage");
+          const controller = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("form.document-editor"), "coplan--editor");
+          const raw = JSON.stringify({...controller.base, content: "Discarded copy", base: controller.base, savedAt: Date.now()});
+          const recovered = {key: controller.draftPrefix() + "discarded-copy", raw};
+          const legacy = {key: `coplan-editor-draft-${controller.planIdValue}`, raw};
+          await storage.writeDraft(recovered.key, raw);
+          await storage.writeDraft(legacy.key, raw);
+          controller.recoveredDraft = recovered;
+          controller.legacySource = legacy;
+          controller.refresh = async () => {};
+          const original = IDBDatabase.prototype.transaction;
+          IDBDatabase.prototype.transaction = function(...args) {
+            if (args[1] === "readwrite") throw new DOMException("Storage unavailable", "QuotaExceededError");
+            return original.apply(this, args);
+          };
+          await controller[action]();
+          const referencesCleared = !controller.recoveredDraft && !controller.legacySource;
+          controller.pendingDiscards = undefined;
+          controller.recoveredDraft = null;
+          controller.legacySource = null;
+          sessionStorage.removeItem(controller.tabDraftKey() + "-discarded");
+          await controller.restoreDraft();
+          const suppressed = !controller.recoveredDraft && !controller.legacyDraft;
+          IDBDatabase.prototype.transaction = original;
+          await controller.persistDraft();
+          const left = await storage.draftEntries(recovered.key);
+          const old = await storage.draftEntries(legacy.key);
+          done({suppressed, referencesCleared, cleared: !left.length && !old.length, remembered: controller.discardedDraftKeys().length});
+        })().catch(error => done({error: error.stack}));
+      JS
+      expect(result).to eq("suppressed" => true, "referencesCleared" => true, "cleared" => true, "remembered" => 0)
+    end
+  end
+
+  it "preserves another tab's newer copy when explicitly discarding a recovered draft" do
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[0];
+      (async () => {
+        const storage = await import("coplan/draft_storage");
+        const controller = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("form.document-editor"), "coplan--editor");
+        const key = controller.draftPrefix() + "other-tab";
+        const old = JSON.stringify({content: "Old copy", savedAt: 1});
+        const newer = JSON.stringify({content: "Newer copy", savedAt: 2});
+        controller.recoveredDraft = {key, raw: old};
+        controller.refresh = async () => {};
+        await storage.writeDraft(key, newer);
+        await controller.discardDraft();
+        const stored = (await storage.draftEntries(key))[0];
+        done({preserved: stored?.raw === newer, remembered: controller.discardedDraftKeys().length});
+      })().catch(error => done({error: error.stack}));
+    JS
+    expect(result).to eq("preserved" => true, "remembered" => 0)
   end
 
   it "cleans recovered and legacy copies even when IndexedDB is unavailable" do
