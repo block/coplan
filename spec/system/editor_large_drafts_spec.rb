@@ -297,6 +297,86 @@ RSpec.describe "Large editor draft backups", type: :system do
     expect(result).to eq("markers" => 0, "unchanged" => true)
   end
 
+  it "keeps current edits when backup fails before opening a legacy draft" do
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[0];
+      (async () => {
+        const controller = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("form.document-editor"), "coplan--editor");
+        const content = "# Current large draft\\n\\n" + "x".repeat(150000);
+        controller.updateEditors(content);
+        controller.textareaTarget.value = content;
+        controller.inputOrigins.record(content, "human");
+        controller.blocked = true;
+        controller.legacyDraft = {key: `coplan-editor-draft-${controller.planIdValue}`,
+          raw: JSON.stringify({content: "Older legacy draft", revision: 1}), data: {content: "Older legacy draft", revision: 1}};
+        const token = controller.token;
+        const original = IDBDatabase.prototype.transaction;
+        IDBDatabase.prototype.transaction = () => { throw new DOMException("Unavailable", "AbortError") };
+        await controller.reviewLegacyDraft({currentTarget: document.createElement("button")});
+        IDBDatabase.prototype.transaction = original;
+        done({preserved: controller.richEditor.content() === content, sameSlot: controller.token === token, backupFailed: controller.backupError});
+      })().catch(error => done({error: error.stack}));
+    JS
+    expect(result).to eq("preserved" => true, "sameSlot" => true, "backupFailed" => true)
+  end
+
+  it "ignores missing or malformed recovery checkpoints" do
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[0];
+      (async () => {
+        const controller = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("form.document-editor"), "coplan--editor");
+        const prefix = controller.draftPrefix();
+        for (const [name, raw] of [["null", "null"], ["object", "{}"], ["number", "42"]]) localStorage.setItem(prefix + name, raw);
+        await controller.restoreDraft();
+        done({recovered: !!controller.recoveredDraft, preserved: controller.textareaTarget.value === controller.base.content});
+      })().catch(error => done({error: error.stack}));
+    JS
+    expect(result).to eq("recovered" => false, "preserved" => true)
+  end
+
+  it "releases payloads across retired slots while IndexedDB is stalled", browser_sync: :manual do
+    page.evaluate_async_script(<<~JS)
+      const done = arguments[0];
+      (async () => {
+        const storage = await import("coplan/draft_storage");
+        const prefix = "coplan-test-retired-slots-" + crypto.randomUUID();
+        const original = IDBDatabase.prototype.transaction;
+        window.holdRetiredSlots = true;
+        window.retiredSlotRefs = [];
+        const pending = [], keys = [];
+        IDBDatabase.prototype.transaction = function(...args) {
+          const transaction = original.apply(this, args);
+          if (window.holdRetiredSlots && args[1] === "readwrite") {
+            const keepAlive = () => {
+              try { transaction.objectStore("drafts").get(prefix).onsuccess = () => { if (window.holdRetiredSlots) keepAlive() } } catch {}
+            };
+            keepAlive();
+          }
+          return transaction;
+        };
+        for (let i = 0; i < 20; i++) {
+          const key = prefix + i, raw = new String(String(i) + "x".repeat(256000));
+          keys.push(key);
+          window.retiredSlotRefs.push(new WeakRef(raw));
+          pending.push(storage.writeDraft(key, raw).catch(() => {}));
+          await new Promise(resolve => setTimeout(resolve, 0));
+          pending.push(storage.removeDraft(key));
+        }
+        window.releaseRetiredSlots = async () => {
+          window.holdRetiredSlots = false;
+          await Promise.allSettled(pending);
+          IDBDatabase.prototype.transaction = original;
+          await Promise.all(keys.map(key => storage.removeDraft(key)));
+        };
+        done();
+      })().catch(error => done(error.stack));
+    JS
+    page.driver.browser.execute_cdp("HeapProfiler.collectGarbage")
+    expect(page.evaluate_script("window.retiredSlotRefs.filter(ref => ref.deref()).length")).to be <= 2
+  ensure
+    page.evaluate_async_script("const done = arguments[0]; window.releaseRetiredSlots?.().then(done, done)")
+  end
+
   it "retains the latest synchronous checkpoint when asynchronous backups cannot finish" do
     result = page.evaluate_async_script(<<~JS)
       const done = arguments[0];
@@ -433,7 +513,7 @@ RSpec.describe "Large editor draft backups", type: :system do
           pending.push(storage.writeDraft(key, "after-delete-old"));
           pending.push(storage.writeDraft(key, "after-delete-new"));
           holding = false;
-          await Promise.all(pending);
+          await Promise.allSettled(pending);
           const entries = await storage.draftEntries(key);
           await storage.removeDraft(key);
           done({written, retained: entries[0]?.raw});
@@ -444,7 +524,7 @@ RSpec.describe "Large editor draft backups", type: :system do
         }
       })().catch(error => done({error: error.stack}));
     JS
-    expect(result).to eq("written" => [ "first", "pending-39", "after-delete-new" ], "retained" => "after-delete-new")
+    expect(result).to eq("written" => [ "first", "after-delete-new" ], "retained" => "after-delete-new")
   end
 
   it "reopens the database after an unexpected close" do

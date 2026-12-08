@@ -1211,7 +1211,12 @@ export default class extends Controller {
       const recoverable = await Promise.all((await draftEntries(this.draftPrefix())).map(async item =>
         await this.isDiscardedDraft(item.raw, discarded.get(item.key)) ? null : item))
       const candidates = recoverable.filter(Boolean)
-        .map(item => { try { return { ...item, data: { ...JSON.parse(item.raw), ...(item.ambiguous ? {reviewRequired: true} : {}) } } } catch { return null } }).filter(item => item?.data)
+        .map(item => {
+          try {
+            const data = JSON.parse(item.raw)
+            return typeof data?.content === "string" ? { ...item, data: { ...data, ...(item.ambiguous ? {reviewRequired: true} : {}) } } : null
+          } catch { return null }
+        }).filter(Boolean)
         .sort((a, b) => (b.data.savedAt || 0) - (a.data.savedAt || 0))
       if (!this.active) return
       const saved = candidates.find(item => item.key === this.draftKey()) || candidates.find(({ data }) => data.reviewRequired || data.content !== this.base.content || data.title !== this.base.title || data.tags !== this.base.tags)
@@ -1277,9 +1282,15 @@ export default class extends Controller {
       // A response already in flight must finish before installing a draft
       // that requires consent; accept() clears the previous conflict state.
       while (this.busy || this.composing) { await this.whenIdle(); await this.whenCompositionEnds(); if (!this.active) return }
-      // Keep any newer draft in its own slot before opening this unowned copy.
-      this.persistDraft()
+      // Keep the current draft durably before replacing the editor. Typing or
+      // remote reconciliation during the write must also finish backing up.
+      while (this.active) {
+        const backup = this.persistDraft(), generation = this.backupGeneration
+        if (!await backup || !this.active) return
+        if (generation === this.backupGeneration) break
+      }
       this.token = crypto.randomUUID()
+      this.ownedDraftWritten = false
       const latest = this.pendingRemote || this.base
       this.base = { ...latest }
       this.applyBase()

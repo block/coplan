@@ -65,6 +65,40 @@ RSpec.describe Coplan::Broadcaster do
       expect(updates.map { |node| node["data-thread-status"] }).to all(eq("resolved"))
     end
 
+    it "does not replace a thread after a reply arrives during its render" do
+      current = plan
+      thread = create(:comment_thread, plan: current, anchor_text: "Some content", anchor_kind: "table_cell", anchor_revision: 1)
+      create(:comment, comment_thread: thread, author_id: author.id)
+      payloads = []
+      allow(Turbo::StreamsChannel).to receive(:broadcast_stream_to) { |*, content:| payloads << content.to_s }
+      allow(described_class).to receive(:render).and_wrap_original do |original, **options|
+        html = original.call(**options)
+        if options[:partial] == "coplan/comment_threads/thread_popover"
+          create(:comment, comment_thread: Coplan::CommentThread.find(thread.id), author_id: author.id, body_markdown: "New reply")
+        end
+        html
+      end
+      described_class.replace_plan_after_commit(current)
+      expect(payloads.join).not_to include(%(target="#{ActionView::RecordIdentifier.dom_id(thread)}"))
+      expect(thread.comments.count).to eq(2)
+    end
+
+    it "does not overwrite provenance backfilled during header rendering" do
+      current = plan
+      payloads = []
+      allow(Turbo::StreamsChannel).to receive(:broadcast_stream_to) { |*, content:| payloads << content.to_s }
+      allow(described_class).to receive(:render).and_wrap_original do |original, **options|
+        html = original.call(**options)
+        if options[:partial] == "coplan/plans/header"
+          Coplan::Plan.find(current.id).update_columns(writing_provenance_summary: { "backfilled" => true })
+        end
+        html
+      end
+      described_class.replace_plan_after_commit(current)
+      expect(payloads.join).not_to include('target="plan-header"')
+      expect(payloads.join).to include('target="plan-content-body"')
+    end
+
     it "uses stream actions understood by already-open readers" do
       current = plan
       payloads = []

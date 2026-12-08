@@ -21,6 +21,7 @@ RSpec.describe "Document delivery ordering", type: :system do
       content = source + "\nRevision #{revision}.\n"
       version = create(:plan_version, plan: plan, revision: revision, content_markdown: content)
       plan.update!(current_plan_version: version, current_revision: revision)
+      plan.update_columns(updated_at: Time.current - revision.hours) # Clock skew must not veto a later revision.
       thread.update_column(:anchor_revision, revision)
       payloads.clear
       Coplan::Broadcaster.replace_plan_after_commit(plan)
@@ -29,6 +30,7 @@ RSpec.describe "Document delivery ordering", type: :system do
 
     page.execute_script("Turbo.renderStreamMessage(arguments[0])", deliveries.fetch(3))
     expect(page).to have_css("#plan-content-body[data-coplan--live-update-revision-value='3']")
+    expect(page).to have_css("#plan-header[data-plan-revision='3']")
     header = find("#plan-header").text
     digest = Digest::SHA256.hexdigest(plan.current_content)
     selector = "#plan-threads [data-thread-id='#{thread.id}']"
