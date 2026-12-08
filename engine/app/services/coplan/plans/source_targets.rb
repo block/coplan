@@ -30,6 +30,9 @@ module Coplan
         @lines = @content.lines
         @offsets = [ 0 ]
         @lines.each { |line| @offsets << @offsets.last + line.length }
+        @byte_offsets = [ 0 ]
+        @lines.each { |line| @byte_offsets << @byte_offsets.last + line.bytesize }
+        @line_character_bytes = {}
         @digest = Digest::SHA256.hexdigest(@content)
         # Raw HTML may contain data-sourcepos supplied by the author. Only
         # positions produced by the Markdown AST can become signed targets.
@@ -67,10 +70,10 @@ module Coplan
           s, e = range
           # Commonmarker reports an empty span for `||`. Include its closing
           # pipe so filling/deleting this cell conflicts with the anchor.
-          if @content[s...e].to_s.strip.empty?
+          if source_text(s, e).to_s.strip.empty?
             # Both pipes fence the empty cell: inserting content between
             # them must invalidate the thread, not move it onto a neighbor.
-            next unless @content[s - 1] == "|" && @content[e] == "|"
+            next unless source_character(s - 1) == "|" && source_character(e) == "|"
             s -= 1
             e += 1
           end
@@ -94,7 +97,7 @@ module Coplan
           offset = @offsets[line]
           # Nested/indented fences can have prefixes stripped by Commonmark.
           # Only map a source that is byte-for-byte the fenced body.
-          next unless source && offset && @content[offset, source.length] == source
+          next unless source && offset && source_text(offset, offset + source.length) == source
 
           targets = flowchart_targets(source, offset) || { nodes: {}, edges: [] }
           targets[:diagram] = target("mermaid_diagram", *range, "Entire diagram")
@@ -119,6 +122,42 @@ module Coplan
 
       private
 
+      def source_character(position)
+        position += @offsets.last if position.negative?
+        return if position.negative? || position >= @offsets.last
+
+        source_text(position, position + 1)
+      end
+
+      # Source ranges remain character offsets. Translate through line starts
+      # before slicing so each target does not scan the whole UTF-8 document.
+      # Only non-ASCII lines that are actually targeted need a character map.
+      def source_text(first, last)
+        first += @offsets.last if first.negative?
+        return if first.negative? || first > @offsets.last
+        last = [ last, @offsets.last ].min
+        start_byte = source_byte_offset(first)
+        @content.byteslice(start_byte, [ source_byte_offset(last) - start_byte, 0 ].max)
+      end
+
+      def source_byte_offset(position)
+        return @byte_offsets.last if position == @offsets.last
+
+        line_number = @offsets.bsearch_index { |offset| offset > position } - 1
+        line = @lines.fetch(line_number)
+        column = position - @offsets[line_number]
+        local_byte = if line.ascii_only?
+          column
+        else
+          (@line_character_bytes[line_number] ||= begin
+            offsets = [ 0 ]
+            line.each_char { |character| offsets << offsets.last + character.bytesize }
+            offsets
+          end).fetch(column)
+        end
+        @byte_offsets[line_number] + local_byte
+      end
+
       def collect_positions(node)
         if %i[table_cell code_block].include?(node.type)
           p = node.source_position
@@ -142,7 +181,7 @@ module Coplan
 
       def target(kind, s, e, label)
         data = { "digest" => @digest, "kind" => kind, "start" => s, "end" => e, "label" => label }
-        data.merge("text" => kind == "component" ? COMPONENT_ANCHOR : @content[s...e], "token" => self.class.verifier.generate(data, purpose: "comment"))
+        data.merge("text" => kind == "component" ? COMPONENT_ANCHOR : source_text(s, e), "token" => self.class.verifier.generate(data, purpose: "comment"))
       end
 
       # Deliberately bounded grammar. If any statement is not understood,

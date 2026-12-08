@@ -57,6 +57,11 @@ prose must use at most seven times the CPU of 100 tables. The output must preser
 every table and its visible text. This catches searching the entire document
 again for each table.
 
+Signed source targets are checked at 1,000 and 4,000 table rows with a leading
+Unicode character. Four times the rows must use at most seven times the CPU;
+cell text, character ranges, and signatures must remain exact. This catches
+repeated character slicing across a long UTF-8 document.
+
 History also recomputes diffs for imported revisions without stored diffs.
 That needs its own representative workload and budget. This extractor suite
 does not certify History, SQL, concurrent requests, proxy queues or browser
@@ -137,10 +142,12 @@ browser rendering, and deferred jobs. Use the live demos to check typing, Saved,
 reopening, History, and checkpoint discussions. Measure concurrent readers and
 production memory separately before choosing a rollout capacity.
 
-The current browser-save path also holds its outer document lock during
-preparation and renders reader updates synchronously. Faster extraction does not
-remove those costs. Treat total save latency and concurrent editing as separate
-acceptance criteria from snapshot speed.
+The browser-save path still holds its outer document lock during preparation.
+Reader updates render after the outer transaction commits, so slow rendering
+does not retain plan and foreign-key locks. Delivery failures are reported without
+failing a committed save. Rendering remains synchronous and still adds request
+latency. Treat total save latency and concurrent editing as separate acceptance
+criteria from snapshot speed.
 
 ## Browser save and backup checks
 

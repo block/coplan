@@ -150,14 +150,7 @@ module Coplan
             change_summary: @change_summary
           )
 
-          # Broadcast update
-          Broadcaster.replace_to(
-            plan,
-            target: "plan-header",
-            partial: "coplan/plans/header",
-            locals: { plan: plan }
-          )
-          Broadcaster.replace_plan_content(plan)
+          Broadcaster.replace_plan_after_commit(plan)
 
           { session: @session, version: version }
         end

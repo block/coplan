@@ -134,14 +134,8 @@ module Coplan
 
           @plan.comment_threads.mark_out_of_date_for_new_version!(version)
 
-          Broadcaster.replace_to(
-            @plan,
-            target: "plan-header",
-            partial: "coplan/plans/header",
-            locals: { plan: @plan }
-          )
           changed_sections = prepared.changed_sections
-          Broadcaster.replace_plan_content(@plan, changed_sections: changed_sections)
+          Broadcaster.replace_plan_after_commit(@plan, changed_sections: changed_sections)
 
           AgentEvents::Publish.call(
             plan: @plan,

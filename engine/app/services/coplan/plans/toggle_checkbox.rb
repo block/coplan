@@ -89,13 +89,7 @@ module Coplan
           AdvanceVersion.call(plan: @plan, version: version)
           @plan.comment_threads.mark_out_of_date_for_new_version!(version)
 
-          Broadcaster.replace_to(
-            @plan,
-            target: "plan-header",
-            partial: "coplan/plans/header",
-            locals: { plan: @plan }
-          )
-          Broadcaster.replace_plan_content(@plan)
+          Broadcaster.replace_plan_after_commit(@plan)
 
           { version: version, plan: @plan }
         end

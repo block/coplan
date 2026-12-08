@@ -7,6 +7,26 @@ module Coplan
     # subscribed viewer. Use html: only for form-free, locale-independent
     # fragments.
     class << self
+      # Rendering must not hold the writer's plan or foreign-key locks. Wait
+      # for the outer transaction too (human saves wrap the content service).
+      # These updates are best effort; failure cannot undo a committed version.
+      def replace_plan_after_commit(plan, changed_sections: nil)
+        plan_id, version_id = plan.id, plan.current_plan_version_id
+        ActiveRecord.after_all_transactions_commit do
+          committed = Plan.includes(:current_plan_version).find_by(id: plan_id)
+          next unless committed && committed.current_plan_version_id == version_id
+
+          begin
+            replace_to(committed, target: "plan-header", partial: "coplan/plans/header", locals: { plan: committed })
+          rescue StandardError => error
+            Rails.error.report(error)
+          end
+          replace_plan_content(committed, changed_sections: changed_sections)
+        rescue StandardError => error
+          Rails.error.report(error)
+        end
+      end
+
       def prepend_to(streamable, target:, html: nil, partial: nil, locals: {})
         broadcast_html(streamable, html:, partial:, locals:) do |stream, markup|
           Turbo::StreamsChannel.broadcast_prepend_to(stream, target: target, html: markup)

@@ -1,0 +1,96 @@
+require "rails_helper"
+
+RSpec.describe "Content rendering after the write transaction" do
+  self.use_transactional_tests = false
+
+  before do
+    @user = create(:coplan_user)
+    @plan = Coplan::Plans::Create.call(content: "# Lock trial\n\nOriginal Café 雪", user: @user)
+    @token, @raw_token = Coplan::ApiToken.create_with_raw_token(user: @user, name: "Lock trial")
+  end
+
+  after do
+    @user.created_plans.each do |plan|
+      plan.update_columns(current_plan_version_id: nil)
+      plan.destroy!
+    end
+    @user.library.destroy!
+    @user.destroy!
+  end
+
+  def replace_content
+    Coplan::Plans::ReplaceContent.call(plan: Coplan::Plan.find(@plan.id),
+      new_content: "# Lock trial\n\nUpdated Café 雪", base_revision: 1,
+      actor_type: "local_agent", actor_id: @user.id, api_token_id: @token.id)
+  end
+
+  [ false, true ].each do |outer_transaction|
+    it "allows authentication, receipts, and sibling creation during rendering (outer transaction: #{outer_transaction})" do
+      skip "MySQL foreign-key lock regression" unless ActiveRecord::Base.connection.adapter_name.match?(/mysql/i)
+      ready, release = Queue.new, Queue.new
+      allow(Coplan::Broadcaster).to receive(:replace_plan_content) do
+        ready << ActiveRecord::Base.connection.transaction_open?
+        release.pop
+      end
+      worker = Thread.new do
+        ActiveRecord::Base.connection_pool.with_connection do
+          if outer_transaction
+            ActiveRecord::Base.transaction { replace_content }
+          else
+            replace_content
+          end
+        end
+      end
+      rendering_in_transaction = Timeout.timeout(10) { ready.pop }
+      connection = ActiveRecord::Base.connection
+      original_timeout = connection.select_value("SELECT @@innodb_lock_wait_timeout")
+      connection.execute("SET SESSION innodb_lock_wait_timeout = 1")
+      failures = {}
+      {
+        authentication: -> { Coplan::ApiToken.authenticate(@raw_token) },
+        receipt: -> { Coplan::PlanRead.record!(plan: @plan.reload, reader_type: "api_token", reader_id: @token.id, revision: @plan.current_revision) },
+        create: -> { Coplan::Plans::Create.call(content: "# Sibling trial\n\nReady", user: @user) }
+      }.each do |name, operation|
+        operation.call
+      rescue ActiveRecord::LockWaitTimeout => error
+        failures[name] = error.class.name
+      end
+      release << true
+      expect(worker.join(10)).to be_present
+      worker.value
+
+      expect(failures).to eq({})
+      expect(rendering_in_transaction).to be(false)
+      expect(@plan.reload.current_revision).to eq(2)
+      expect(Coplan::PlanRead.revision_for(plan: @plan, reader_type: "api_token", reader_id: @token.id)).to eq(2)
+    ensure
+      connection.execute("SET SESSION innodb_lock_wait_timeout = #{Integer(original_timeout)}") if original_timeout
+      release << true if release
+      if worker
+        worker.kill if worker.alive?
+        worker.join
+      end
+    end
+  end
+
+  it "keeps the committed version successful when reader rendering fails" do
+    error = RuntimeError.new("Reader render unavailable")
+    allow(Coplan::Broadcaster).to receive(:replace_plan_content).and_raise(error)
+    expect(Rails.error).to receive(:report).with(error)
+
+    result = replace_content
+
+    expect(result[:version].revision).to eq(2)
+    expect(@plan.reload.current_content).to eq("# Lock trial\n\nUpdated Café 雪")
+  end
+
+  it "does not render an update for a write rolled back by its caller" do
+    expect(Coplan::Broadcaster).not_to receive(:replace_plan_content)
+    ActiveRecord::Base.transaction do
+      replace_content
+      raise ActiveRecord::Rollback
+    end
+    expect(@plan.reload.current_revision).to eq(1)
+    expect(@plan.plan_versions.count).to eq(1)
+  end
+end

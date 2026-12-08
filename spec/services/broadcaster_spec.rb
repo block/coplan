@@ -13,6 +13,27 @@ RSpec.describe Coplan::Broadcaster do
     p
   end
 
+  describe ".replace_plan_after_commit" do
+    it "still delivers content if the header broadcast fails" do
+      current = plan
+      error = RuntimeError.new("Header unavailable")
+      allow(described_class).to receive(:replace_to).and_raise(error)
+      expect(Rails.error).to receive(:report).with(error)
+      expect(described_class).to receive(:replace_plan_content).with(current, changed_sections: nil)
+      described_class.replace_plan_after_commit(current)
+    end
+
+    it "skips a version superseded before the outer transaction commits" do
+      current = plan
+      expect(described_class).not_to receive(:replace_plan_content)
+      ActiveRecord::Base.transaction(requires_new: true) do
+        described_class.replace_plan_after_commit(current)
+        newer = create(:plan_version, plan: current, revision: 2)
+        current.update!(current_plan_version: newer, current_revision: 2)
+      end
+    end
+  end
+
   it "uses the configured locale on a single-language host" do
     thread = create(:comment_thread, plan: plan)
     comment = create(:comment, comment_thread: thread, author_id: author.id, created_at: 2.days.ago)
