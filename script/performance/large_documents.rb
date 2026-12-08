@@ -56,6 +56,30 @@ module LargeDocumentPerformance
     { samples: samples, failures: failures }
   end
 
+  def self.source_targets
+    failures = []
+    samples = [ 1_000, 4_000 ].map do |count|
+      # One leading non-ASCII character makes repeated full-source character
+      # slices scan the prefix again even when all subsequent cells are ASCII.
+      source = "é\n\n| Name | Note |\n|---|---|\n" + ("| task | " + "review " * 12 + "|\n") * count
+      html = Commonmarker.to_html(source, options: { render: { sourcepos: true } }, plugins: { syntax_highlighter: nil })
+      runs = Array.new(SAMPLES) do
+        doc = Nokogiri::HTML.fragment(html)
+        measure { Coplan::Plans::SourceTargets.new(source).annotate(doc) }
+      end
+      targets = runs.last.first.css("[data-source-target]").map { |node| JSON.parse(node["data-source-target"]) }
+      exact = targets.length == (count + 1) * 2 && targets.all? do |target|
+        target["text"] == source[target["start"]...target["end"]] &&
+          Coplan::Plans::SourceTargets.resolve(target["token"], source)&.slice("start", "end") == target.slice("start", "end")
+      end
+      failures << "source targets lost cells, Unicode ranges, or valid signatures" unless exact
+      { rows: count, median_cpu_seconds: median(runs.map { |_, metrics| metrics.fetch(:cpu_seconds) }) }
+    end
+    ratio = samples.last.fetch(:median_cpu_seconds) / samples.first.fetch(:median_cpu_seconds)
+    failures << "source targets: 4x input used #{ratio.round(2)}x CPU (budget 7x)" if ratio > 7
+    { samples: samples, failures: failures }
+  end
+
   def self.run(large: false, &on_progress)
     report = { status: "running", ruby: RUBY_DESCRIPTION, samples: SAMPLES, extraction: {}, rendering: {}, failures: [] }
     checkpoint = lambda do |workload|
@@ -155,6 +179,9 @@ module LargeDocumentPerformance
     checkpoint.call("table wrapping scaling")
     report[:table_wrapping] = table_wrapping(helper)
     report[:failures].concat(report[:table_wrapping].fetch(:failures))
+    checkpoint.call("source target scaling")
+    report[:source_targets] = source_targets
+    report[:failures].concat(report[:source_targets].fetch(:failures))
     if large
       checkpoint.call("extract multi-million-character document")
       text = source(48_000, unicode: true)
