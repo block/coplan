@@ -14,8 +14,18 @@ export function checkpointDraft(key, raw) {
 
 function removeCheckpoint(key, expectedRaw) {
   try {
-    if (expectedRaw === undefined || localStorage.getItem(key) === expectedRaw) localStorage.removeItem(key)
+    if (canRemove(localStorage.getItem(key), expectedRaw)) localStorage.removeItem(key)
   } catch {}
+}
+
+export function draftTimestamp(raw) {
+  try { return JSON.parse(raw)?.savedAt || 0 } catch { return 0 }
+}
+
+// Recovery selects the newest backend copy. Clearing that snapshot must also
+// retire older copies it shadowed, but must preserve a newer or ambiguous peer.
+function canRemove(raw, expectedRaw) {
+  return raw == null || expectedRaw === undefined || raw === expectedRaw || draftTimestamp(raw) < draftTimestamp(expectedRaw)
 }
 
 function openDatabase() {
@@ -99,7 +109,7 @@ export function removeDraft(key, expectedRaw) {
     await transact("readwrite", store => {
       const request = store.get(key)
       request.onsuccess = () => {
-        if (expectedRaw === undefined || request.result === expectedRaw) store.delete(key)
+        if (canRemove(request.result, expectedRaw)) store.delete(key)
       }
       return request
     })
@@ -121,10 +131,7 @@ export async function draftEntries(prefix, { strict = false } = {}) {
         const cursor = request.result
         if (!cursor) return
         const local = entries.get(cursor.key)
-        let localTime = 0, storedTime = 0
-        try { localTime = JSON.parse(local)?.savedAt || 0 } catch {}
-        try { storedTime = JSON.parse(cursor.value)?.savedAt || 0 } catch {}
-        if (!local || storedTime >= localTime) entries.set(cursor.key, cursor.value)
+        if (!local || draftTimestamp(cursor.value) >= draftTimestamp(local)) entries.set(cursor.key, cursor.value)
         cursor.continue()
       }
       return request

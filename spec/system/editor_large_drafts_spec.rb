@@ -68,6 +68,82 @@ RSpec.describe "Large editor draft backups", type: :system do
     expect(result).to eq("matches" => true, "cleared" => true)
   end
 
+  it "clears older copies shadowed by a recovered snapshot in either backend" do
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[0];
+      (async () => {
+        const storage = await import("coplan/draft_storage");
+        const key = "coplan-test-shadowed-" + crypto.randomUUID();
+        const old = JSON.stringify({content: "Older", savedAt: 1});
+        const recovered = JSON.stringify({content: "Recovered", savedAt: 2});
+        const newer = JSON.stringify({content: "Newer peer", savedAt: 3});
+        const empty = [];
+        for (const [stored, checkpoint] of [[old, recovered], [recovered, old]]) {
+          await storage.writeDraft(key, stored);
+          localStorage.setItem(key, checkpoint);
+          const chosen = (await storage.draftEntries(key))[0];
+          if (chosen.raw !== recovered) throw new Error("Wrong recovered copy");
+          await storage.removeDraft(key, chosen.raw);
+          empty.push((await storage.draftEntries(key)).length === 0);
+        }
+        await storage.writeDraft(key, old);
+        localStorage.setItem(key, newer);
+        await storage.removeDraft(key, recovered);
+        const preserved = (await storage.draftEntries(key))[0]?.raw === newer;
+        await storage.removeDraft(key);
+        done({empty, preserved});
+      })().catch(error => done({error: error.stack}));
+    JS
+    expect(result).to eq("empty" => [ true, true ], "preserved" => true)
+  end
+
+  it "suspends autosave while a recovered new draft is being discarded", browser_sync: :manual do
+    visit new_plan_path
+    expect(page).to have_css('[aria-label="Document body"]', wait: 20)
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[0];
+      (async () => {
+        const controller = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("form.document-editor"), "coplan--editor");
+        controller.updateEditors("# Unwanted recovery\\n\\nUnsaved text.");
+        controller.textareaTarget.value = "# Unwanted recovery\\n\\nUnsaved text.";
+        controller.inputOrigins.record(controller.textareaTarget.value, "human");
+        await controller.persistDraft();
+        const original = IDBDatabase.prototype.transaction;
+        let holding = true, entered, requests = 0;
+        const started = new Promise(resolve => entered = resolve);
+        IDBDatabase.prototype.transaction = function(...args) {
+          const transaction = original.apply(this, args);
+          if (holding && args[1] === "readwrite") {
+            entered();
+            const keepAlive = () => {
+              transaction.objectStore("drafts").get(controller.draftKey()).onsuccess = () => { if (holding) keepAlive() };
+            };
+            keepAlive();
+          }
+          return transaction;
+        };
+        const request = controller.request;
+        controller.request = async () => { requests++; throw new Error("Unexpected save while discarding") };
+        controller.refresh = async () => {};
+        try {
+          controller.scheduleSave(25);
+          const discarding = controller.discardDraft();
+          await started;
+          // Also try a queued retry/manual save while cleanup is pending.
+          controller.scheduleSave(25);
+          await new Promise(resolve => setTimeout(resolve, 75));
+          await controller.flush(true);
+          holding = false;
+          await discarding;
+          done({requests, reverted: controller.textareaTarget.value === controller.base.content,
+            idle: !controller.discarding && !controller.element.inert});
+        } finally { holding = false; IDBDatabase.prototype.transaction = original; controller.request = request }
+      })().catch(error => done({error: error.stack}));
+    JS
+    expect(result).to eq("requests" => 0, "reverted" => true, "idle" => true)
+    expect(author.created_plans.where(title: "Unwanted recovery")).not_to exist
+  end
+
   it "retains the latest synchronous checkpoint when asynchronous backups cannot finish" do
     result = page.evaluate_async_script(<<~JS)
       const done = arguments[0];
@@ -302,7 +378,9 @@ RSpec.describe "Large editor draft backups", type: :system do
           const raw = JSON.stringify({...controller.base, content: "Discarded copy", base: controller.base, savedAt: Date.now()});
           const recovered = {key: controller.draftPrefix() + "discarded-copy", raw};
           const legacy = {key: `coplan-editor-draft-${controller.planIdValue}`, raw};
-          await storage.writeDraft(recovered.key, raw);
+          const older = JSON.stringify({...JSON.parse(raw), content: "Older shadowed copy", savedAt: JSON.parse(raw).savedAt - 1});
+          await storage.writeDraft(recovered.key, older);
+          localStorage.setItem(recovered.key, raw);
           await storage.writeDraft(legacy.key, raw);
           controller.recoveredDraft = recovered;
           controller.legacySource = legacy;
