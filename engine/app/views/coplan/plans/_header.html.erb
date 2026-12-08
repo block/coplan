@@ -6,7 +6,7 @@
     masthead's side column next to this, never inside it. The location
     link is safe here: a plan lives in one place, the same for everyone. %>
 <% placement = local_assigns.fetch(:placement) { plan.placement } %>
-<div class="plan-meta" id="plan-header">
+<div class="plan-meta" id="plan-header" data-plan-revision="<%= plan.current_revision %>" data-plan-updated-at="<%= plan.updated_at.utc.iso8601(6) %>">
   <%= plan_type_icon(plan) %>
   <div class="page-header__byline text-sm text-muted">
     <%= user_avatar(plan.created_by_user) %> <%= profile_link(plan.created_by_user) %> <%= render "coplan/plans/version_label", plan: plan %>

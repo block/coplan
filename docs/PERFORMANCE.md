@@ -171,12 +171,13 @@ the page attempts a final synchronous checkpoint and retains the unsaved-changes
 prompt: a forced shutdown can still lose a large pending backup that exceeds
 localStorage's quota. Do not describe queued writes as durable.
 
-Discard intent survives a failed deletion, including across tabs, and cleanup
-retries when storage recovers. Recovered copies are identified by digest so an
+Retirement of saved or discarded backups survives a failed deletion, including
+across tabs, and cleanup retries when storage recovers. Recovered copies are identified by digest so an
 explicit discard preserves another tab's newer backup. Coalescing releases
 superseded payloads as well as avoiding redundant writes; a browser garbage-
 collection check bounds the retained snapshots while storage is stalled.
-Discard suspends autosave and retires older copies in both storage backends.
+Discard suspends autosave and lifecycle backups, and retires older copies in
+both storage backends.
 Newer or ambiguously ordered copies are preserved.
 The backup tests cover large payloads, legacy
 recovery, ordered cleanup, newer draft preservation, pending writes at shutdown,
@@ -184,4 +185,7 @@ and storage failure alongside server saves and conflicts.
 
 `spec/system/document_delivery_order_spec.rb` delivers revision updates out of
 order and verifies that the header, document body, and signed discussion anchors
-all retain the newer revision. This protects rendering outside the write lock.
+all retain the newer revision. It also delivers a delayed content header after
+a visibility change and checks that sharing metadata remains current. Standard
+replacement actions remain readable by tabs opened before deployment. These
+checks protect rendering outside the write lock.

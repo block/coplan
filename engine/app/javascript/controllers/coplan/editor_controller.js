@@ -553,10 +553,10 @@ export default class extends Controller {
   }
   beforeUnload(event) {
     if (!this.active || (!this.dirty() && !this.richEditor?.uploading)) return
-    this.persistDraft()
+    if (!this.discarding) this.persistDraft()
     // A queued IndexedDB write is not durable yet. Try a final synchronous
     // copy; the unsaved-changes prompt remains when storage cannot fit it.
-    if (this.base && this.dirty()) checkpointDraft(this.draftKey(), this.draftSnapshot())
+    if (!this.discarding && this.base && this.dirty()) checkpointDraft(this.draftKey(), this.draftSnapshot())
     event.preventDefault()
     event.returnValue = ""
   }
@@ -623,7 +623,7 @@ export default class extends Controller {
     else this.navigate(() => event.detail.url)
   }
   async leaveWithDraft(url) {
-    if (this.navigating) return
+    if (this.navigating || this.discarding) return
     this.navigating = true
     this.element.inert = true
     try {
@@ -634,6 +634,7 @@ export default class extends Controller {
         if (!this.active) return
         // Remote reconciliation can change the draft while storage is busy.
         if (generation !== this.backupGeneration) continue
+        if (this.discarding) return
         if (!backedUp && !checkpointDraft(this.draftKey(), this.draftSnapshot())) return
         this.leaving = true
         window.Turbo.visit(url)
@@ -1112,11 +1113,16 @@ export default class extends Controller {
     const expected = marker.startsWith("{") ? JSON.parse(marker) : { digest: marker, savedAt: 0 }
     return draftTimestamp(raw) < expected.savedAt || await draftDigest(raw) === expected.digest
   }
+  async draftRetirement(raw) {
+    return JSON.stringify({ digest: await draftDigest(raw), savedAt: draftTimestamp(raw) })
+  }
   async discardTrackedDrafts(requested = []) {
     const discarded = this.discardedDrafts()
+    const snapshots = new Map()
     for (const item of requested) {
-      const {key, raw} = typeof item === "string" ? {key: item} : item
-      discarded.set(key, raw === undefined ? "1" : JSON.stringify({ digest: await draftDigest(raw), savedAt: draftTimestamp(raw) }))
+      const {key, raw, retirement} = typeof item === "string" ? {key: item} : item
+      discarded.set(key, raw === undefined ? "1" : retirement || await this.draftRetirement(raw))
+      if (raw !== undefined) snapshots.set(key, raw)
     }
     if (!discarded.size) return
     this.pendingDiscards = discarded
@@ -1140,6 +1146,7 @@ export default class extends Controller {
     const entries = [...discarded]
     const results = await Promise.allSettled(entries.map(async ([key, digest]) => {
       if (digest === "1") return removeDraft(key)
+      if (snapshots.has(key)) return removeDraft(key, snapshots.get(key))
       const stored = (await draftEntries(key, { strict: true })).find(item => item.key === key)
       if (stored && await this.isDiscardedDraft(stored.raw, digest)) await removeDraft(key, stored.raw)
     }))
@@ -1155,7 +1162,7 @@ export default class extends Controller {
     return JSON.stringify({ ...this.snapshot(), inputOrigins: this.inputOrigins?.draft(), creationInputSources: this.creationInputSources, revision: this.base.revision, base: this.base, creationKey: this.creationKey, creationSnapshot: this.creationSnapshot, reviewRequired: !!this.blocked, legacySource: this.legacySource, savedAt: Date.now() })
   }
   async persistDraft() {
-    if (!this.base) return
+    if (!this.base || this.discarding) return false
     const generation = this.backupGeneration = (this.backupGeneration || 0) + 1
     try {
       if (this.dirty() || this.blocked) {
@@ -1192,7 +1199,7 @@ export default class extends Controller {
         try { raw = localStorage.getItem(key) } catch {}
         try { data = JSON.parse(raw) } catch {}
         if (!await this.isDiscardedDraft(raw, discarded.get(key)) && typeof data?.content === "string" && Number.isInteger(data.revision)) {
-          this.legacyDraft = { key, raw, data }
+          this.legacyDraft = { key, raw, data, retirement: await this.draftRetirement(raw) }
           this.legacyDraftNoticeTarget.hidden = false
         }
       }
@@ -1205,6 +1212,8 @@ export default class extends Controller {
       if (!this.active) return
       const saved = candidates.find(item => item.key === this.draftKey()) || candidates.find(({ data }) => data.reviewRequired || data.content !== this.base.content || data.title !== this.base.title || data.tags !== this.base.tags)
       if (!saved) return
+      saved.retirement = await this.draftRetirement(saved.raw)
+      if (!this.active) return
       this.recoveredDraft = saved
       const draft = saved.data
       this.creationKey = draft.creationKey ?? this.creationKey
@@ -1216,7 +1225,7 @@ export default class extends Controller {
       this.element.querySelector('[name="plan[tag_names]"]').value = draft.tags ?? this.base.tags
       this.draftNoticeTarget.hidden = false
       if (draft.legacySource?.key === `coplan-editor-draft-${this.planIdValue}`) {
-        this.legacySource = draft.legacySource
+        this.legacySource = { ...draft.legacySource, retirement: await this.draftRetirement(draft.legacySource.raw) }
         this.legacyDraftNoticeTarget.hidden = true
       }
       if (draft.reviewRequired) { this.blocked = true; this.fail(t("coplan.client.editor.recovered_draft_review")) }
@@ -1270,7 +1279,7 @@ export default class extends Controller {
       const latest = this.pendingRemote || this.base
       this.base = { ...latest }
       this.applyBase()
-      this.legacySource = { key: this.legacyDraft.key, raw: this.legacyDraft.raw }
+      this.legacySource = { key: this.legacyDraft.key, raw: this.legacyDraft.raw, retirement: this.legacyDraft.retirement }
       this.recoveredDraft = null
       this.updateEditors(this.legacyDraft.data.content)
       this.inputOrigins?.record(this.legacyDraft.data.content, "unknown")
@@ -1290,14 +1299,12 @@ export default class extends Controller {
     this.backupError = false
     if (this.active) this.backupNoticeTarget.hidden = true
     const drafts = [{ key }, ...[recovered, legacy].filter(Boolean)]
-    let results
-    if (discard) {
-      await this.discardTrackedDrafts(drafts)
-      results = drafts.map(draft => ({status: this.discardedDraftKeys().includes(draft.key) ? "rejected" : "fulfilled"}))
-    } else {
-      results = await Promise.allSettled(drafts.map(draft => removeDraft(draft.key, draft.raw)))
-      await this.discardTrackedDrafts()
-    }
+    // Retire the owned slot synchronously and give later edits a fresh slot.
+    // Recovered copies already carry their digest, computed when read, so
+    // acknowledgement records retirement before any asynchronous deletion.
+    this.token = crypto.randomUUID()
+    await this.discardTrackedDrafts(drafts)
+    const results = drafts.map(draft => ({status: this.discardedDraftKeys().includes(draft.key) ? "rejected" : "fulfilled"}))
     // A newer backup owns its session tracking. Failed save cleanups retain
     // recovery references; explicit discards retry from their persisted digests.
     if (generation !== this.backupGeneration) return

@@ -23,6 +23,16 @@ RSpec.describe Coplan::Broadcaster do
       described_class.replace_plan_after_commit(current)
     end
 
+    it "uses stream actions understood by already-open readers" do
+      current = plan
+      payloads = []
+      allow(Turbo::StreamsChannel).to receive(:broadcast_stream_to) { |*, content:| payloads << content.to_s }
+      described_class.replace_plan_after_commit(current)
+      actions = Nokogiri::HTML.fragment(payloads.join).css("turbo-stream").map { |stream| stream["action"] }
+      expect(actions).to include("replace", "coplan-replace-if-clean")
+      expect(actions - %w[replace coplan-replace-if-clean]).to be_empty
+    end
+
     it "skips a version superseded before the outer transaction commits" do
       current = plan
       expect(described_class).not_to receive(:replace_plan_content)
@@ -164,7 +174,7 @@ RSpec.describe Coplan::Broadcaster do
       expect(payloads.size).to eq(2)
       updates = Nokogiri::HTML.fragment(payloads.last).css("turbo-stream")
       expect(updates.map { |update| update["target"] }).to match_array(threads.map { |thread| ActionView::RecordIdentifier.dom_id(thread) })
-      expect(updates.map { |update| update["action"] }).to all(eq("coplan-replace-at-revision"))
+      expect(updates.map { |update| update["action"] }).to all(eq("replace"))
       expect(updates.map { |update| update["data-revision"] }).to all(eq(plan.current_revision.to_s))
       threads.each do |thread|
         expect(payloads.last).to include(%(data-thread-id="#{thread.id}"))
