@@ -19,8 +19,10 @@ module Coplan
           begin
             each_ui_stream(committed) do |stream|
               html = render(partial: "coplan/plans/header", locals: { plan: committed })
-              custom_action_to(stream, action: "replace", target: "plan-header", html: html,
-                attrs: { "data-revision" => committed.current_revision })
+              publish_current(committed, metadata: true) do
+                custom_action_to(stream, action: "replace", target: "plan-header", html: html,
+                  attrs: { "data-revision" => committed.current_revision })
+              end
             end
           rescue StandardError => error
             Rails.error.report(error)
@@ -44,6 +46,14 @@ module Coplan
       end
 
       def replace_to(streamable, target:, html: nil, partial: nil, locals: {})
+        if target == "plan-header" && partial == "coplan/plans/header"
+          plan = locals.fetch(:plan).reload
+          return broadcast_html(streamable, html: nil, partial: partial, locals: locals) do |stream, markup|
+            publish_current(plan, metadata: true) do
+              Turbo::StreamsChannel.broadcast_replace_to(stream, target: target, html: markup)
+            end
+          end
+        end
         broadcast_html(streamable, html:, partial:, locals:) do |stream, markup|
           Turbo::StreamsChannel.broadcast_replace_to(stream, target: target, html: markup)
         end
@@ -101,11 +111,6 @@ module Coplan
         version = plan.current_plan_version
         changes = section_update_changes(plan, changed_sections) if version
         source_projection = nil
-        # Anchor ranges move with prose. Load their projection once, then render
-        # the discussion controls in the same locale as each document update.
-        threads = plan.comment_threads.where.not(anchor_kind: nil).with_kept_comments
-          .includes({ comments: { reactions: :user } }, :created_by_user).to_a
-
         each_ui_stream(plan) do |stream|
           html = render(partial: "coplan/plans/content_body", locals: { plan: plan })
           if version
@@ -116,13 +121,26 @@ module Coplan
             source_projection ||= source_edits(version).to_json
             attrs["data-source-edits"] = source_projection
           end
-          custom_action_to(stream, action: "coplan-replace-if-clean", target: "plan-content-body", html: html, attrs: attrs)
-          updates = threads.map do |thread|
+          body_html = html
+          # Discussion lifecycle changes can commit during the expensive body
+          # render. Read their current state only after that work is complete.
+          threads = plan.comment_threads.where.not(anchor_kind: nil).with_kept_comments
+            .includes({ comments: { reactions: :user } }, :created_by_user).to_a
+          updates = threads.to_h do |thread|
             target = ERB::Util.html_escape(ActionView::RecordIdentifier.dom_id(thread))
             html = render(partial: "coplan/comment_threads/thread_popover", locals: { plan: plan, thread: thread })
-            %(<turbo-stream action="replace" target="#{target}" data-revision="#{plan.current_revision}"><template>#{html}</template></turbo-stream>)
+            [ thread.id, %(<turbo-stream action="replace" target="#{target}" data-revision="#{plan.current_revision}"><template>#{html}</template></turbo-stream>) ]
           end
-          Turbo::StreamsChannel.broadcast_stream_to(stream, content: updates.join.html_safe) if updates.any?
+          publish_current(plan) do
+            # Hold locks only for validation and publication, never rendering.
+            # This also orders delivery for readers running predeployment JS.
+            current_threads = CommentThread.where(id: threads.map(&:id)).order(:id).lock.index_by(&:id)
+            current_updates = threads.filter_map do |thread|
+              updates[thread.id] if current_threads[thread.id]&.updated_at == thread.updated_at
+            end
+            custom_action_to(stream, action: "coplan-replace-if-clean", target: "plan-content-body", html: body_html, attrs: attrs)
+            Turbo::StreamsChannel.broadcast_stream_to(stream, content: current_updates.join.html_safe) if current_updates.any?
+          end
         end
       end
 
@@ -173,6 +191,19 @@ module Coplan
       end
 
       private
+
+      # Rendering a superseded snapshot is harmless; publishing it is not.
+      # Serialize just the short publication step with content and metadata
+      # writers so even clients without freshness guards see ordered updates.
+      def publish_current(plan, metadata: false)
+        Plan.transaction do
+          current = Plan.lock.find_by(id: plan.id)
+          next unless current && current.current_revision == plan.current_revision
+          next if metadata && current.updated_at.utc.iso8601(6) != plan.updated_at.utc.iso8601(6)
+
+          yield
+        end
+      end
 
       def broadcast_html(streamable, html:, partial:, locals:)
         return yield(streamable, html) if html

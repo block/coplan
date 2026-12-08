@@ -20,5 +20,6 @@ Gem::Specification.new do |spec|
     spec.extensions = [ "ruby/extconf.rb" ]
     spec.add_dependency "rb_sys", "~> 0.9.130"
   end
+  spec.add_dependency "commonmarker", "= 2.6.3"
   spec.require_paths = [ "lib" ]
 end

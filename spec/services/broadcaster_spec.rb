@@ -23,6 +23,48 @@ RSpec.describe Coplan::Broadcaster do
       described_class.replace_plan_after_commit(current)
     end
 
+    it "does not publish an obsolete render to readers without client ordering guards" do
+      current = plan
+      newer = create(:plan_version, plan: current, revision: 2)
+      payloads = []
+      allow(Turbo::StreamsChannel).to receive(:broadcast_stream_to) { |*, content:| payloads << content.to_s }
+      allow(described_class).to receive(:render).and_wrap_original do |original, **options|
+        html = original.call(**options)
+        Coplan::Plan.find(current.id).update!(current_plan_version: newer, current_revision: 2)
+        html
+      end
+      described_class.replace_plan_after_commit(current)
+      expect(payloads).to be_empty
+    end
+
+    it "reloads content revisions when rendering a metadata-only header change" do
+      current = plan
+      newer = create(:plan_version, plan: current, revision: 2)
+      Coplan::Plan.find(current.id).update!(current_plan_version: newer, current_revision: 2)
+      current.update!(visibility: "published")
+      payloads = []
+      allow(Turbo::StreamsChannel).to receive(:broadcast_stream_to) { |*, content:| payloads << content.to_s }
+      described_class.replace_to(current, target: "plan-header", partial: "coplan/plans/header", locals: { plan: current })
+      expect(payloads.join).to include('data-plan-revision="2"', 'data-visibility="published"')
+    end
+
+    it "does not restore discussion state captured before a slow body render" do
+      current = plan
+      thread = create(:comment_thread, plan: current, anchor_text: "Some content", anchor_kind: "table_cell", anchor_revision: 1)
+      create(:comment, comment_thread: thread, author_id: author.id)
+      payloads = []
+      allow(Turbo::StreamsChannel).to receive(:broadcast_stream_to) { |*, content:| payloads << content.to_s }
+      allow(described_class).to receive(:render).and_wrap_original do |original, **options|
+        html = original.call(**options)
+        thread.update!(status: "resolved") if options[:partial] == "coplan/plans/content_body"
+        html
+      end
+      described_class.replace_plan_after_commit(current)
+      updates = Nokogiri::HTML.fragment(payloads.join).css("[data-thread-id]")
+      expect(updates).not_to be_empty
+      expect(updates.map { |node| node["data-thread-status"] }).to all(eq("resolved"))
+    end
+
     it "uses stream actions understood by already-open readers" do
       current = plan
       payloads = []

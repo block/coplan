@@ -13,19 +13,29 @@ export function checkpointDraft(key, raw) {
 }
 
 function removeCheckpoint(key, expectedRaw) {
-  try {
-    if (canRemove(localStorage.getItem(key), expectedRaw)) localStorage.removeItem(key)
-  } catch {}
+  if (canRemove(localStorage.getItem(key), expectedRaw)) localStorage.removeItem(key)
 }
 
 export function draftTimestamp(raw) {
   try { return JSON.parse(raw)?.savedAt || 0 } catch { return 0 }
 }
 
-// Recovery selects the newest backend copy. Clearing that snapshot must also
-// retire older copies it shadowed, but must preserve a newer or ambiguous peer.
+// Only a single writer's sequence establishes ordering. Wall clocks can move
+// backwards or have reduced precision; ambiguous legacy copies must survive.
+export function draftOrder(raw) {
+  try { return JSON.parse(raw)?.backupOrder } catch { return null }
+}
+export function compareDrafts(left, right) {
+  if (left === right) return 0
+  const a = draftOrder(left), b = draftOrder(right)
+  if (typeof a?.writer !== "string" || a.writer !== b?.writer ||
+      !Number.isSafeInteger(a.sequence) || !Number.isSafeInteger(b.sequence) || a.sequence === b.sequence) return null
+  return a.sequence > b.sequence ? 1 : -1
+}
 function canRemove(raw, expectedRaw) {
-  return raw == null || expectedRaw === undefined || raw === expectedRaw || draftTimestamp(raw) < draftTimestamp(expectedRaw)
+  if (raw == null || expectedRaw === undefined) return true
+  const order = compareDrafts(raw, expectedRaw)
+  return order !== null && order <= 0
 }
 
 function openDatabase() {
@@ -91,7 +101,9 @@ export function writeDraft(key, raw) {
   if (raw.length <= CHECKPOINT_LIMIT) checkpointDraft(key, raw)
   return enqueue(key, async () => {
     await transact("readwrite", store => store.put(raw, key))
-    removeCheckpoint(key, raw)
+    // The committed IndexedDB copy is durable even if redundant-checkpoint
+    // cleanup fails. Explicit retirement, below, must report that failure.
+    try { removeCheckpoint(key, raw) } catch {}
   }, true)
 }
 
@@ -102,7 +114,8 @@ export async function draftDigest(raw) {
 
 export function removeDraft(key, expectedRaw) {
   // Clear the checkpoint now, before a later write can install a newer one.
-  removeCheckpoint(key, expectedRaw)
+  let checkpointError
+  try { removeCheckpoint(key, expectedRaw) } catch (error) { checkpointError = error }
   return enqueue(key, async () => {
     // The read and conditional delete share a transaction: another tab's newer
     // backup must not be cleared by a save of the version we recovered earlier.
@@ -113,17 +126,21 @@ export function removeDraft(key, expectedRaw) {
       }
       return request
     })
+    if (checkpointError) throw checkpointError
   })
 }
 
 export async function draftEntries(prefix, { strict = false } = {}) {
   await Promise.allSettled([...writes.values()].map(entry => entry.promise))
   const entries = new Map()
+  const ambiguous = []
   try {
     for (const key of Object.keys(localStorage)) {
       if (key.startsWith(prefix)) entries.set(key, localStorage.getItem(key))
     }
-  } catch {}
+  } catch (error) {
+    if (strict) throw error
+  }
   try {
     await transact("readonly", store => {
       const request = store.openCursor(IDBKeyRange.bound(prefix, prefix + "\uffff"))
@@ -131,7 +148,12 @@ export async function draftEntries(prefix, { strict = false } = {}) {
         const cursor = request.result
         if (!cursor) return
         const local = entries.get(cursor.key)
-        if (!local || draftTimestamp(cursor.value) >= draftTimestamp(local)) entries.set(cursor.key, cursor.value)
+        if (local == null) entries.set(cursor.key, cursor.value)
+        else {
+          const order = compareDrafts(cursor.value, local)
+          if (order === null) ambiguous.push({key: cursor.key, raw: cursor.value, ambiguous: true})
+          else if (order >= 0) entries.set(cursor.key, cursor.value)
+        }
         cursor.continue()
       }
       return request
@@ -140,5 +162,6 @@ export async function draftEntries(prefix, { strict = false } = {}) {
     if (strict) throw error
     // Legacy localStorage drafts remain recoverable when IndexedDB is disabled.
   }
-  return [...entries].map(([key, raw]) => ({key, raw}))
+  const ambiguousKeys = new Set(ambiguous.map(item => item.key))
+  return [...entries].map(([key, raw]) => ({key, raw, ambiguous: ambiguousKeys.has(key)})).concat(ambiguous)
 }

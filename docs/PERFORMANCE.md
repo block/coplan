@@ -144,7 +144,9 @@ production memory separately before choosing a rollout capacity.
 
 The browser-save path still holds its outer document lock during preparation.
 Reader updates render after the outer transaction commits, so slow rendering
-does not retain plan and foreign-key locks. Delivery failures are reported without
+does not retain plan and foreign-key locks. A short transaction checks freshness
+and publishes the rendered result in order, including for older open tabs.
+Delivery failures are reported without
 failing a committed save. Rendering remains synchronous and still adds request
 latency. Treat total save latency and concurrent editing as separate acceptance
 criteria from snapshot speed.
@@ -178,7 +180,11 @@ superseded payloads as well as avoiding redundant writes; a browser garbage-
 collection check bounds the retained snapshots while storage is stalled.
 Discard suspends autosave and lifecycle backups, and retires older copies in
 both storage backends.
-Newer or ambiguously ordered copies are preserved.
+New backups carry a per-writer sequence, so clock changes and equal timestamps
+do not decide which copy can be deleted. Distinct legacy copies with unknown
+ordering remain recoverable and require review when found together. Cleanup
+retains retirement intent until both storage backends confirm deletion, and
+never creates markers for unused slots.
 The backup tests cover large payloads, legacy
 recovery, ordered cleanup, newer draft preservation, pending writes at shutdown,
 and storage failure alongside server saves and conflicts.
