@@ -1224,9 +1224,13 @@ export default class extends Controller {
       const saved = candidates.find(item => item.key === this.draftKey()) || candidates.find(({ data }) => data.reviewRequired || data.content !== this.base.content || data.title !== this.base.title || data.tags !== this.base.tags)
       if (!saved) return
       saved.retirement = await this.draftRetirement(saved.raw)
+      const draft = saved.data
+      // Finish asynchronous preparation before exposing any recovered content.
+      // Lifecycle backups must never see that content without its consent flag.
+      const legacySource = draft.legacySource?.key === `coplan-editor-draft-${this.planIdValue}` ?
+        { ...draft.legacySource, retirement: await this.draftRetirement(draft.legacySource.raw) } : null
       if (!this.active) return
       this.recoveredDraft = saved
-      const draft = saved.data
       this.creationKey = draft.creationKey ?? this.creationKey
       this.creationSnapshot = draft.creationSnapshot
       this.creationInputSources = draft.creationInputSources
@@ -1235,8 +1239,8 @@ export default class extends Controller {
       this.textareaTarget.value = draft.content
       this.element.querySelector('[name="plan[tag_names]"]').value = draft.tags ?? this.base.tags
       this.draftNoticeTarget.hidden = false
-      if (draft.legacySource?.key === `coplan-editor-draft-${this.planIdValue}`) {
-        this.legacySource = { ...draft.legacySource, retirement: await this.draftRetirement(draft.legacySource.raw) }
+      if (legacySource) {
+        this.legacySource = legacySource
         this.legacyDraftNoticeTarget.hidden = true
       }
       if (draft.reviewRequired) { this.blocked = true; this.fail(t("coplan.client.editor.recovered_draft_review")) }
