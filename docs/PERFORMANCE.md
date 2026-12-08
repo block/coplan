@@ -165,5 +165,17 @@ times are diagnostic, not machine-independent latency budgets.
 Draft backups include the document, its merge base, and authorship evidence.
 Together these can exceed localStorage's quota even when the document is only
 3 MB. New backups use IndexedDB; existing localStorage drafts remain recoverable.
-The backup tests cover large payloads, legacy recovery, ordered cleanup, newer
-draft preservation, and storage failure alongside server saves and conflicts.
+Small drafts also keep a synchronous checkpoint until the IndexedDB write
+commits. Navigation with an offline draft waits for a durable backup. Closing
+the page attempts a final synchronous checkpoint and retains the unsaved-changes
+prompt: a forced shutdown can still lose a large pending backup that exceeds
+localStorage's quota. Do not describe queued writes as durable.
+
+Discard intent survives a failed deletion, including across tabs, and cleanup
+retries when storage recovers. The backup tests cover large payloads, legacy
+recovery, ordered cleanup, newer draft preservation, pending writes at shutdown,
+and storage failure alongside server saves and conflicts.
+
+`spec/system/document_delivery_order_spec.rb` delivers revision updates out of
+order and verifies that the header, document body, and signed discussion anchors
+all retain the newer revision. This protects rendering outside the write lock.

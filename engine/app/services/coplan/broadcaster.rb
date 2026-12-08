@@ -17,7 +17,11 @@ module Coplan
           next unless committed && committed.current_plan_version_id == version_id
 
           begin
-            replace_to(committed, target: "plan-header", partial: "coplan/plans/header", locals: { plan: committed })
+            each_ui_stream(committed) do |stream|
+              html = render(partial: "coplan/plans/header", locals: { plan: committed })
+              custom_action_to(stream, action: "coplan-replace-at-revision", target: "plan-header", html: html,
+                attrs: { "data-revision" => committed.current_revision })
+            end
           rescue StandardError => error
             Rails.error.report(error)
           end
@@ -116,7 +120,7 @@ module Coplan
           updates = threads.map do |thread|
             target = ERB::Util.html_escape(ActionView::RecordIdentifier.dom_id(thread))
             html = render(partial: "coplan/comment_threads/thread_popover", locals: { plan: plan, thread: thread })
-            %(<turbo-stream action="replace" target="#{target}"><template>#{html}</template></turbo-stream>)
+            %(<turbo-stream action="coplan-replace-at-revision" target="#{target}" data-revision="#{plan.current_revision}"><template>#{html}</template></turbo-stream>)
           end
           Turbo::StreamsChannel.broadcast_stream_to(stream, content: updates.join.html_safe) if updates.any?
         end
