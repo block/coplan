@@ -79,8 +79,15 @@ function enqueue(key, action, coalesce = false) {
 
 export function writeDraft(key, raw) {
   if (raw.length <= CHECKPOINT_LIMIT) checkpointDraft(key, raw)
-  return enqueue(key, () => transact("readwrite", store => store.put(raw, key)), true)
-    .then(() => removeCheckpoint(key, raw))
+  return enqueue(key, async () => {
+    await transact("readwrite", store => store.put(raw, key))
+    removeCheckpoint(key, raw)
+  }, true)
+}
+
+export async function draftDigest(raw) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw))
+  return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("")
 }
 
 export function removeDraft(key, expectedRaw) {
@@ -99,7 +106,7 @@ export function removeDraft(key, expectedRaw) {
   })
 }
 
-export async function draftEntries(prefix) {
+export async function draftEntries(prefix, { strict = false } = {}) {
   await Promise.allSettled([...writes.values()].map(entry => entry.promise))
   const entries = new Map()
   try {
@@ -122,7 +129,8 @@ export async function draftEntries(prefix) {
       }
       return request
     })
-  } catch {
+  } catch (error) {
+    if (strict) throw error
     // Legacy localStorage drafts remain recoverable when IndexedDB is disabled.
   }
   return [...entries].map(([key, raw]) => ({key, raw}))
