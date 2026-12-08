@@ -22,9 +22,10 @@ module Coplan
   # browser sends (`Accept: text/html,application/xhtml+xml,…`) and what
   # Turbo Drive sends on navigation (`Accept: text/html, application/xhtml+xml`).
   # curl's default `Accept: */*`, an absent Accept header, or
-  # `Accept: text/markdown` all fall through to raw Markdown. An explicit
-  # format always wins over the Accept header: `.md` forces raw Markdown,
-  # and `.html` forces HTML (the setup page, for the primer).
+  # `Accept: text/markdown` all fall through to raw Markdown. For the primer
+  # and guides, an explicit format wins over the Accept header: `.md` serves
+  # raw Markdown, and `.html` serves HTML (the setup page, for the primer).
+  # The separate human-readable reference always serves HTML.
   class AgentInstructionsController < ApplicationController
     skip_before_action :authenticate_coplan_user!
     before_action :prepare_instructions
