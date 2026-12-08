@@ -72,6 +72,8 @@ export default class extends Controller {
 
     // Each edge moves half the width change, so the grip keeps up with the pointer.
     const width = this.clamp(this.drag.startWidth + 2 * (event.clientX - this.drag.startX))
+    if (width === null) return this.cancel(event)
+
     this.drag.changed ||= width !== Math.round(this.drag.startWidth)
     if (this.drag.changed) this.apply(width)
   }
@@ -80,6 +82,7 @@ export default class extends Controller {
     if (event.pointerId !== this.drag?.pointerId) return
 
     this.move(event)
+    if (!this.drag) return
     if (this.drag.changed) this.remember(this.clamp(this.element.getBoundingClientRect().width))
     this.endDrag()
   }
@@ -107,7 +110,8 @@ export default class extends Controller {
 
   adjust(event, delta) {
     event.preventDefault()
-    this.setWidth(this.clamp(this.element.getBoundingClientRect().width + delta))
+    const width = this.clamp(this.element.getBoundingClientRect().width + delta)
+    if (width !== null) this.setWidth(width)
   }
 
   reset(event) {
@@ -117,7 +121,11 @@ export default class extends Controller {
 
   clamp(width) {
     const style = getComputedStyle(this.element)
-    return Math.round(Math.min(parseFloat(style.maxWidth), Math.max(parseFloat(style.minWidth), width)))
+    const maximum = parseFloat(style.maxWidth)
+    const minimum = parseFloat(style.minWidth)
+    if (!Number.isFinite(maximum) || !Number.isFinite(minimum)) return null
+
+    return Math.round(Math.min(maximum, Math.max(minimum, width)))
   }
 
   setWidth(width) {

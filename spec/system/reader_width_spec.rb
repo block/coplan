@@ -112,6 +112,24 @@ RSpec.describe "Reading width", type: :system do
     expect(geometry(".plan-document")).to eq(base_width + 140)
   end
 
+  it "keeps the previous preference if the viewport gets too narrow during a drag" do
+    visit plan_page_path(plan)
+    drag_grip(50)
+    saved_width = geometry(".plan-document")
+
+    grip = find(".reader-width-grip", visible: :all)
+    browser = page.driver.browser
+    browser.action.move_to(grip.native).perform
+    expect(page).to have_css(".reader-width-grip[data-nearby]", visible: :all)
+    browser.action.click_and_hold.move_by(30, 0).perform
+    expect(geometry(".plan-document")).to be > saved_width
+
+    page.current_window.resize_to(1200, 900)
+    browser.action.move_to(find(".site-nav__brand").native).release.perform
+    page.current_window.resize_to(1800, 900)
+    expect(geometry(".plan-document")).to eq(saved_width)
+  end
+
   it "widens Neutral prose from its theme default and keeps the same preference in Classic" do
     author.update!(app_theme: "neutral")
     visit plan_page_path(plan)
