@@ -384,7 +384,7 @@ module Coplan
       elsif anchor_from_rendered_text
         # The same source bytes can become an HTML comment or link destination.
         # Verify this range is still rendered, even when another copy is visible.
-        raise Plans::TransformRange::Conflict unless rendered_selection_ranges(source).include?(range)
+        raise Plans::TransformRange::Conflict unless rendered_selection_at?(source, range)
       end
 
       self.anchor_start, self.anchor_end = range
@@ -433,6 +433,23 @@ module Coplan
           self.anchor_end = range[1]
         end
       end
+    end
+
+    def rendered_selection_at?(content, range)
+      ranges = rendered_selection_ranges(content)
+      return true if ranges.include?(range)
+      return false unless ranges == [ nil ] && find_all_occurrences(ContentRegions::Split.component_mask(content), anchor_text) == [ range ]
+
+      # A unique rendered quote may lack source positions. Check that changing
+      # a word at the exact range changes the rendered text, keeping markup intact.
+      word = anchor_text.match(/[[:alnum:]]+/)
+      return false unless word
+
+      marker = "CoplanSelection#{SecureRandom.hex(12)}"
+      probe = content.dup
+      probe[(range.first + word.begin(0))...(range.first + word.end(0))] = marker
+      rendered, = Plans::MarkdownTextExtractor.call(probe, source_spans: true, exclude_images: true)
+      rendered.include?(marker)
     end
 
     def rendered_selection_ranges(content)
