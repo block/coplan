@@ -1286,8 +1286,11 @@ export default class extends Controller {
       while (this.active) {
         while (this.busy || this.composing) { await this.whenIdle(); await this.whenCompositionEnds(); if (!this.active) return }
         const backup = this.persistDraft(), generation = this.backupGeneration
-        if (!await backup || !this.active) return
-        if (!this.busy && !this.composing && generation === this.backupGeneration) break
+        const backedUp = await backup
+        if (!this.active) return
+        if (this.busy || this.composing || generation !== this.backupGeneration) continue
+        if (!backedUp && !checkpointDraft(this.draftKey(), this.draftSnapshot())) return
+        break
       }
       this.token = crypto.randomUUID()
       this.ownedDraftWritten = false

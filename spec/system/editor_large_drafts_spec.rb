@@ -297,6 +297,34 @@ RSpec.describe "Large editor draft backups", type: :system do
     expect(result).to eq("markers" => 0, "unchanged" => true)
   end
 
+  it "opens a legacy draft after a durable small checkpoint when IndexedDB fails" do
+    result = page.evaluate_async_script(<<~'JS')
+      const done = arguments[0];
+      (async () => {
+        const controller = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("form.document-editor"), "coplan--editor");
+        const content = "# Current small draft\n\nUnsaved Café 雪";
+        controller.updateEditors(content);
+        controller.textareaTarget.value = content;
+        controller.inputOrigins.record(content, "human");
+        controller.blocked = true;
+        const legacy = "# Legacy\n\nOlder content";
+        controller.legacyDraft = {key: `coplan-editor-draft-${controller.planIdValue}`,
+          raw: JSON.stringify({content: legacy, revision: 1}), data: {content: legacy, revision: 1}};
+        const key = controller.draftKey();
+        const original = IDBDatabase.prototype.transaction;
+        try {
+          IDBDatabase.prototype.transaction = () => { throw new DOMException("Unavailable", "AbortError") };
+          await controller.reviewLegacyDraft({currentTarget: document.createElement("button")});
+          const backup = JSON.parse(localStorage.getItem(key));
+          done({opened: controller.richEditor.content() === legacy, preserved: backup?.content === content,
+            basePreserved: backup?.base.content === controller.base.content, requiresConsent: controller.blocked});
+        } finally { IDBDatabase.prototype.transaction = original; }
+      })().catch(error => done({failure: error.stack}));
+    JS
+    expect(result).to eq("opened" => true, "preserved" => true, "basePreserved" => true, "requiresConsent" => true)
+    expect(plan.reload.current_content).to eq("# Large backup\n\nSaved content")
+  end
+
   it "keeps current edits when backup fails before opening a legacy draft" do
     result = page.evaluate_async_script(<<~JS)
       const done = arguments[0];
@@ -310,10 +338,15 @@ RSpec.describe "Large editor draft backups", type: :system do
         controller.legacyDraft = {key: `coplan-editor-draft-${controller.planIdValue}`,
           raw: JSON.stringify({content: "Older legacy draft", revision: 1}), data: {content: "Older legacy draft", revision: 1}};
         const token = controller.token;
-        const original = IDBDatabase.prototype.transaction;
+        const original = IDBDatabase.prototype.transaction, originalSet = Storage.prototype.setItem;
+        Storage.prototype.setItem = function(key, value) {
+          if (key.startsWith("coplan-rich-draft-")) throw new DOMException("Full", "QuotaExceededError");
+          return originalSet.call(this, key, value);
+        };
         IDBDatabase.prototype.transaction = () => { throw new DOMException("Unavailable", "AbortError") };
         await controller.reviewLegacyDraft({currentTarget: document.createElement("button")});
         IDBDatabase.prototype.transaction = original;
+        Storage.prototype.setItem = originalSet;
         done({preserved: controller.richEditor.content() === content, sameSlot: controller.token === token, backupFailed: controller.backupError});
       })().catch(error => done({error: error.stack}));
     JS
