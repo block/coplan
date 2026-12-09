@@ -62,11 +62,16 @@ export default class extends Controller {
       const incomingRevision = parseInt(this.getAttribute("data-revision"), 10) || null
       const target = document.getElementById(targetId)
       if (!target) return
-      if (!acceptDeliveryRevision(incomingRevision)) return
 
       // If the local DOM is already at this revision (or newer), skip — this
       // tab is the one that issued the edit, no need to re-render.
       const currentRevision = parseInt(target.getAttribute("data-coplan--live-update-revision-value"), 10) || 0
+      // A delayed revision can still identify sections changed during a show.
+      // Merge that attribution into the newer queued body without replacing it.
+      const pendingRevision = target.__pendingDeckUpdate?.incomingRevision
+      const contributesQueuedAttribution = incomingRevision > currentRevision &&
+        incomingRevision < pendingRevision && target.querySelector(".deck--presenting")
+      if (!acceptDeliveryRevision(incomingRevision) && !contributesQueuedAttribution) return
       let changedKeys = []
       let sectionUpdate = null
       let sourceEdits = null
