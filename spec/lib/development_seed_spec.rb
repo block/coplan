@@ -10,7 +10,7 @@ RSpec.describe Coplan::DevelopmentSeed do
       favorites = own_document.created_by_user.plan_favorites
       expect(favorites.recently_viewed.pluck(:plan_id)).to eq([ other_document.id, own_document.id ])
       expect(other_document.library).not_to eq(own_document.library)
-      expect(seeded_plan("demo-library").current_content).to include("cross-library-favorites", "[Hampton's library](/hampton)")
+      expect(seeded_plan("demo-library").current_content).to include("cross-library-favorites", "[Favorites](/hampton/_/favorites)")
 
       described_class.call
       expect(favorites.count).to eq(2)

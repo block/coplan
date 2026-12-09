@@ -89,10 +89,6 @@ module Coplan
 
       @breadcrumbs = folder_ancestry(@folder)
       load_workspace_sidebar
-      if @library == current_user.library
-        no_store
-        @favorite_plans = PlanFavorite.plans_for(current_user)
-      end
       load_needs_attention
       @plan_types = PlanType.order(:name)
       @creation_plan_types = PlanType.creation_order(@plan_types)
@@ -698,9 +694,7 @@ module Coplan
     # from library_plans, so other users' private plans never leak
     # through counts (Plan.visible_to). Without a filter, archived plans
     # are opt-in and excluded (filtered_plans defaults to .active).
-    def load_workspace_sidebar
-      count_base = filtered_plans(library_plans, @filter)
-
+    def load_folder_navigation(count_base)
       direct_counts = apply_workspace_filters(count_base)
         .joins(:placement)
         .where(coplan_plan_placements: { library_id: @library.id })
@@ -718,7 +712,11 @@ module Coplan
       while node && @open_folder_ids.add?(node.id)
         node = @folders_by_id[node.parent_id]
       end
+    end
 
+    def load_workspace_sidebar
+      count_base = filtered_plans(library_plans, @filter)
+      load_folder_navigation(count_base)
       tag_base = count_base
       tag_base = tag_base.where(plan_type_id: params[:plan_type]) if params[:plan_type].present?
       tag_base = tag_base.where(updated_at: UPDATED_WINDOWS[@updated_window].ago..) if @updated_window

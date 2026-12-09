@@ -1,0 +1,49 @@
+<%# Drive-style breadcrumb: where you are in this library. Segments are
+    drop targets — drag a plan or folder onto one to move it up. %>
+<nav class="workspace-crumbs" aria-label="<%= t("coplan.library.folder_location") %>">
+  <%= link_to workspace_path(folder: nil),
+        class: "workspace-crumbs__crumb #{'workspace-crumbs__crumb--current' if @breadcrumbs.empty? && !@viewing_favorites}",
+        data: @viewing_favorites ? {} : {
+          folder_id: "",
+          action: "dragover->coplan--folder-dnd#dragOver dragleave->coplan--folder-dnd#dragLeave drop->coplan--folder-dnd#drop",
+        } do %>
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+    <%= workspace_root_label %>
+  <% end %>
+  <% @breadcrumbs.each_with_index do |crumb, i| %>
+    <svg class="workspace-crumbs__sep" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+    <% current = i == @breadcrumbs.size - 1 %>
+    <%= link_to crumb.name, workspace_path(folder: crumb.id),
+          class: "workspace-crumbs__crumb #{'workspace-crumbs__crumb--current' if current}",
+          aria: current ? { current: "location" } : {},
+          data: {
+            folder_id: crumb.id,
+            action: "dragover->coplan--folder-dnd#dragOver dragleave->coplan--folder-dnd#dragLeave drop->coplan--folder-dnd#drop",
+          } %>
+  <% end %>
+  <% if @viewing_favorites %>
+    <svg class="workspace-crumbs__sep" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+    <span class="workspace-crumbs__crumb workspace-crumbs__crumb--current" aria-current="location"><%= t("coplan.favorites.title") %></span>
+  <% end %>
+  <span class="workspace-crumbs__spacer"></span>
+  <% if @can_write && !@viewing_favorites %>
+    <span class="workspace-add" data-controller="coplan--menu">
+      <button type="button" class="btn btn--sm btn--icon workspace-add__trigger"
+              popovertarget="workspace-add-menu" data-coplan--menu-target="trigger"
+              aria-label="<%= t("coplan.library.add_plan_or_folder") %>" title="<%= t("coplan.library.add_plan_or_folder") %>">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+      <div id="workspace-add-menu" popover="auto" class="menu workspace-add__menu" data-coplan--menu-target="menu"
+           data-action="toggle->coplan--menu#reposition" role="menu" aria-label="<%= t("coplan.interface.add_to_folder") %>">
+        <button type="button" class="menu__item" role="menuitem" popovertarget="new-plan-modal" data-action="coplan--menu#close" autofocus>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>
+          <%= t("coplan.library.plan") %>
+        </button>
+        <button type="button" class="menu__item" role="menuitem" popovertarget="new-folder-modal" data-action="coplan--menu#close">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 10v6M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+          <%= t("coplan.library.folder") %>
+        </button>
+      </div>
+    </span>
+  <% end %>
+</nav>

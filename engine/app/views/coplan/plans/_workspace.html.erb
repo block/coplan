@@ -1,0 +1,45 @@
+<% use_coplan_client_messages(:workspace) %>
+<%# Turbo must not serve a cached snapshot of the workspace on back/forward:
+    the "since you last looked" strip and unread badges depend on what you
+    just read, so a restoration visit re-fetches.
+
+    Morph, not replace, for the refreshes broadcast below: a page you're
+    reading shouldn't blink, lose your scroll position, or close the popover
+    you just opened because someone else filed a document. %>
+<% content_for(:head) do %>
+  <meta name="turbo-cache-control" content="no-cache">
+  <meta name="turbo-refresh-method" content="morph">
+  <meta name="turbo-refresh-scroll" content="preserve">
+<% end %>
+
+<%# Live library. Anything that changes what this page shows — a document
+    arriving, moving, being retitled or hidden, a folder created or renamed
+    — tells the library, and this re-fetches. Per library rather than per
+    folder: a rename high in the tree changes every listing beneath it, so
+    a folder-grained stream would have to fan out to all of them.
+
+    Subscribed for readers too, not just the owner: a filter you're looking
+    at is as stale as one you could edit. %>
+<%= turbo_stream_from @library %>
+
+<%# No folder picker here: rows file via drag & drop, and the plan page's
+    toolbar (Save / Move to folder…) covers the click path.
+
+    Drag-and-drop is only wired up where you can write — j/k navigation
+    works in anyone's library. %>
+<div class="workspace" data-controller="<%= "coplan--folder-dnd " if @can_write %>coplan--workspace-keys">
+  <%= render "coplan/plans/sidebar" %>
+
+  <%# The whole pane is a drop target for the folder you're looking at —
+      Finder semantics: drop on empty space to file right here. Specific
+      targets inside (folder rows, crumbs) win via stopPropagation. It also
+      carries the pane's own URL so drag-tunneling can restore/advance. %>
+  <div class="workspace__main"
+       <% unless @viewing_favorites %>data-folder-id="<%= @folder&.id %>"
+       data-action="dragover->coplan--folder-dnd#dragOver dragleave->coplan--folder-dnd#dragLeave drop->coplan--folder-dnd#drop"<% end %>>
+    <%= render "coplan/plans/library_header" %>
+
+    <%= render "coplan/plans/workspace_crumbs" %>
+    <%= yield %>
+  </div>
+</div>

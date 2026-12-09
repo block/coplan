@@ -6,24 +6,34 @@
     draggable, so without it a drag that starts on the title picks up the
     *link* payload instead of the row's — the "only works if you grab the
     right spot" bug. %>
-<% summary = plan.try(:summary).presence || plan_content_preview(plan) %>
-<% folder_id = plan_folder_id(plan) %>
+<% favorite = local_assigns.fetch(:favorite, false) %>
+<% path = plan_browse_path(plan) %>
+<% location = "/#{plan.url_path.rpartition('/').first}" if favorite %>
+<% summary = favorite ? location : plan.try(:summary).presence || plan_content_preview(plan) %>
+<% folder_id = plan_folder_id(plan) unless favorite %>
+<% timestamp = favorite ? plan.favorite_viewed_at : plan.updated_at %>
+<% relative_time = relative_ui_time(timestamp) %>
 
 <article class="plan-row<%= " plan-row--archived" if plan.archived? %>"
          data-plan-id="<%= plan.id %>"
-         data-plan-url="<%= plan_browse_path(plan) %>"
+         data-plan-url="<%= path %>"
          data-visibility="<%= plan.visibility %>"
          data-coplan--workspace-keys-target="item"
-         draggable="true"
+         draggable="<%= !favorite %>"
+         <% if favorite %>
+         data-coplan--favorites-target="row"
+         data-search-text="<%= [plan.title, plan.created_by_user&.name, location].compact.join(' ') %>"
+         <% else %>
          data-move-url="<%= move_to_folder_plan_path(plan) %>"
          data-current-folder-id="<%= folder_id %>"
-         data-action="dragstart->coplan--folder-dnd#dragStart dragend->coplan--folder-dnd#dragEnd">
+         data-action="dragstart->coplan--folder-dnd#dragStart dragend->coplan--folder-dnd#dragEnd"
+         <% end %>>
   <%# The file icon spans both text rows — a Drive-style file entry, not an
       inline glyph. It is its own link so it rises above the stretched
       title link: otherwise that overlay swallows the hover and the type's
       tooltip never shows. Out of the tab order — the title is the
       keyboard target for the same plan. %>
-  <%= link_to plan_type_icon(plan, size: :lg), plan_browse_path(plan),
+  <%= link_to plan_type_icon(plan, size: :lg), path,
         class: "plan-row__icon", draggable: false, tabindex: -1,
         aria: { label: "#{plan.title} (#{plan.plan_type.name})" },
         data: { turbo_frame: "_top", turbo_prefetch: true } %>
@@ -33,7 +43,7 @@
           click anywhere navigates and a hover anywhere prefetches the plan
           (Turbo 8 hover prefetch) — native link semantics (middle/cmd
           click) included. Other links/buttons in the row sit above it. %>
-      <%= link_to plan.title, plan_browse_path(plan), class: "plan-row__title", draggable: false,
+      <%= link_to plan.title, path, class: "plan-row__title", draggable: false,
             data: { turbo_frame: "_top", turbo_prefetch: true } %><%= plan_state_badge(plan) %>
       <% if folder_id && folder_id != local_assigns[:suppress_folder_id] %>
         <%= link_to workspace_path(folder: folder_id),
@@ -54,7 +64,7 @@
     <% end %>
   </div>
   <div class="plan-row__meta">
-    <span class="plan-row__time text-muted" title="<%= plan.updated_at %>"><%= relative_ui_time(plan.updated_at) %></span>
+    <span class="plan-row__time text-muted" title="<%= favorite ? t("coplan.favorites.last_opened", time: relative_time) : timestamp %>"><%= relative_time %></span>
     <span class="plan-row__avatar"><%= link_to user_avatar(plan.created_by_user), profile_path_for(plan.created_by_user), title: plan.created_by_user.name, draggable: false, data: { turbo_frame: "_top" } %></span>
   </div>
 </article>

@@ -7,6 +7,7 @@ en:
       change_failed: Couldn't update favorites. Try again.
       empty: Star any document to find it here.
       favorite_document: Favorite document
+      last_opened: Last opened %{time}
       no_matches: No favorites match your search.
       remove: Remove from favorites
       removed: Removed from favorites

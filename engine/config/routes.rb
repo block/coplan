@@ -72,7 +72,7 @@ Coplan::Engine.routes.draw do
       patch :move_to_folder, on: :member
       patch :update_content, on: :member
       post :preview, on: :member
-      resource :favorite, only: [ :create, :destroy ]
+      resource :favorite, only: [ :create, :update, :destroy ]
       resources :references, controller: "references", only: [ :create, :destroy ]
       resources :attachments, controller: "attachments", only: [ :create, :destroy ]
       # Cleans up a spoken remark and works out which passage it was about;
@@ -302,11 +302,9 @@ Coplan::Engine.routes.draw do
   # The catchall. `format: false` on the globs, or a document slug like
   # "pricing-v1.2" would have its tail parsed as a format.
   #
-  # `/:handle/_/…` needs no route of its own: a folder can never be named
-  # `_` (Coplan::Slug strips it), so the segment resolves to nothing and
-  # 404s. That's the reservation — library-scoped pages can be declared
-  # above this line whenever we have one, and nothing a user creates can
-  # ever be sitting there already.
+  # A folder can never be named `_` (Coplan::Slug strips it), so
+  # library-scoped views under `/:handle/_/…` cannot collide with folders.
+  get ":handle/_/favorites", to: "browse#favorites", as: :browse_favorites, constraints: { handle: handle }
 
   # A document's own pages hang off its address, so trimming the tail
   # walks back to the document — the same property every other prefix in

@@ -1,9 +1,9 @@
 module Coplan
   class FavoritesController < ApplicationController
-    before_action :load_plan, only: [ :create, :destroy ]
+    before_action :load_plan, only: [ :create, :update, :destroy ]
 
     def index
-      redirect_to helpers.own_library_browse_path(current_user)
+      redirect_to browse_favorites_path(handle: current_user.library.handle)
     end
 
     def create
@@ -13,8 +13,16 @@ module Coplan
       respond_with_state(true)
     end
 
+    def update
+      case params[:favorited]
+      when "true" then create
+      when "false" then destroy
+      else head :unprocessable_content
+      end
+    end
+
     def destroy
-      current_user.plan_favorites.where(plan: @plan).delete_all
+      current_user.plan_favorites.find_by(plan: @plan)&.destroy!
       respond_with_state(false)
     end
 

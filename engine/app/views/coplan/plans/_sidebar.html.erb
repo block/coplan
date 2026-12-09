@@ -11,15 +11,20 @@
 
   <div class="workspace__sidebar-sections" id="workspace-sidebar-sections"
        data-coplan--sidebar-toggle-target="sections">
-    <% if @favorite_plans %>
-      <%= render "coplan/favorites/sidebar", plans: @favorite_plans %>
+    <% if @library == current_user.library %>
+      <%= link_to browse_favorites_path(handle: @library.handle), id: "workspace-favorites",
+            class: "folder-tree__link folder-tree__link--root folder-tree__link--favorites #{'folder-tree__link--active' if @viewing_favorites}",
+            aria: { current: ("page" if @viewing_favorites) } do %>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h4l3 3h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2Z"/><path d="m12 9.5 1.1 2.2 2.4.4-1.7 1.7.4 2.4-2.2-1.1-2.2 1.1.4-2.4-1.7-1.7 2.4-.4Z"/></svg>
+        <span class="folder-tree__name"><%= t("coplan.favorites.title") %></span>
+      <% end %>
     <% end %>
     <div class="sidebar__section">
       <h3 class="sidebar__heading"><%= t("coplan.library.folders") %></h3>
       <ul class="folder-tree folder-tree--rooted">
         <li class="folder-tree__node folder-tree__node--root">
           <%= link_to workspace_path(folder: nil),
-                class: "folder-tree__link folder-tree__link--root #{'folder-tree__link--active' unless @folder}",
+                class: "folder-tree__link folder-tree__link--root #{'folder-tree__link--active' unless @folder || @viewing_favorites}",
                 data: {
                   folder_id: "",
                   action: "dragover->coplan--folder-dnd#dragOver dragleave->coplan--folder-dnd#dragLeave drop->coplan--folder-dnd#drop",
@@ -37,72 +42,6 @@
       </ul>
     </div>
 
-    <% filter_active = params[:tag].present? || params[:plan_type].present? || params[:updated].present? || params[:filter].present? %>
-    <details class="sidebar__filters" <%= "open" if filter_active %>>
-      <summary class="sidebar__filters-toggle"><%= t("coplan.library.filters") %><%= t("coplan.library.messages.active") if filter_active %></summary>
-      <div class="sidebar__filters-content">
-        <% visible_types = (@plan_types || []).select { |pt| @type_counts[pt.id].to_i.positive? || params[:plan_type] == pt.id } %>
-        <% if visible_types.any? %>
-          <div class="sidebar__section">
-            <h3 class="sidebar__heading"><%= t("coplan.library.types") %></h3>
-            <ul class="sidebar__list">
-              <% visible_types.each do |pt| %>
-                <li><%= link_to workspace_path(plan_type: params[:plan_type] == pt.id ? nil : pt.id),
-                      class: "sidebar__item #{'sidebar__item--active' if params[:plan_type] == pt.id}" do %>
-                  <span class="sidebar__item-label"><%= pt.name %></span>
-                  <span class="sidebar__count"><%= @type_counts[pt.id].to_i %></span>
-                <% end %></li>
-              <% end %>
-            </ul>
-          </div>
-        <% end %>
-
-        <% if @top_tags.present? %>
-          <div class="sidebar__section">
-            <h3 class="sidebar__heading"><%= t("coplan.library.tags") %></h3>
-            <ul class="sidebar__list">
-              <% @top_tags.each do |name, count| %>
-                <li><%= link_to workspace_path(tag: params[:tag] == name ? nil : name),
-                      class: "sidebar__item #{'sidebar__item--active' if params[:tag] == name}" do %>
-                  <span class="sidebar__item-label">#<%= name %></span>
-                  <span class="sidebar__count"><%= count %></span>
-                <% end %></li>
-              <% end %>
-            </ul>
-          </div>
-        <% end %>
-
-        <% visible_windows = [["7d", t("coplan.library.messages.last_7_days")], ["30d", t("coplan.library.messages.last_30_days")]]
-             .select { |window, _| @updated_counts[window].to_i.positive? || @updated_window == window } %>
-        <% if visible_windows.any? %>
-          <div class="sidebar__section">
-            <h3 class="sidebar__heading"><%= t("coplan.library.updated") %></h3>
-            <ul class="sidebar__list">
-              <% visible_windows.each do |window, label| %>
-                <li><%= link_to workspace_path(updated: @updated_window == window ? nil : window),
-                      class: "sidebar__item #{'sidebar__item--active' if @updated_window == window}" do %>
-                  <span class="sidebar__item-label"><%= label %></span>
-                  <span class="sidebar__count"><%= @updated_counts[window].to_i %></span>
-                <% end %></li>
-              <% end %>
-            </ul>
-          </div>
-        <% end %>
-
-        <div class="sidebar__section">
-          <h3 class="sidebar__heading"><%= t("coplan.library.hidden") %></h3>
-          <ul class="sidebar__list">
-            <% if @can_write %>
-              <li><%= link_to @filter == "draft" ? t("coplan.library.messages.showing_private") : t("coplan.library.messages.show_my_private_plans"),
-                    workspace_path(filter: @filter == "draft" ? nil : "private"),
-                    class: "sidebar__item #{'sidebar__item--active' if @filter == 'draft'}" %></li>
-            <% end %>
-            <li><%= link_to @filter == "archived" ? t("coplan.library.messages.showing_archived") : t("coplan.library.messages.show_archived"),
-                  workspace_path(filter: @filter == "archived" ? nil : "archived"),
-                  class: "sidebar__item sidebar__item--archived #{'sidebar__item--active' if @filter == 'archived'}" %></li>
-          </ul>
-        </div>
-      </div>
-    </details>
+    <%= render "coplan/plans/workspace_filters" unless @viewing_favorites %>
   </div>
 </aside>

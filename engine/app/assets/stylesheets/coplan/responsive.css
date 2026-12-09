@@ -29,7 +29,7 @@
     display: none;
   }
 
-  .sidebar__favorites {
+  .folder-tree__link--favorites {
     grid-column: 1 / -1;
   }
 }
@@ -114,6 +114,18 @@
   }
 
   .site-nav__right { flex-shrink: 0; gap: var(--space-sm); }
+
+  #favorite-documents .plan-row__title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  #favorite-documents .plan-row__time {
+    display: none;
+  }
 
   /* No room for the bell + its peek panel — the whole control folds into the
      menu (its row is revealed there, linking to the full page), and the

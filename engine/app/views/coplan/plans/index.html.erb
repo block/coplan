@@ -1,250 +1,163 @@
-<% use_coplan_client_messages(:workspace) %>
-<%# Turbo must not serve a cached snapshot of the workspace on back/forward:
-    the "since you last looked" strip and unread badges depend on what you
-    just read, so a restoration visit re-fetches.
+<%= render layout: "coplan/plans/workspace" do %>
+  <% if flash[:archive_undo_plan_id].present? %>
+    <div id="archive-confirmation" class="archive-confirmation" role="status">
+      <div class="archive-confirmation__message">
+        <strong><%= t("coplan.interface.archived_plan", title: flash[:archive_undo_plan_title]) %></strong>
+        <span><%= @folder ? t("coplan.interface.hidden_from_folder") : t("coplan.interface.hidden_from_library") %></span>
+      </div>
+      <div class="archive-confirmation__actions">
+        <%= button_to t("coplan.library.messages.undo_archive"), unarchive_plan_path(flash[:archive_undo_plan_id]), method: :patch,
+              params: { return_to_home: true }, class: "btn btn--primary btn--sm" %>
+        <%= link_to t("coplan.library.messages.view_archived"), workspace_path(filter: "archived"), class: "btn btn--secondary btn--sm" %>
+      </div>
+    </div>
+  <% end %>
 
-    Morph, not replace, for the refreshes broadcast below: a page you're
-    reading shouldn't blink, lose your scroll position, or close the popover
-    you just opened because someone else filed a document. %>
-<% content_for(:head) do %>
-  <meta name="turbo-cache-control" content="no-cache">
-  <meta name="turbo-refresh-method" content="morph">
-  <meta name="turbo-refresh-scroll" content="preserve">
-<% end %>
-
-<%# Live library. Anything that changes what this page shows — a document
-    arriving, moving, being retitled or hidden, a folder created or renamed
-    — tells the library, and this re-fetches. Per library rather than per
-    folder: a rename high in the tree changes every listing beneath it, so
-    a folder-grained stream would have to fan out to all of them.
-
-    Subscribed for readers too, not just the owner: a filter you're looking
-    at is as stale as one you could edit. %>
-<%= turbo_stream_from @library %>
-
-<%# No folder picker here: rows file via drag & drop, and the plan page's
-    toolbar (Save / Move to folder…) covers the click path.
-
-    Drag-and-drop is only wired up where you can write — j/k navigation
-    works in anyone's library. %>
-<div class="workspace" data-controller="<%= "coplan--folder-dnd " if @can_write %>coplan--workspace-keys">
-  <%= render "coplan/plans/sidebar" %>
-
-  <%# The whole pane is a drop target for the folder you're looking at —
-      Finder semantics: drop on empty space to file right here. Specific
-      targets inside (folder rows, crumbs) win via stopPropagation. It also
-      carries the pane's own URL so drag-tunneling can restore/advance. %>
-  <div class="workspace__main"
-       data-folder-id="<%= @folder&.id %>"
-       data-action="dragover->coplan--folder-dnd#dragOver dragleave->coplan--folder-dnd#dragLeave drop->coplan--folder-dnd#drop">
-    <%= render "coplan/plans/library_header" %>
-
-    <%# Drive-style breadcrumb: where you are in this library. Segments are
-        drop targets — drag a plan or folder onto one to move it up. %>
-    <nav class="workspace-crumbs" aria-label="<%= t("coplan.library.folder_location") %>">
-      <%= link_to workspace_path(folder: nil),
-            class: "workspace-crumbs__crumb #{'workspace-crumbs__crumb--current' if @breadcrumbs.empty?}",
-            data: {
-              folder_id: "",
-              action: "dragover->coplan--folder-dnd#dragOver dragleave->coplan--folder-dnd#dragLeave drop->coplan--folder-dnd#drop",
-            } do %>
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-        <%= workspace_root_label %>
+  <% if @can_write %>
+    <%= render layout: "coplan/shared/add_modal", locals: { id: "new-plan-modal", title: t("coplan.library.messages.choose_a_plan_type") } do %>
+      <div class="new-plan-types" data-controller="coplan--new-plan">
+        <% @creation_plan_types.each do |plan_type| %>
+          <%= link_to new_plan_path(plan_type_id: plan_type.id, folder_id: @folder&.id),
+                class: "new-plan-types__button" do %>
+            <span class="new-plan-types__icon"><%= plan_type_icon(plan_type, size: :lg) %></span>
+            <strong class="new-plan-types__name"><%= plan_type.name %></strong>
+            <% if plan_type.description.present? %>
+              <small class="new-plan-types__description"><%= truncate(plan_type.description, length: 80, separator: " ") %></small>
+            <% end %>
+          <% end %>
+        <% end %>
+      </div>
+    <% end %>
+    <%= render layout: "coplan/shared/add_modal", locals: { id: "new-folder-modal", title: t("coplan.library.messages.new_folder") } do %>
+      <%# model: a fresh record — a bare scope: :folder would silently bind
+          the @folder being viewed and prefill its name. %>
+      <%= form_with model: Coplan::Folder.new, url: folders_path, scope: :folder, method: :post, class: "add-modal__form" do |f| %>
+        <div class="form-group">
+          <%= f.label :name, t("coplan.access.name"), for: "new_folder_name" %>
+          <%= f.text_field :name, id: "new_folder_name", required: true, maxlength: 100, autofocus: true,
+                placeholder: t("coplan.library.messages.e_g_payments") %>
+        </div>
+        <div class="form-group">
+          <%= f.label :parent_id, t("coplan.library.messages.inside"), for: "new_folder_parent" %>
+          <%= f.select :parent_id,
+                options_for_select([[ t("coplan.library.messages.workspace_root_label_top_level", workspace_root_label: workspace_root_label), "" ]] + folder_select_options.map { |path, id, _| [ path, id ] }, @folder&.id),
+                {}, id: "new_folder_parent" %>
+        </div>
+        <div class="add-modal__actions">
+          <%= f.submit t("coplan.library.messages.create_folder"), class: "btn btn--primary btn--sm" %>
+        </div>
       <% end %>
-      <% @breadcrumbs.each_with_index do |crumb, i| %>
-        <svg class="workspace-crumbs__sep" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
-        <% current = i == @breadcrumbs.size - 1 %>
-        <%= link_to crumb.name, workspace_path(folder: crumb.id),
-              class: "workspace-crumbs__crumb #{'workspace-crumbs__crumb--current' if current}",
-              aria: current ? { current: "location" } : {},
-              data: {
-                folder_id: crumb.id,
-                action: "dragover->coplan--folder-dnd#dragOver dragleave->coplan--folder-dnd#dragLeave drop->coplan--folder-dnd#drop",
-              } %>
-      <% end %>
-      <span class="workspace-crumbs__spacer"></span>
-      <% if @can_write %>
-        <span class="workspace-add" data-controller="coplan--menu">
-          <button type="button" class="btn btn--sm btn--icon workspace-add__trigger"
-                  popovertarget="workspace-add-menu" data-coplan--menu-target="trigger"
-                  aria-label="<%= t("coplan.library.add_plan_or_folder") %>" title="<%= t("coplan.library.add_plan_or_folder") %>">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-          </button>
-          <div id="workspace-add-menu" popover="auto" class="menu workspace-add__menu" data-coplan--menu-target="menu"
-               data-action="toggle->coplan--menu#reposition" role="menu" aria-label="<%= t("coplan.interface.add_to_folder") %>">
-            <button type="button" class="menu__item" role="menuitem" popovertarget="new-plan-modal" data-action="coplan--menu#close" autofocus>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>
-              <%= t("coplan.library.plan") %>
-            </button>
-            <button type="button" class="menu__item" role="menuitem" popovertarget="new-folder-modal" data-action="coplan--menu#close">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 10v6M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
-              <%= t("coplan.library.folder") %>
-            </button>
-          </div>
+    <% end %>
+  <% end %>
+
+  <% active_filters = [] %>
+  <% if params[:tag].present? %>
+    <% active_filters << [t("coplan.library.messages.tag_tag", tag: params[:tag]), workspace_path(tag: nil)] %>
+  <% end %>
+  <% if params[:plan_type].present? %>
+    <% type_name = @plan_types&.find { |pt| pt.id == params[:plan_type] }&.name || t("coplan.library.messages.type") %>
+    <% active_filters << [t("coplan.library.messages.type_type_name", type_name: type_name), workspace_path(plan_type: nil)] %>
+  <% end %>
+  <% if @updated_window %>
+    <% active_filters << [t("coplan.library.messages.updated_last_d_days", d: @updated_window.delete_suffix('d')), workspace_path(updated: nil)] %>
+  <% end %>
+  <% if @filter.present? %>
+    <% filter_label = { "draft" => t("coplan.search.private"), "published" => t("coplan.library.messages.published"), "archived" => t("coplan.common.messages.archived") }.fetch(@filter) %>
+    <% active_filters << [filter_label, workspace_path(filter: nil)] %>
+  <% end %>
+
+  <% if active_filters.any? %>
+    <div class="active-filter workspace__filters">
+      <% active_filters.each do |label, clear_path| %>
+        <span class="workspace__filter-chip">
+          <%= label %>
+          <%= link_to "✕", clear_path, class: "workspace__filter-clear", aria: { label: t("coplan.library.messages.clear_label_filter", label: label) } %>
         </span>
       <% end %>
-    </nav>
+      <%= link_to t("coplan.library.messages.clear_all"), workspace_path(filter: nil, tag: nil, plan_type: nil, updated: nil),
+            class: "active-filter__clear" %>
+    </div>
+  <% end %>
 
-    <% if flash[:archive_undo_plan_id].present? %>
-      <div id="archive-confirmation" class="archive-confirmation" role="status">
-        <div class="archive-confirmation__message">
-          <strong><%= t("coplan.interface.archived_plan", title: flash[:archive_undo_plan_title]) %></strong>
-          <span><%= @folder ? t("coplan.interface.hidden_from_folder") : t("coplan.interface.hidden_from_library") %></span>
-        </div>
-        <div class="archive-confirmation__actions">
-          <%= button_to t("coplan.library.messages.undo_archive"), unarchive_plan_path(flash[:archive_undo_plan_id]), method: :patch,
-                params: { return_to_home: true }, class: "btn btn--primary btn--sm" %>
-          <%= link_to t("coplan.library.messages.view_archived"), workspace_path(filter: "archived"), class: "btn btn--secondary btn--sm" %>
-        </div>
-      </div>
+  <%= render partial: "coplan/plans/needs_attention", locals: { attention: @needs_attention } %>
+
+  <% if @subfolders %>
+    <% if @recent_updates.present? %>
+      <details class="recent-updates" aria-label="<%= t("coplan.library.changed_since_you_last_looked") %>">
+        <summary class="recent-updates__heading">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
+          <%= t("coplan.library.since_you_last_looked") %> <span class="recent-updates__count"><%= t("coplan.display.changes", count: @recent_updates.size) %></span>
+        </summary>
+        <ul class="recent-updates__list">
+          <% @recent_updates.each do |entry| %>
+            <% plan = entry[:plan] %>
+            <li class="recent-updates__item">
+              <%= link_to plan.title, plan_browse_path(plan), class: "recent-updates__link" %>
+              <span class="recent-updates__badge recent-updates__badge--<%= entry[:badge].parameterize %>"><%= entry[:badge] %></span>
+              <span class="recent-updates__meta text-muted">
+                <%= plan.created_by_user.name %> · <%= relative_ui_time(plan.updated_at) %>
+              </span>
+            </li>
+          <% end %>
+        </ul>
+      </details>
     <% end %>
 
-    <% if @can_write %>
-      <%= render layout: "coplan/shared/add_modal", locals: { id: "new-plan-modal", title: t("coplan.library.messages.choose_a_plan_type") } do %>
-        <div class="new-plan-types" data-controller="coplan--new-plan">
-          <% @creation_plan_types.each do |plan_type| %>
-            <%= link_to new_plan_path(plan_type_id: plan_type.id, folder_id: @folder&.id),
-                  class: "new-plan-types__button" do %>
-              <span class="new-plan-types__icon"><%= plan_type_icon(plan_type, size: :lg) %></span>
-              <strong class="new-plan-types__name"><%= plan_type.name %></strong>
-              <% if plan_type.description.present? %>
-                <small class="new-plan-types__description"><%= truncate(plan_type.description, length: 80, separator: " ") %></small>
-              <% end %>
-            <% end %>
-          <% end %>
-        </div>
-      <% end %>
-      <%= render layout: "coplan/shared/add_modal", locals: { id: "new-folder-modal", title: t("coplan.library.messages.new_folder") } do %>
-        <%# model: a fresh record — a bare scope: :folder would silently bind
-            the @folder being viewed and prefill its name. %>
-        <%= form_with model: Coplan::Folder.new, url: folders_path, scope: :folder, method: :post, class: "add-modal__form" do |f| %>
-          <div class="form-group">
-            <%= f.label :name, t("coplan.access.name"), for: "new_folder_name" %>
-            <%= f.text_field :name, id: "new_folder_name", required: true, maxlength: 100, autofocus: true,
-                  placeholder: t("coplan.library.messages.e_g_payments") %>
-          </div>
-          <div class="form-group">
-            <%= f.label :parent_id, t("coplan.library.messages.inside"), for: "new_folder_parent" %>
-            <%= f.select :parent_id,
-                  options_for_select([[ t("coplan.library.messages.workspace_root_label_top_level", workspace_root_label: workspace_root_label), "" ]] + folder_select_options.map { |path, id, _| [ path, id ] }, @folder&.id),
-                  {}, id: "new_folder_parent" %>
-          </div>
-          <div class="add-modal__actions">
-            <%= f.submit t("coplan.library.messages.create_folder"), class: "btn btn--primary btn--sm" %>
-          </div>
+    <%# Level view: this folder's subfolders (even empty — that's where
+        you drop things), then the plans filed right here. %>
+    <% if @subfolders.any? || @level_plans.any? %>
+      <div class="plans-list">
+        <% @subfolders.each do |folder| %>
+          <%= render "coplan/plans/folder_row", folder: folder %>
         <% end %>
-      <% end %>
-    <% end %>
-
-    <% active_filters = [] %>
-    <% if params[:tag].present? %>
-      <% active_filters << [t("coplan.library.messages.tag_tag", tag: params[:tag]), workspace_path(tag: nil)] %>
-    <% end %>
-    <% if params[:plan_type].present? %>
-      <% type_name = @plan_types&.find { |pt| pt.id == params[:plan_type] }&.name || t("coplan.library.messages.type") %>
-      <% active_filters << [t("coplan.library.messages.type_type_name", type_name: type_name), workspace_path(plan_type: nil)] %>
-    <% end %>
-    <% if @updated_window %>
-      <% active_filters << [t("coplan.library.messages.updated_last_d_days", d: @updated_window.delete_suffix('d')), workspace_path(updated: nil)] %>
-    <% end %>
-    <% if @filter.present? %>
-      <% filter_label = { "draft" => t("coplan.search.private"), "published" => t("coplan.library.messages.published"), "archived" => t("coplan.common.messages.archived") }.fetch(@filter) %>
-      <% active_filters << [filter_label, workspace_path(filter: nil)] %>
-    <% end %>
-
-    <% if active_filters.any? %>
-      <div class="active-filter workspace__filters">
-        <% active_filters.each do |label, clear_path| %>
-          <span class="workspace__filter-chip">
-            <%= label %>
-            <%= link_to "✕", clear_path, class: "workspace__filter-clear", aria: { label: t("coplan.library.messages.clear_label_filter", label: label) } %>
-          </span>
-        <% end %>
-        <%= link_to t("coplan.library.messages.clear_all"), workspace_path(filter: nil, tag: nil, plan_type: nil, updated: nil),
-              class: "active-filter__clear" %>
+        <%= render "coplan/plans/plan_page", plans: @level_plans,
+              plan_unread_counts: @plan_unread_counts,
+              page: 1,
+              has_next_page: @level_has_next_page,
+              group_key: "level",
+              frame_filter: nil,
+              frame_folder: @folder&.id %>
       </div>
-    <% end %>
-
-    <%= render partial: "coplan/plans/needs_attention", locals: { attention: @needs_attention } %>
-
-    <% if @subfolders %>
-      <% if @recent_updates.present? %>
-        <details class="recent-updates" aria-label="<%= t("coplan.library.changed_since_you_last_looked") %>">
-          <summary class="recent-updates__heading">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
-            <%= t("coplan.library.since_you_last_looked") %> <span class="recent-updates__count"><%= t("coplan.display.changes", count: @recent_updates.size) %></span>
-          </summary>
-          <ul class="recent-updates__list">
-            <% @recent_updates.each do |entry| %>
-              <% plan = entry[:plan] %>
-              <li class="recent-updates__item">
-                <%= link_to plan.title, plan_browse_path(plan), class: "recent-updates__link" %>
-                <span class="recent-updates__badge recent-updates__badge--<%= entry[:badge].parameterize %>"><%= entry[:badge] %></span>
-                <span class="recent-updates__meta text-muted">
-                  <%= plan.created_by_user.name %> · <%= relative_ui_time(plan.updated_at) %>
-                </span>
-              </li>
-            <% end %>
-          </ul>
-        </details>
-      <% end %>
-
-      <%# Level view: this folder's subfolders (even empty — that's where
-          you drop things), then the plans filed right here. %>
-      <% if @subfolders.any? || @level_plans.any? %>
-        <div class="plans-list">
-          <% @subfolders.each do |folder| %>
-            <%= render "coplan/plans/folder_row", folder: folder %>
-          <% end %>
-          <%= render "coplan/plans/plan_page", plans: @level_plans,
-                plan_unread_counts: @plan_unread_counts,
-                page: 1,
-                has_next_page: @level_has_next_page,
-                group_key: "level",
-                frame_filter: nil,
-                frame_folder: @folder&.id %>
-        </div>
-      <% else %>
-        <div id="workspace-empty-state" class="empty-state card">
-          <% if @folder %>
-            <p><%= t("coplan.interface.empty_folder_html", folder: tag.strong(@folder.name)) %></p>
-            <% if @can_write %>
-              <p class="text-muted text-sm"><%= t("coplan.library.drag_a_plan_here_from") %></p>
-              <%# Archived and hidden plans still count: ensure_empty would refuse. %>
-              <% if @folder.placements.none? %>
-                <%= button_to t("coplan.library.messages.delete_folder"), folder_path(@folder), method: :delete,
-                      class: "btn btn--secondary btn--sm",
-                      form: { data: { turbo_confirm: t("coplan.library.messages.delete_the_folder_name", name: @folder.name) } } %>
-              <% end %>
-            <% end %>
-          <% elsif @can_write %>
-            <p><%= t("coplan.library.you_haven_t_created_any") %></p>
-          <% else %>
-            <p><%= t("coplan.interface.empty_location") %></p>
-          <% end %>
-        </div>
-      <% end %>
     <% else %>
-      <% if @plans.any? %>
-        <div class="plans-list">
-          <%= render "coplan/plans/plan_page", plans: @plans,
-                plan_unread_counts: @plan_unread_counts,
-                page: @page,
-                has_next_page: @has_next_page,
-                group_key: "results",
-                frame_filter: @filter,
-                frame_folder: @folder&.id %>
-        </div>
-      <% else %>
-        <div class="empty-state card">
-          <% if @filter == "archived" %>
-            <p><%= (params[:tag].present? || params[:plan_type].present? || @folder) ? t("coplan.interface.no_archived_plans_for_filter") : "#{t("coplan.library.nothing_in_the_archive")}." %></p>
-            <p class="text-muted text-sm"><%= t("coplan.library.archiving_a_plan_hides_it") %></p>
-          <% else %>
-            <p><%= @folder ? t("coplan.interface.no_plans_in_folder", folder: @folder.name) : "#{t("coplan.library.no_plans_match_the_current")}." %></p>
+      <div id="workspace-empty-state" class="empty-state card">
+        <% if @folder %>
+          <p><%= t("coplan.interface.empty_folder_html", folder: tag.strong(@folder.name)) %></p>
+          <% if @can_write %>
+            <p class="text-muted text-sm"><%= t("coplan.library.drag_a_plan_here_from") %></p>
+            <%# Archived and hidden plans still count: ensure_empty would refuse. %>
+            <% if @folder.placements.none? %>
+              <%= button_to t("coplan.library.messages.delete_folder"), folder_path(@folder), method: :delete,
+                    class: "btn btn--secondary btn--sm",
+                    form: { data: { turbo_confirm: t("coplan.library.messages.delete_the_folder_name", name: @folder.name) } } %>
+            <% end %>
           <% end %>
-        </div>
-      <% end %>
+        <% elsif @can_write %>
+          <p><%= t("coplan.library.you_haven_t_created_any") %></p>
+        <% else %>
+          <p><%= t("coplan.interface.empty_location") %></p>
+        <% end %>
+      </div>
     <% end %>
-  </div>
-</div>
+  <% else %>
+    <% if @plans.any? %>
+      <div class="plans-list">
+        <%= render "coplan/plans/plan_page", plans: @plans,
+              plan_unread_counts: @plan_unread_counts,
+              page: @page,
+              has_next_page: @has_next_page,
+              group_key: "results",
+              frame_filter: @filter,
+              frame_folder: @folder&.id %>
+      </div>
+    <% else %>
+      <div class="empty-state card">
+        <% if @filter == "archived" %>
+          <p><%= (params[:tag].present? || params[:plan_type].present? || @folder) ? t("coplan.interface.no_archived_plans_for_filter") : "#{t("coplan.library.nothing_in_the_archive")}." %></p>
+          <p class="text-muted text-sm"><%= t("coplan.library.archiving_a_plan_hides_it") %></p>
+        <% else %>
+          <p><%= @folder ? t("coplan.interface.no_plans_in_folder", folder: @folder.name) : "#{t("coplan.library.no_plans_match_the_current")}." %></p>
+        <% end %>
+      </div>
+    <% end %>
+  <% end %>
+<% end %>
