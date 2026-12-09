@@ -76,6 +76,12 @@ jobs:
         run: |
           script/install-rust
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Select OpenSSL 3 for macOS gem builds
+        if: runner.os == 'macOS'
+        run: |
+          # The locked openssl gem does not support Homebrew OpenSSL 4 yet.
+          # mkmf reads CONFIGURE_ARGS for both Bundler and isolated gem installs.
+          echo "CONFIGURE_ARGS=--with-openssl-dir=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
       - name: Install locked dependencies
         run: bundle install
       - name: Test engine installation and Git engine bumps
