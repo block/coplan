@@ -17,6 +17,8 @@ module Coplan
         return
       end
 
+      stream_from PlanFavorite.button_stream_name(current_user.id, @plan.id)
+      transmit({ favorited: current_user.plan_favorites.exists?(plan: @plan) })
       PlanViewer.track(plan: @plan, user: current_user)
       # Subscribing means the page is really open in front of somebody —
       # unlike the GET that fetched it, which Turbo also fires on hover and
@@ -43,10 +45,14 @@ module Coplan
 
     # The browser calls this once when it opens prefetched HTML. Keeping it
     # separate from subscriptions and pings leaves background tabs in place.
-    def viewed
+    def viewed(data)
       return unless @plan
 
-      PlanFavorite.record_view(plan: @plan, user: current_user)
+      # Measure the browser's wait with a monotonic clock so device clock skew
+      # and a delayed subscription can't reorder the viewer's open documents.
+      now = Time.current
+      elapsed_ms = Integer(data["elapsed_ms"], exception: false).to_i.clamp(0, now.to_i * 1000)
+      PlanFavorite.record_view(plan: @plan, user: current_user, viewed_at: now - elapsed_ms.fdiv(1000))
     end
 
     private
