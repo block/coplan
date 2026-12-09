@@ -1,0 +1,39 @@
+<% content_for :title, t("coplan.favorites.title") %>
+<% content_for :head do %>
+  <meta name="turbo-cache-control" content="no-cache">
+<% end %>
+
+<div class="library favorites" data-controller="coplan--favorites">
+  <header class="page-header">
+    <h1><%= t("coplan.favorites.title") %></h1>
+  </header>
+
+  <% if @plans.any? %>
+    <div class="search-page__form" role="search" aria-label="<%= t("coplan.favorites.search") %>">
+      <input type="search" class="search-page__input" aria-label="<%= t("coplan.favorites.search") %>"
+             placeholder="<%= t("coplan.favorites.search") %>" aria-controls="favorite-documents" autocomplete="off"
+             data-coplan--favorites-target="query" data-action="input->coplan--favorites#filter keydown.enter->coplan--favorites#openFirst">
+    </div>
+
+    <ul class="favorites__list" id="favorite-documents">
+      <% @plans.each do |plan| %>
+        <% path = plan_browse_path(plan) %>
+        <% location = "/#{plan.url_path.rpartition('/').first}" %>
+        <li data-coplan--favorites-target="row" data-search-text="<%= [plan.title, plan.created_by_user&.name, location].compact.join(' ') %>">
+          <%= link_to path, class: "folder-row favorite-row", data: { turbo_prefetch: true } do %>
+            <%= plan_type_icon(plan) %>
+            <span class="favorite-row__text">
+              <span class="favorite-row__title"><%= plan.title %></span>
+              <span class="favorite-row__location text-muted"><%= location %></span>
+            </span>
+          <% end %>
+        </li>
+      <% end %>
+    </ul>
+    <div role="status">
+      <p class="favorites__empty text-muted" data-coplan--favorites-target="noMatches" hidden><%= t("coplan.favorites.no_matches") %></p>
+    </div>
+  <% else %>
+    <p class="favorites__empty text-muted"><%= t("coplan.favorites.empty") %></p>
+  <% end %>
+</div>

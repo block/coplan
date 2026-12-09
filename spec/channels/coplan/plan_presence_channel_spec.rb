@@ -126,4 +126,19 @@ RSpec.describe Coplan::PlanPresenceChannel, type: :channel do
       end
     end
   end
+
+  describe "#viewed" do
+    it "records a prefetched page opening, while subscribing and pinging leave favorite order alone" do
+      favorite = user.plan_favorites.create!(plan: plan, last_viewed_at: 1.day.ago)
+      expect {
+        subscribe(plan_id: plan.id)
+        perform :ping
+      }.not_to change { favorite.reload.last_viewed_at }
+
+      freeze_time do
+        perform :viewed
+        expect(favorite.reload.last_viewed_at).to eq(Time.current)
+      end
+    end
+  end
 end

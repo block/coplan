@@ -44,6 +44,7 @@ module Coplan
     has_many :tags, through: :plan_tags, source: :tag
     has_many :plan_viewers, dependent: :destroy
     has_many :plan_reads, dependent: :destroy
+    has_many :plan_favorites, dependent: :delete_all
     has_many :notifications, dependent: :destroy
     has_many :references, dependent: :destroy
     # delete_all, not destroy: inbox rows and presence pills are transient

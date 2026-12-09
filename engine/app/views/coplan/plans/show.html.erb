@@ -51,12 +51,12 @@
     subtrees, one visual row — broadcasts own the left, this request (and
     the visibility/archive stream responses) own the right, so neither can
     clobber the other. The title is not here: it heads the document. %>
-<div class="plan-masthead" data-controller="coplan--presence" data-coplan--presence-plan-id-value="<%= @plan.id %>" data-plan-section="top">
+<div class="plan-masthead" data-controller="coplan--presence" data-coplan--presence-plan-id-value="<%= @plan.id %>" data-coplan--presence-prefetched-value="<%= @prefetched %>" data-plan-section="top">
   <%= render partial: "coplan/plans/header", locals: { plan: @plan, placement: @placement } %>
   <div class="plan-masthead__side">
     <%= render partial: "coplan/plans/agent_sessions", locals: { agent_sessions: Coplan::AgentSession.visible.where(plan_id: @plan.id).order(:created_at) } %>
     <div id="plan-viewers" class="plan-viewers"><%= viewers_html %></div>
-    <%= render partial: "coplan/plans/toolbar", locals: { plan: @plan, placement: @placement } %>
+    <%= render partial: "coplan/plans/toolbar", locals: { plan: @plan, placement: @placement, favorited: @favorited } %>
   </div>
 </div>
 
