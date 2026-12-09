@@ -159,62 +159,9 @@
   line-height: 1.4;
 }
 
-.sidebar__favorites {
-  min-width: 0;
-}
-
-.sidebar__favorites-search {
-  padding: 6px var(--space-sm);
-  margin-bottom: var(--space-xs);
-}
-
-.sidebar__favorites-search::placeholder {
+.workspace-favorites__search::placeholder {
   color: var(--color-text-muted);
   opacity: 1;
-}
-
-.sidebar__favorites-search:focus-visible {
-  outline-offset: -2px;
-}
-
-.sidebar__favorites-list {
-  max-height: 14rem;
-  overflow-y: auto;
-  scrollbar-width: thin;
-}
-
-.favorite-row {
-  justify-content: flex-start;
-  padding-block: 5px;
-}
-
-.favorite-row:hover {
-  background: var(--color-interaction-hover-bg);
-}
-
-.favorite-row:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: -2px;
-}
-
-.favorite-row__text {
-  display: grid;
-  min-width: 0;
-}
-
-.favorite-row__title {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-
-.favorite-row__location {
-  font-size: var(--text-xs);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Folder tree */
@@ -283,6 +230,14 @@
   min-width: 0;
   -webkit-user-select: none;
   user-select: none;
+}
+
+.folder-tree__link--favorites {
+  justify-content: flex-start;
+}
+
+.folder-tree__link--favorites svg {
+  flex-shrink: 0;
 }
 
 /* Leaf nodes (no <details>) keep the same left padding so labels align. */
@@ -395,7 +350,7 @@
 
 /* While dragging a row, make every folder read as a target — sidebar
    tree, main-pane folder rows, and breadcrumb segments alike. */
-.workspace--dragging .folder-tree__link,
+.workspace--dragging .folder-tree__link[data-folder-id],
 .workspace--dragging .folder-row,
 .workspace--dragging .workspace-crumbs__crumb {
   outline: 1px dashed var(--color-border-strong);

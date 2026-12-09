@@ -140,5 +140,23 @@ RSpec.describe Coplan::PlanPresenceChannel, type: :channel do
         expect(favorite.reload.last_viewed_at).to eq(Time.current)
       end
     end
+
+    it "keeps a delayed prefetched view behind a document opened later" do
+      favorite = user.plan_favorites.create!(plan: plan, last_viewed_at: 1.day.ago)
+      other_plan = create(:plan, created_by_user: user)
+      other_favorite = user.plan_favorites.create!(plan: other_plan, last_viewed_at: 1.day.ago)
+
+      freeze_time do
+        opened_at = Time.current - 10.seconds
+        other_favorite.update!(last_viewed_at: Time.current - 2.seconds)
+        subscribe(plan_id: plan.id)
+        expect(subscription).to have_stream_from(Coplan::PlanFavorite.button_stream_name(user.id, plan.id))
+        expect(transmissions).to include("favorited" => true)
+        perform :viewed, elapsed_ms: 10_000
+
+        expect(favorite.reload.last_viewed_at).to eq(opened_at)
+        expect(user.plan_favorites.recently_viewed.first).to eq(other_favorite)
+      end
+    end
   end
 end

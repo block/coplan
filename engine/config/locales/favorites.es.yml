@@ -7,6 +7,7 @@ es:
       change_failed: No se pudieron actualizar los favoritos. Vuelve a intentarlo.
       empty: Marca un documento con la estrella para encontrarlo aquí.
       favorite_document: Marcar documento como favorito
+      last_opened: Última apertura %{time}
       no_matches: Ningún favorito coincide con tu búsqueda.
       remove: Quitar de favoritos
       removed: Se quitó de favoritos

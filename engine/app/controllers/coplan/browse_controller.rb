@@ -61,6 +61,24 @@ module Coplan
       result.plan ? render_plan(result.plan) : render_library(result.library, result.folder)
     end
 
+    def favorites
+      @library = current_user.library
+      unless params[:handle] == @library.handle
+        return render_not_found unless resolve(slug_path: nil).library == @library
+
+        return redirect_to browse_favorites_path(handle: @library.handle), status: :moved_permanently
+      end
+
+      no_store
+      @viewing_favorites = true
+      @breadcrumbs = []
+      load_folder_tree
+      load_folder_navigation(library_plans.active)
+      @favorite_plans = PlanFavorite.plans_for(current_user)
+      @plan_unread_counts = unread_counts_for(@favorite_plans)
+      render "coplan/favorites/index"
+    end
+
     # The raw source form of a document's readable URL. This intentionally
     # goes through the same resolver and policy as the HTML reader, so a
     # renamed or moved plan keeps redirecting to its one canonical address.

@@ -2,6 +2,13 @@ import { Controller } from "@hotwired/stimulus"
 
 export default class extends Controller {
   static targets = ["button", "error"]
+  static values = { addLabel: String, removeLabel: String }
+
+  sync({ detail: { favorited } }) {
+    this.buttonTarget.setAttribute("aria-pressed", String(favorited))
+    this.buttonTarget.title = favorited ? this.removeLabelValue : this.addLabelValue
+    this.buttonTarget.form.elements.namedItem("favorited").value = String(!favorited)
+  }
 
   rememberFocus() {
     this.hadFocus = document.activeElement === this.buttonTarget

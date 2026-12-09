@@ -1,10 +1,12 @@
 <div id="plan-favorite" data-controller="coplan--favorite-toggle"
-     data-action="submit->coplan--favorite-toggle#rememberFocus turbo:before-fetch-response->coplan--favorite-toggle#beforeResponse turbo:submit-end->coplan--favorite-toggle#finished">
-  <%= button_to plan_favorite_path(plan), method: favorited ? :delete : :post,
+     data-coplan--favorite-toggle-add-label-value="<%= t("coplan.favorites.add") %>"
+     data-coplan--favorite-toggle-remove-label-value="<%= t("coplan.favorites.remove") %>"
+     data-action="coplan:favorite-state->coplan--favorite-toggle#sync submit->coplan--favorite-toggle#rememberFocus turbo:before-fetch-response->coplan--favorite-toggle#beforeResponse turbo:submit-end->coplan--favorite-toggle#finished">
+  <%= button_to plan_favorite_path(plan), method: :patch, params: { favorited: (!favorited).to_s },
         form_class: "plan-favorite", id: "plan-favorite-button",
         class: "btn btn--ghost btn--sm btn--icon plan-favorite__button",
         aria: { label: t("coplan.favorites.favorite_document"), pressed: favorited.to_s },
-        title: favorited ? t("coplan.favorites.remove") : t("coplan.favorites.add"),
+        title: t(favorited ? "coplan.favorites.remove" : "coplan.favorites.add"),
         data: { "coplan--favorite-toggle-target": "button" } do %>
     <%= render "coplan/favorites/star", size: 16 %>
   <% end %>

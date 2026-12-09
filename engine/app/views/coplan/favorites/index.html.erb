@@ -1,0 +1,28 @@
+<% content_for :title, t("coplan.favorites.title") %>
+<%= turbo_stream_from Coplan::PlanFavorite.stream_name(current_user.id) %>
+<% (@favorite_plans.map(&:library).uniq - [ @library ]).each do |library| %>
+  <%= turbo_stream_from library %>
+<% end %>
+
+<%= render layout: "coplan/plans/workspace" do %>
+  <div data-controller="coplan--favorites" id="workspace-favorite-list"
+       data-action="turbo:morph-element->coplan--favorites#refreshRows">
+    <div class="search-page__form" role="search" aria-label="<%= t("coplan.favorites.search") %>">
+      <input type="search" id="favorite-search" data-turbo-permanent class="search-page__input workspace-favorites__search" aria-label="<%= t("coplan.favorites.search") %>"
+             placeholder="<%= t("coplan.favorites.search") %>" aria-controls="favorite-documents" autocomplete="off"
+             data-coplan--favorites-target="query" data-action="input->coplan--favorites#filter keydown.enter->coplan--favorites#openFirst">
+    </div>
+    <div class="plans-list" id="favorite-documents">
+      <% @favorite_plans.each do |plan| %>
+        <%= render "coplan/plans/plan_row", plan: plan, unread: @plan_unread_counts.fetch(plan.id, 0), favorite: true %>
+      <% end %>
+    </div>
+    <div role="status">
+      <% if @favorite_plans.empty? %>
+        <div class="empty-state card"><p><%= t("coplan.favorites.empty") %></p></div>
+      <% else %>
+        <p class="empty-state card" data-coplan--favorites-target="noMatches" hidden><%= t("coplan.favorites.no_matches") %></p>
+      <% end %>
+    </div>
+  </div>
+<% end %>

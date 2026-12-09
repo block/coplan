@@ -11,7 +11,7 @@ export default class extends Controller {
     if (event && event.target !== this.element) return
 
     this.rows = this.rowTargets.map(row => [row, this.normalize(row.dataset.searchText)])
-    if (this.hasQueryTarget) this.filter()
+    this.filter()
   }
 
   filter() {
@@ -21,7 +21,7 @@ export default class extends Controller {
       row.hidden = !terms.every(term => text.includes(term))
       if (!row.hidden) hasMatch = true
     }
-    this.noMatchesTarget.hidden = hasMatch
+    if (this.hasNoMatchesTarget) this.noMatchesTarget.hidden = hasMatch
   }
 
   openFirst(event) {
@@ -29,7 +29,7 @@ export default class extends Controller {
 
     event.preventDefault()
     const firstMatch = this.rowTargets.find(row => !row.hidden)
-    firstMatch?.querySelector("a").click()
+    firstMatch?.querySelector(".plan-row__title").click()
   }
 
   normalize(text) {
