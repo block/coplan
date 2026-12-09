@@ -25,6 +25,12 @@ RSpec.describe Coplan::Analytics::Report do
     expect(report.totals(report.tools)).to eq("Codex" => 1, "Claude" => 1, "Goose" => 1, :unspecified => 1)
   end
 
+  it "uses the preserved agent name when the revision has no name or harness" do
+    revision(2, "human").update_column(:writing_provenance, { write_source: { kind: "ai", agent_name: "Claude Code" } })
+    expect(report.totals(report.tools)).to eq("Claude" => 1)
+    expect(report.totals(report.editors)).to include(human: 0, local_agent: 1)
+  end
+
   it "keeps ambiguous legacy editor labels out of human share" do
     day = Date.new(2026, 8, 14)
     revision(2, "human", day: day)

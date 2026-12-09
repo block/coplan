@@ -87,12 +87,12 @@ module Coplan
         PlanVersion.where(created_at: range, actor_type: %w[human local_agent cloud_persona])
           .where("revision > 1")
           .group(Arel.sql("DATE(created_at)"), :actor_type, :agent_name, Arel.sql("api_token_id IS NOT NULL"),
-            *source_fields).count.each do |(date, actor, name, token, kind, harness), count|
+            *source_fields).count.each do |(date, actor, name, token, kind, harness, saved_name), count|
           day = date.to_date
           editor = editor_type(day, actor, name, token, kind)
           @editors.fetch(editor)[day] += count
           next unless %i[local_agent cloud_persona].include?(editor)
-          tool = tool_name(harness, name)
+          tool = tool_name(harness, saved_name.presence || name)
           (@tools[tool] ||= Hash.new(0))[day] += count
         end
       end
@@ -110,19 +110,22 @@ module Coplan
         AgentHarness::BUILT_INS.dig(key, :display_name) || (harness.presence && AgentHarness.default_display_name(key, harness)) || :unspecified
       end
 
-      # Only these two small, immutable identity fields are needed. Keep the
+      # Only the small identity fields are needed. Keep the
       # JSON extraction in the database even for document-sized provenance.
       def source_fields
         case PlanVersion.connection.adapter_name
         when /postg/i
           [ Arel.sql("writing_provenance #>> '{write_source,kind}'"),
-            Arel.sql("writing_provenance #>> '{write_source,harness}'") ]
+            Arel.sql("writing_provenance #>> '{write_source,harness}'"),
+            Arel.sql("writing_provenance #>> '{write_source,agent_name}'") ]
         when /mysql|trilogy/i
           [ Arel.sql("NULLIF(JSON_UNQUOTE(JSON_EXTRACT(writing_provenance, '$.write_source.kind')), 'null')"),
-            Arel.sql("NULLIF(JSON_UNQUOTE(JSON_EXTRACT(writing_provenance, '$.write_source.harness')), 'null')") ]
+            Arel.sql("NULLIF(JSON_UNQUOTE(JSON_EXTRACT(writing_provenance, '$.write_source.harness')), 'null')"),
+            Arel.sql("NULLIF(JSON_UNQUOTE(JSON_EXTRACT(writing_provenance, '$.write_source.agent_name')), 'null')") ]
         else
           [ Arel.sql("json_extract(writing_provenance, '$.write_source.kind')"),
-            Arel.sql("json_extract(writing_provenance, '$.write_source.harness')") ]
+            Arel.sql("json_extract(writing_provenance, '$.write_source.harness')"),
+            Arel.sql("json_extract(writing_provenance, '$.write_source.agent_name')") ]
         end
       end
     end
