@@ -409,12 +409,16 @@ RSpec.describe "Agent Instructions", type: :request do
       expect(response.body).to include(%(href="#{agent_setup_path}"))
     end
 
-    it "serves the human-readable page even when Markdown is requested" do
-      get agent_instructions_reference_path(format: :md), headers: { "Accept" => "text/markdown" }
+    it "serves the raw primer for .md even with a browser Accept header" do
+      get agent_instructions_path, headers: { "Accept" => "text/markdown" }
+      primer = response.body
+
+      get agent_instructions_reference_path(format: :md), headers: { "Accept" => "text/html" }
 
       expect(response).to have_http_status(:ok)
-      expect(response.media_type).to eq("text/html")
-      expect(response.body).to include("Coplan for Agents")
+      expect(response.media_type).to eq("text/markdown")
+      expect(response.body).to start_with("# Coplan for Agents\n")
+      expect(response.body).to eq(primer)
     end
 
     it "renders with host request authentication and configured plan types" do

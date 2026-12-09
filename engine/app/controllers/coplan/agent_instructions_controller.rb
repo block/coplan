@@ -17,15 +17,15 @@ module Coplan
   #   rendered primer lives at /_/agent/instructions, and guides render as
   #   HTML in place so links from it stay browsable.
   #
-  # Negotiation is deliberately conservative: we only serve HTML when the
+  # For the primer and guides, we only serve HTML when the
   # Accept header *leads* with `text/html`, which is exactly what every
   # browser sends (`Accept: text/html,application/xhtml+xml,…`) and what
   # Turbo Drive sends on navigation (`Accept: text/html, application/xhtml+xml`).
   # curl's default `Accept: */*`, an absent Accept header, or
-  # `Accept: text/markdown` all fall through to raw Markdown. For the primer
-  # and guides, an explicit format wins over the Accept header: `.md` serves
-  # raw Markdown, and `.html` serves HTML (the setup page, for the primer).
-  # The separate human-readable reference always serves HTML.
+  # `Accept: text/markdown` all fall through to raw Markdown. An explicit
+  # suffix wins: `.md` serves raw Markdown, and `.html` serves HTML (the setup
+  # page, for the primer).
+  # The separate reference defaults to HTML. Its `.md` URL serves the raw primer.
   class AgentInstructionsController < ApplicationController
     skip_before_action :authenticate_coplan_user!
     before_action :prepare_instructions
@@ -54,11 +54,12 @@ module Coplan
     def show
       return redirect_to(agent_setup_path) if prefers_html?
 
-      render layout: false, content_type: "text/markdown", formats: [ :text ]
+      render_primer_markdown
     end
 
-    # The primer, rendered for a person who wants to see what their agent reads.
     def reference
+      return render_primer_markdown if params[:format] == "md"
+
       resolve_viewer
       @instructions_markdown = render_to_string(:show, formats: [ :text ], layout: false)
       render :reference, formats: [ :html ]
@@ -84,6 +85,10 @@ module Coplan
     end
 
     private
+
+    def render_primer_markdown
+      render :show, layout: false, content_type: "text/markdown", formats: [ :text ]
+    end
 
     def prepare_instructions
       @auth_instructions = Coplan.configuration.agent_auth_instructions
