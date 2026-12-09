@@ -63,7 +63,7 @@ gem build coplan-document-native.gemspec
 bin/package-native
 ```
 
-Run the second command from the repository root. This builds a platform gem for MRI 3.4. CI tests source installation and platform installation on Linux and macOS. Platform artifacts are CI outputs, not published releases. Linux binaries must be built and checked against the deployment's minimum glibc version before distribution; a binary built on a newer Ubuntu runner is not a portable Linux release.
+Run the second command from the repository root. Source gems support MRI 3.4 and 4.0. Each platform gem requires the Ruby minor version that built it; a Ruby 3.4 binary must not load into Ruby 4.0. CI tests source installation and platform installation on Linux and macOS using the repository's Ruby version. Package dependencies come from the frozen `engine/native/Gemfile.lock`. Platform artifacts are CI outputs, not published releases. Linux binaries must be built and checked against the deployment's minimum glibc version before distribution; a binary built on a newer Ubuntu runner is not a portable Linux release.
 
 ## Save behavior
 

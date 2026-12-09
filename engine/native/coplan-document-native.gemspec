@@ -5,10 +5,12 @@ Gem::Specification.new do |spec|
   spec.summary = "Native document processing for Coplan"
   spec.license = "Apache-2.0"
   spec.homepage = "https://github.com/block/coplan"
-  spec.required_ruby_version = "~> 3.4.0"
+  spec.required_ruby_version = [ ">= 3.4", "< 4.1" ]
   spec.metadata["allowed_push_host"] = "https://rubygems.org"
 
   if ENV["COPLAN_PRECOMPILED_GEM"] == "1"
+    # A compiled extension is tied to the Ruby minor version that built it.
+    spec.required_ruby_version = "~> #{RUBY_VERSION.split('.').first(2).join('.')}.0"
     spec.platform = Gem::Platform.local
     spec.platform = Gem::Platform.new("#{spec.platform.cpu}-darwin") if spec.platform.os == "darwin"
     spec.files = Dir.chdir(__dir__) { Dir["lib/coplan/native/*.{bundle,so}", "LICENSE"] }
