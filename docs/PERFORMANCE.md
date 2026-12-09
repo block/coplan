@@ -52,6 +52,15 @@ Uncached `render_plan_document` timings are recorded for ASCII and Unicode at
 two sizes. Rendering now has allocation and scaling gates too. These synthetic
 budgets detect regressions; they do not establish a total request latency target.
 
+Rendering allows at most 12 allocated objects per source character on Ruby 3,
+or 14 on Ruby 4. Ruby 4 creates more VM bookkeeping objects during the same DOM
+work. On Ruby 4.0.10, the renderer and source-target code from `c9e5b6ca` measured
+14.62–14.64 objects per character, while the native shared DOM pipeline measured
+13.35–13.37. The Ruby 4 limit still rejects the reference renderer. The Ruby 3.4
+reference measured 12.73, so its original limit remains unchanged. Recalibrate
+against both implementations when changing Ruby versions; do not simply raise
+the threshold to match a failing run.
+
 Table wrapping has a separate scaling check: 400 tables with surrounding Unicode
 prose must use at most seven times the CPU of 100 tables. The output must preserve
 every table and its visible text. This catches searching the entire document
