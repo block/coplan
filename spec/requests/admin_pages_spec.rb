@@ -22,6 +22,7 @@ RSpec.describe "Admin pages", type: :request do
     "comment_reactions" => -> { create(:comment_reaction) },
     "comment_threads" => -> { create(:comment_thread) },
     "plan_comments" => -> { create(:comment) },
+    "daily_activities" => -> { Coplan::Analytics::DailyActivity.create!(day: Date.current, visitor_key: SecureRandom.hex(32)) },
     "edit_leases" => -> { create(:edit_lease) },
     "edit_sessions" => -> { create(:edit_session) },
     "embed_domains" => -> { Coplan::EmbedDomain.create!(hostname: "embed.example.com") },
@@ -69,6 +70,7 @@ RSpec.describe "Admin pages", type: :request do
     get admin_root_path
 
     expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.at_css('a[href="/_/analytics"]').text).to eq("Usage analytics")
   end
 
   records.each do |route_key, create_record|
