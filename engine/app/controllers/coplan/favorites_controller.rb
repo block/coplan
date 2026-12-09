@@ -3,16 +3,7 @@ module Coplan
     before_action :load_plan, only: [ :create, :destroy ]
 
     def index
-      no_store
-      plans = Plan.joins(:plan_favorites).merge(current_user.plan_favorites.recently_viewed)
-        .select(:id, :title, :slug, :slug_suffix, :created_by_user_id, :plan_type_id, :metadata, :visibility, :archived_at)
-        .preload(:plan_type, created_by_user: :owned_library,
-          placement: [ :library, folder: { parent: { parent: { parent: :parent } } } ])
-      @plans = plans.select do |plan|
-        # Saving a document is an explicit bookmark to a readable address.
-        # Like a direct link, it can reach an unlisted or archived document.
-        PlanPolicy.new(current_user, plan).show? && plan.url_path.present?
-      end
+      redirect_to helpers.own_library_browse_path(current_user)
     end
 
     def create

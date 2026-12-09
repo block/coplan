@@ -60,7 +60,7 @@ shipped types, including Scratchpad, PRD, Test Plan, and Handoff.
 | table-gallery | Precise cell discussion, repeated labels, empty values, links, wide expandable data |
 | rendered-comment-anchors | Comment on either visible "the"; hidden speaker notes and link URLs must not shift the pin |
 | comment-reactions | Discussions with emoji reactions; your own are pressed in blue, hover a chip for who reacted, add or remove one in place. Re-seeding keeps reactions you removed removed |
-| cross-library-favorites | Hampton starts with a favorite from Mateo's library and one from his own. Filter by title or library, open a document to move it to the top, and use the document's star to remove it. Re-seeding preserves the list and order |
+| cross-library-favorites | Open Hampton's library and find Favorites in the sidebar. Filter by title or library, open either saved document to move it to the top, and use the document's star to remove it. Re-seeding preserves the list and order |
 | collapsed-discussions | Discussions inside closed `<details>`, one nested; each summary counts the open discussions it hides. Select a count, press j, follow a `?thread=` link, or open a section to reach them |
 | formatting-gallery | Headings, editable template notes hidden while reading, emphasis, quotes, nested lists, tasks, two code languages, image, mention, footnote |
 | discussion-margins | Crowded prose discussions, multiple participants, resolved visibility, and slide navigation/scrolling; avatars identify starters, not unread activity |

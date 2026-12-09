@@ -63,13 +63,6 @@
               <span class="site-nav__search-label"><%= t("coplan.search.placeholder") %></span>
               <kbd class="site-nav__search-kbd">/</kbd>
             </button>
-            <% favorites_current = current_page?(coplan.favorites_path) %>
-            <%= link_to coplan.favorites_path, class: "site-nav__favorites",
-                  title: t("coplan.favorites.title"), aria: { label: t("coplan.favorites.title"), current: ("page" if favorites_current) },
-                  data: { turbo_prefetch: false } do %>
-              <%= render "coplan/favorites/star", size: 18 %>
-              <span class="site-nav__favorites-label"><%= t("coplan.favorites.title") %></span>
-            <% end %>
             <%= render "coplan/shared/appearance_menu" %>
             <%= turbo_stream_from "coplan_notifications:#{current_user.id}" %>
             <% unread = current_user.notifications.unread.count %>

@@ -89,6 +89,10 @@ module Coplan
 
       @breadcrumbs = folder_ancestry(@folder)
       load_workspace_sidebar
+      if @library == current_user.library
+        no_store
+        @favorite_plans = PlanFavorite.plans_for(current_user)
+      end
       load_needs_attention
       @plan_types = PlanType.order(:name)
       @creation_plan_types = PlanType.creation_order(@plan_types)

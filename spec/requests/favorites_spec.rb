@@ -8,11 +8,11 @@ RSpec.describe "Favorites", type: :request do
   let(:stream_headers) { { "Accept" => "text/vnd.turbo-stream.html" } }
 
   def favorite_links
-    Nokogiri::HTML(response.body).css("#favorite-documents a").map { |link| link["href"] }
+    Nokogiri::HTML(response.body).css("#workspace-sidebar #favorite-documents a").map { |link| link["href"] }
   end
 
   it "requires a signed-in account to read or change favorites" do
-    get favorites_path
+    get library_page_path(reader)
     expect(response).to redirect_to(sign_in_path)
 
     expect { post plan_favorite_path(shared_document) }.not_to change(Coplan::PlanFavorite, :count)
@@ -21,6 +21,12 @@ RSpec.describe "Favorites", type: :request do
 
   context "when signed in" do
     before { sign_in_as(reader) }
+
+    it "redirects the old Favorites address to the viewer's library dashboard" do
+      get favorites_path
+
+      expect(response).to redirect_to(library_page_path(reader))
+    end
 
     it "adds and removes a document from another library in place, safely on retries" do
       folder = create(:folder, created_by_user: author, name: "Roadmaps")
@@ -48,24 +54,24 @@ RSpec.describe "Favorites", type: :request do
       reader.plan_favorites.create!(plan: shared_document, last_viewed_at: 1.day.ago)
       author.plan_favorites.create!(plan: unlisted, last_viewed_at: Time.current)
 
-      get favorites_path
+      get library_page_path(reader)
       expect(response).to have_http_status(:ok)
       expect(response.headers["Cache-Control"]).to include("no-store")
       expect(favorite_links).to eq([ plan_page_path(shared_document), plan_page_path(own_document) ])
 
       get plan_page_path(own_document), headers: { "X-Sec-Purpose" => "prefetch" }
       expect(response.body).to include('data-coplan--presence-prefetched-value="true"')
-      get favorites_path
+      get library_page_path(reader)
       expect(favorite_links.first).to eq(plan_page_path(shared_document))
 
       get plan_page_path(own_document)
       expect(response.body).to include('aria-pressed="true"')
-      get favorites_path
+      get library_page_path(reader)
       expect(favorite_links.first).to eq(plan_page_path(own_document))
 
       post plan_favorite_path(unlisted)
       expect(response).to redirect_to(plan_page_path(unlisted))
-      get favorites_path
+      get library_page_path(reader)
       expect(favorite_links.first).to eq(plan_page_path(unlisted))
     end
 
@@ -75,7 +81,7 @@ RSpec.describe "Favorites", type: :request do
       folder = create(:folder, created_by_user: author, name: "Moved")
       Coplan::Plans::Place.call(plan: shared_document, folder: folder, actor: author)
 
-      get favorites_path
+      get library_page_path(reader)
       expect(favorite_links).to eq([ plan_page_path(shared_document.reload) ])
       expect(favorite_links).not_to include(old_path)
     end
@@ -88,19 +94,30 @@ RSpec.describe "Favorites", type: :request do
       queries = []
       capture_query = ->(*, payload) { queries << payload.fetch(:sql) }
 
-      ActiveSupport::Notifications.subscribed(capture_query, "sql.active_record") { get favorites_path }
+      ActiveSupport::Notifications.subscribed(capture_query, "sql.active_record") { get library_page_path(reader) }
 
       expect(favorite_links).to eq(paths)
       expect(Coplan::Library).not_to have_received(:for).with(author)
-      plan_query = queries.grep(/\bFROM ["`]?coplan_plans\b/i).sole
+      plan_query = queries.grep(/\bFROM ["`]?coplan_plans\b.*\bJOIN ["`]?coplan_plan_favorites\b/i).sole
       expect(plan_query).not_to match(/search_text|\.\*/i)
+    end
+
+    it "shows the same bookmarks while browsing a folder in your own library" do
+      folder = create(:folder, created_by_user: reader, name: "Projects")
+      reader.plan_favorites.create!(plan: shared_document, last_viewed_at: Time.current)
+
+      get folder_page_path(folder)
+      expect(favorite_links).to eq([ plan_page_path(shared_document) ])
+
+      get library_page_path(author)
+      expect(Nokogiri::HTML(response.body).at_css("#workspace-favorites")).to be_nil
     end
 
     it "honors the readability policy for both listing and saving documents" do
       reader.plan_favorites.create!(plan: shared_document, last_viewed_at: Time.current)
       allow_any_instance_of(Coplan::PlanPolicy).to receive(:show?).and_return(false)
 
-      get favorites_path
+      get library_page_path(reader)
       expect(favorite_links).to be_empty
 
       post plan_favorite_path(shared_document), headers: stream_headers

@@ -1270,7 +1270,7 @@ module Coplan
 
         ## Favorites
 
-        [Open Favorites](#{URI.parse(base_url).path}/_/favorites) as Hampton for the **cross-library-favorites** scenario.
+        Open [Hampton's library](#{URI.parse(base_url).path}/#{author.library.handle}) as Hampton and use Favorites in the sidebar for the **cross-library-favorites** scenario.
         The list starts with Mateo's onboarding brief and Hampton's table gallery. Search for `incorporacion`
         or `hampton`, reopen a document to move it to the top, and use the star to add or remove it.
 
