@@ -28,6 +28,10 @@
   .workspace__sidebar-sections--closed {
     display: none;
   }
+
+  .sidebar__favorites {
+    grid-column: 1 / -1;
+  }
 }
 
 /* ---- Medium screens ----
@@ -35,7 +39,6 @@
    icon button. The name gets a truncation budget so the controls never
    fight it for room. */
 @media (max-width: 900px) {
-  .site-nav__favorites-label,
   .site-nav__search-kbd {
     display: none;
   }
@@ -55,7 +58,6 @@
    tablet with the bell still on the bar is just as tappable. */
 @media (pointer: coarse) {
   .site-nav__menu-btn,
-  .site-nav__favorites,
   .plan-favorite__button,
   .site-nav__appearance-btn,
   .site-nav__bell {
@@ -132,7 +134,6 @@
      each fill a 44px hit area, and menu rows get real height + spacing so
      they're not a pixel-hunt to tap. */
   .site-nav__menu-btn,
-  .site-nav__favorites,
   .site-nav__appearance-btn {
     min-width: 44px;
     min-height: 44px;

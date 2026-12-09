@@ -4,6 +4,12 @@ export default class extends Controller {
   static targets = ["query", "row", "noMatches"]
 
   connect() {
+    this.refreshRows()
+  }
+
+  refreshRows(event) {
+    if (event && event.target !== this.element) return
+
     this.rows = this.rowTargets.map(row => [row, this.normalize(row.dataset.searchText)])
     if (this.hasQueryTarget) this.filter()
   }
