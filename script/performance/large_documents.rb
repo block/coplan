@@ -9,6 +9,10 @@ module LargeDocumentPerformance
   SAMPLES = 3
   SMALL = 4_000
   LARGE = 16_000
+  # Ruby 4 allocates more VM bookkeeping objects during the same DOM work.
+  # Main's renderer uses 14.62 objects/character on Ruby 4.0 (12.73 on 3.4);
+  # these limits still reject it while allowing the shared DOM pipeline.
+  RENDER_ALLOCATION_BUDGET = RUBY_VERSION.to_i >= 4 ? 14 : 12
 
   def self.source(paragraphs, unicode: false)
     text = PARAGRAPH * paragraphs
@@ -148,8 +152,8 @@ module LargeDocumentPerformance
     end
 
     # The shared DOM pipeline removes repeated parsing and the quadratic
-    # source-position selector. Main's previous renderer allocates 12.73
-    # objects/character on this corpus; the budget must reject that version.
+    # source-position selector. Keep the budget below the reference renderer
+    # on each supported Ruby runtime, not just below the current measurement.
     checkpoint.call("rendering warmup")
     helper = Coplan::ApplicationController.helpers
     helper.render_plan_document(source(10, unicode: true))
@@ -166,7 +170,7 @@ module LargeDocumentPerformance
         }
         report[:rendering][name] << metrics.merge(characters: text.length, html_bytes: samples.last.first.bytesize)
         per_character = metrics.fetch(:allocated_objects).to_f / text.length
-        report[:failures] << "render #{name}: #{per_character.round(2)} objects per character (budget 12)" if per_character > 12
+        report[:failures] << "render #{name}: #{per_character.round(2)} objects per character (budget #{RENDER_ALLOCATION_BUDGET})" if per_character > RENDER_ALLOCATION_BUDGET
         checkpoint.call(workload)
       end
     end
@@ -176,6 +180,7 @@ module LargeDocumentPerformance
       report[:failures] << "render #{name}: 4x input used #{ratio.round(2)}x CPU (budget 7x)" if ratio > 7
     end
     report[:rendering][:status] = "gated"
+    report[:rendering][:allocation_budget] = RENDER_ALLOCATION_BUDGET
     checkpoint.call("table wrapping scaling")
     report[:table_wrapping] = table_wrapping(helper)
     report[:failures].concat(report[:table_wrapping].fetch(:failures))
