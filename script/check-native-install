@@ -53,7 +53,7 @@ Bundler.with_unbundled_env do
   identity = { "GIT_AUTHOR_NAME" => "Installation test", "GIT_AUTHOR_EMAIL" => "test@example.com", "GIT_COMMITTER_NAME" => "Installation test", "GIT_COMMITTER_EMAIL" => "test@example.com" }
   run.call(identity, "git", "commit", "--quiet", "-m", "First engine revision", chdir: repo)
   File.write(File.join(app, "Gemfile"), "source 'https://rubygems.org'\ngem 'coplan-engine', git: #{repo.dump}, branch: 'main', glob: 'engine/*.gemspec'\n")
-  env = { "BUNDLE_GEMFILE" => File.join(app, "Gemfile"), "BUNDLE_FROZEN" => "false", "BUNDLE_DEPLOYMENT" => "false", "BUNDLE_PATH" => nil, "BUNDLE_APP_CONFIG" => File.join(app, ".bundle") }
+  env = env.merge("BUNDLE_GEMFILE" => File.join(app, "Gemfile"), "BUNDLE_FROZEN" => "false", "BUNDLE_DEPLOYMENT" => "false", "BUNDLE_PATH" => nil, "BUNDLE_APP_CONFIG" => File.join(app, ".bundle"))
   run.call(env, "bundle", "install", "--local", chdir: app)
   check = 'require "coplan/native/coplan_document"; abort "Stale extension" unless Coplan::Native::INSTALLATION_TEST_MARKER == ARGV.fetch(0)'
   run.call(env, "bundle", "exec", RbConfig.ruby, "-e", check, "first", chdir: app)
