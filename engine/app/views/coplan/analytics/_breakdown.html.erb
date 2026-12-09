@@ -1,0 +1,16 @@
+<section class="analytics__ranking">
+  <h2><%= title %></h2>
+  <% total = counts.values.sum %>
+  <% if total.positive? %>
+    <table aria-label="<%= title %>">
+      <thead><tr><th><%= t("coplan.analytics.category") %></th><th><%= t("coplan.analytics.count") %></th><th><%= t("coplan.analytics.share") %></th></tr></thead>
+      <tbody>
+        <% counts.sort_by { |key, count| [-count, analytics_label(key)] }.each do |key, count| %>
+          <tr><th scope="row"><%= analytics_label(key) %></th><td><%= number_with_delimiter(count) %></td><td><%= analytics_share(count, total) %></td></tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% else %>
+    <p><%= t("coplan.analytics.empty") %></p>
+  <% end %>
+</section>

@@ -1,0 +1,59 @@
+require "rails_helper"
+
+RSpec.describe Coplan::Analytics::Report do
+  let(:today) { Date.new(2026, 12, 9) }
+  let(:report) { described_class.new(days: 7, today: today) }
+  let(:plan) { create(:plan) }
+
+  def revision(n, type, day: today, **attrs)
+    create(:plan_version, plan: plan, revision: n, actor_type: type, created_at: day.to_time(:utc), **attrs)
+  end
+
+  it "counts saved edits, historical identities and missing tool names by UTC date" do
+    token = create(:api_token, metadata: { harness: "codex" })
+    revision(2, "human", day: today - 6)
+    revision(3, "local_agent", api_token: token, agent_name: "My assistant")
+    revision(4, "cloud_persona")
+    revision(5, "human", agent_name: "Claude Code")
+    revision(6, "human").update_column(:writing_provenance, { write_source: { kind: "ai", harness: "goose" } })
+    revision(7, "system")
+    revision(8, "local_agent", day: today - 7)
+    revision(9, "human", day: today + 1)
+
+    expect(report.editors[:human]).to eq(today - 6 => 1)
+    expect(report.totals(report.editors)).to eq(human: 1, local_agent: 3, cloud_persona: 1, unknown: 0)
+    expect(report.totals(report.tools)).to eq("Codex" => 1, "Claude" => 1, "Goose" => 1, :unspecified => 1)
+  end
+
+  it "keeps ambiguous legacy editor labels out of human share" do
+    day = Date.new(2026, 8, 14)
+    revision(2, "human", day: day)
+    revision(3, "human", day: day, agent_name: "Codex")
+    history = described_class.new(ending: day, days: 7, today: today)
+    expect(history.totals(history.editors)).to include(unknown: 1, human: 0, local_agent: 1)
+  end
+
+  it "counts plans by their current type and includes soft-deleted comments" do
+    plan.update_columns(created_at: today.to_time(:utc))
+    comment = create(:comment, comment_thread: create(:comment_thread, plan: plan), created_at: today.to_time(:utc))
+    comment.soft_delete!
+    expect(report.plans).to eq(plan.plan_type.name => { today => 1 })
+    expect(report.comments).to eq(comments: { today => 1 })
+  end
+
+  it "distinguishes unrecorded traffic from zero and deduplicates active users" do
+    expect(report.tracked_days).to eq(0)
+    at = (today - 2).to_time(:utc)
+    2.times { Coplan::Analytics::DailyActivity.record("page_view", user_id: "one", at: at) }
+    Coplan::Analytics::DailyActivity.record("plan_created", user_id: "two", at: at)
+    measured = described_class.new(days: 7, today: today)
+    expect(measured.tracked_days).to eq(3)
+    expect(measured.page_views[:page_views]).to eq(today - 2 => 2)
+    expect(measured.active_users[:active_users]).to eq(today - 2 => 2)
+  end
+
+  it "bounds the window and handles invalid and future periods" do
+    expect(described_class.new(days: "99999", ending: "invalid", today: today).dates).to eq(((today - 29)..today).to_a)
+    expect(described_class.new(days: 90, ending: today + 2, today: today).dates.last).to eq(today)
+  end
+end

@@ -3,6 +3,17 @@ require "coplan/development_seed"
 
 RSpec.describe Coplan::DevelopmentSeed do
   describe ".call" do
+    it "seeds a week of human and agent edits and preserves its timeline on re-seed" do
+      described_class.call
+      plan = seeded_plan("usage-week")
+      history = plan.plan_versions.pluck(:id, :created_at)
+      expect(history.map { |_, at| at.to_date }.uniq.size).to eq(7)
+      expect(plan.plan_versions.where("revision > 1").pluck(:agent_name)).to contain_exactly(nil, nil, "Codex", "Codex", described_class::AGENT_NAME, described_class::AGENT_NAME)
+      expect(seeded_plan("demo-library").current_content).to include("(/_/analytics?days=7)", plan.url_path)
+      described_class.call
+      expect(plan.plan_versions.pluck(:id, :created_at)).to eq(history)
+    end
+
     it "provides a retained deleted-comment scenario without recreating permanently deleted content on re-seed" do
       described_class.call
       document = seeded_plan("deleted-comments")

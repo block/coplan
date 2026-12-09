@@ -40,6 +40,7 @@ Coplan::Engine.routes.draw do
   # Path-only scope: helper names stay unprefixed, so `settings_path`,
   # `publish_plan_path` and the rest read the same at every call site.
   scope "_" do
+    get "analytics", to: "analytics#show", as: :analytics
     get "component-frame", to: Coplan::ComponentFrame, as: :component_frame
     get "not-found", to: "errors#not_found", as: :not_found
     # Setup guidance is an app page, not a person's library. Keep its helper
