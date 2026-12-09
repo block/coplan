@@ -103,4 +103,4 @@ jobs:
         timeout-minutes: 20
         run: |
           docker build --tag coplan-native-smoke .
-          docker run --rm --entrypoint /bin/sh coplan-native-smoke -c '! command -v cargo && bundle exec coplan-check-native'
+          docker run --rm --entrypoint /bin/sh coplan-native-smoke -c '! command -v cargo && test ! -d engine/native/target && bundle exec coplan-check-native'
