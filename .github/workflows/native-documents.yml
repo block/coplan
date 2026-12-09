@@ -25,6 +25,8 @@ jobs:
       COPLAN_TEST_PREPARE_WRITES: '1'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - uses: ruby/setup-ruby@95ef2b042f9d7a56d8268cba8559e2842e2ad01b
         with:
           ruby-version: .ruby-version
@@ -63,12 +65,16 @@ jobs:
           retention-days: 30
 
   package:
+    env:
+      BUNDLE_FROZEN: 'true'
     strategy:
       matrix:
         os: [ubuntu-24.04, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - uses: ruby/setup-ruby@95ef2b042f9d7a56d8268cba8559e2842e2ad01b
         with:
           ruby-version: .ruby-version
@@ -77,17 +83,19 @@ jobs:
           rustup toolchain install 1.100.0 --profile minimal
           rustup default 1.100.0
       - name: Build and install source gem
-        run: |
-          gem install rb_sys -v 0.9.130 --no-document
+        # Install the artifact from this checkout; external dependencies are locked.
+        run: | # zizmor: ignore[adhoc-packages]
+          bundle install --gemfile engine/native/Gemfile
           cd engine/native
           gem build coplan-document-native.gemspec
           gem install coplan-document-native-0.1.0.gem --local --no-document
           ruby -e 'require "coplan/native/coplan_document"; abort unless Coplan::Native.compile("Café **雪**", "Café **雪**", "{}").text == "Café 雪"'
       - name: Build and install platform gem without a compiler
-        run: |
+        # Install the platform artifact from this checkout with the locked dependencies.
+        run: | # zizmor: ignore[adhoc-packages]
           bin/package-native
           gem uninstall coplan-document-native --all --executables
-          gem install engine/native/coplan-document-native-0.1.0-*.gem --local --no-document --ignore-dependencies
+          gem install engine/native/coplan-document-native-0.1.0-*.gem --local --no-document
           ruby -e 'require "coplan/native/coplan_document"; abort unless Coplan::Native.compile("Café **雪**", "Café **雪**", "{}").text == "Café 雪"'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
