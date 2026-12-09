@@ -87,7 +87,7 @@ module Coplan
         PlanVersion.where(created_at: range, actor_type: %w[human local_agent cloud_persona])
           .where("revision > 1")
           .group(Arel.sql("DATE(created_at)"), :actor_type, :agent_name, Arel.sql("api_token_id IS NOT NULL"),
-            source_field("kind"), source_field("harness")).count.each do |(date, actor, name, token, kind, harness), count|
+            *source_fields).count.each do |(date, actor, name, token, kind, harness), count|
           day = date.to_date
           editor = editor_type(day, actor, name, token, kind)
           @editors.fetch(editor)[day] += count
@@ -112,15 +112,17 @@ module Coplan
 
       # Only these two small, immutable identity fields are needed. Keep the
       # JSON extraction in the database even for document-sized provenance.
-      def source_field(field)
-        adapter = PlanVersion.connection.adapter_name
-        case adapter
+      def source_fields
+        case PlanVersion.connection.adapter_name
         when /postg/i
-          Arel.sql("writing_provenance #>> '{write_source,#{field}}'")
+          [ Arel.sql("writing_provenance #>> '{write_source,kind}'"),
+            Arel.sql("writing_provenance #>> '{write_source,harness}'") ]
         when /mysql|trilogy/i
-          Arel.sql("NULLIF(JSON_UNQUOTE(JSON_EXTRACT(writing_provenance, '$.write_source.#{field}')), 'null')")
+          [ Arel.sql("NULLIF(JSON_UNQUOTE(JSON_EXTRACT(writing_provenance, '$.write_source.kind')), 'null')"),
+            Arel.sql("NULLIF(JSON_UNQUOTE(JSON_EXTRACT(writing_provenance, '$.write_source.harness')), 'null')") ]
         else
-          Arel.sql("json_extract(writing_provenance, '$.write_source.#{field}')")
+          [ Arel.sql("json_extract(writing_provenance, '$.write_source.kind')"),
+            Arel.sql("json_extract(writing_provenance, '$.write_source.harness')") ]
         end
       end
     end

@@ -890,9 +890,6 @@ module Coplan
       start = first.created_at - 6.days
       plan.update_columns(created_at: start)
       first.update_columns(created_at: start)
-      WritingProvenanceJob.perform_now(plan_id: plan.id, restart: true)
-      plan.reload
-
       hampton = users.fetch("hampton")
       claude = seed_agent_token(hampton)
       codex = seed_access_token(hampton, "Usage demo – Codex", agent_name: "Codex", metadata: { "harness" => "codex" })
@@ -905,12 +902,12 @@ module Coplan
         [ codex, "Summarize the pilot decisions." ]
       ].each_with_index do |(token, entry), i|
         content = "#{plan.current_content.rstrip}\n\n- #{entry}\n"
-        version = PlanVersion.create_for_commit!(plan: plan, revision: plan.current_revision + 1,
-          base_revision: plan.current_revision, content_markdown: content, created_at: start + (i + 1).days,
+        edit = Plans::ReplaceContent.call(plan: plan, new_content: content, base_revision: plan.current_revision,
           change_summary: entry, actor_type: token ? "local_agent" : "human", actor_id: hampton.id,
           api_token_id: token&.id, agent_name: token&.agent_name)
-        Plans::AdvanceVersion.call(plan: plan, version: version)
+        edit.fetch(:version).update_columns(created_at: start + (i + 1).days)
       end
+      WritingProvenanceJob.perform_now(plan_id: plan.id, restart: true)
     end
 
     def seed_small_edits(users, plans)
