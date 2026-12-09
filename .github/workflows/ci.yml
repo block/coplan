@@ -25,11 +25,19 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
+      - name: Set up Rust
+        run: |
+          script/install-rust
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
       - name: Set up Ruby
         uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           ruby-version: .ruby-version
           bundler-cache: true
+
+      - name: Build engine extension
+        run: bin/build-native
 
       - name: Run RuboCop
         run: bin/rubocop
@@ -53,11 +61,19 @@ jobs:
       - name: Start MySQL
         run: sudo systemctl start mysql
 
+      - name: Set up Rust
+        run: |
+          script/install-rust
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
       - name: Set up Ruby
         uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           ruby-version: .ruby-version
           bundler-cache: true
+
+      - name: Build engine extension
+        run: bin/build-native
 
       - name: Create database
         run: bin/rails db:create db:schema:load
@@ -104,11 +120,19 @@ jobs:
           sudo systemctl start postgresql.service
           sudo -u postgres psql -c "ALTER USER postgres PASSWORD 'test-password-do-not-use';"
 
+      - name: Set up Rust
+        run: |
+          script/install-rust
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
       - name: Set up Ruby
         uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           ruby-version: .ruby-version
           bundler-cache: true
+
+      - name: Build engine extension
+        run: bin/build-native
 
       - name: Create database
         run: bin/rails db:create db:migrate
@@ -152,11 +176,19 @@ jobs:
       - name: Start MySQL
         run: sudo systemctl start mysql
 
+      - name: Set up Rust
+        run: |
+          script/install-rust
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
       - name: Set up Ruby
         uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           ruby-version: .ruby-version
           bundler-cache: true
+
+      - name: Build engine extension
+        run: bin/build-native
 
       - name: Create database
         run: bin/rails db:create db:schema:load
@@ -197,11 +229,19 @@ jobs:
       - name: Start MySQL
         run: sudo systemctl start mysql
 
+      - name: Set up Rust
+        run: |
+          script/install-rust
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
       - name: Set up Ruby
         uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           ruby-version: .ruby-version
           bundler-cache: true
+
+      - name: Build engine extension
+        run: bin/build-native
 
       - name: Create database
         run: bin/rails db:create db:schema:load

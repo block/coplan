@@ -7,7 +7,7 @@ require "coplan/performance_document"
 require "digest"
 require "optparse"
 
-backend = "ruby"
+backend = "native"
 sizes = Coplan::PerformanceDocument::SIZES.keys
 samples = 3
 OptionParser.new do |options|
@@ -16,9 +16,8 @@ OptionParser.new do |options|
   options.on("--samples N", Integer) { |value| samples = value }
 end.parse!
 abort "Samples must be positive; unexpected arguments: #{ARGV.join(' ')}" unless ARGV.empty? && samples.positive?
-Coplan.configuration.document_backend = backend.to_sym
-Coplan.configuration.document_write_backend = backend.to_sym
-Coplan.configuration.prepare_document_writes = backend != "ruby"
+require_relative "../script/performance/reference_backend"
+DocumentBenchmarkReference.install!(backend)
 Coplan::Documents.load_native! unless backend == "ruby"
 ActiveJob::Base.queue_adapter = :test
 Rails.logger.level = Logger::WARN

@@ -76,10 +76,8 @@ module Coplan
       end
 
       def call
-        prepared = if Coplan.configuration.prepare_document_writes
-          snapshot = @plan.class.includes(:current_plan_version).find(@plan.id)
-          prepare(snapshot) if snapshot.current_revision == @base_revision
-        end
+        snapshot = @plan.class.includes(:current_plan_version).find(@plan.id)
+        prepared = prepare(snapshot) if snapshot.current_revision == @base_revision
         ActiveRecord::Base.transaction do
           @plan.lock!
           @plan.reload

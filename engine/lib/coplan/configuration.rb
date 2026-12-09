@@ -2,27 +2,6 @@ require "coplan/component_catalog"
 
 module Coplan
   class Configuration
-    def document_backend
-      @document_backend || :ruby
-    end
-
-    def document_backend=(backend)
-      raise ArgumentError, "Expected :ruby, :native, or :verify" unless %i[ruby native verify].include?(backend)
-      @document_backend = backend
-    end
-
-    def document_write_backend
-      @document_write_backend || :ruby
-    end
-
-    def document_write_backend=(backend)
-      raise ArgumentError, "Expected :ruby, :native, or :verify" unless %i[ruby native verify].include?(backend)
-      @document_write_backend = backend
-    end
-
-    # Independent from native reads; false preserves the reference save path.
-    attr_accessor :prepare_document_writes
-
     attr_accessor :authenticate, :api_authenticate, :sign_in_path
     attr_accessor :ui_locales, :ui_default_locale
     # AI provider, used for plan summaries and dictated comments. Any endpoint

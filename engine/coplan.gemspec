@@ -7,14 +7,21 @@ Gem::Specification.new do |spec|
   spec.summary     = "Coplan — AI-assisted engineering design doc review"
   spec.description = "A Rails Engine for collaborative plan review with AI-powered feedback."
   spec.license     = "Apache-2.0"
+  spec.required_ruby_version = ">= 4.0"
+  spec.extensions = [ "native/ruby/extconf.rb" ]
+  spec.bindir = "exe"
+  spec.executables = [ "coplan-build-native", "coplan-check-native" ]
 
   spec.files = Dir.chdir(File.expand_path(__dir__)) do
-    Dir["{agent_tools,app,config,db,lib,prompts}/**/*", "Rakefile"].reject { |path| path.start_with?("lib/coplan/native/") }
+    Dir["{agent_tools,app,config,db,lib,prompts,exe}/**/*", "Rakefile",
+      "native/{Cargo.toml,Cargo.lock,rust-toolchain.toml}", "native/{core,ruby}/Cargo.toml",
+      "native/{core,ruby}/src/**/*.rs", "native/ruby/extconf.rb"].select { |path| File.file?(path) && !path.end_with?(".bundle", ".so") }
   end
 
   spec.add_dependency "rails", ">= 8.0"
   spec.add_dependency "rails-i18n", "~> 8.0"
-  spec.add_dependency "commonmarker"
+  spec.add_dependency "commonmarker", "= 2.6.3"
+  spec.add_dependency "rb_sys", "~> 0.9.130"
   spec.add_dependency "diff-lcs"
   spec.add_dependency "diffy"
   spec.add_dependency "ruby-openai"

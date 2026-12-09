@@ -1,22 +1,7 @@
 require "rails_helper"
 
 RSpec.describe Coplan::Plans::PrepareReplacement do
-  around do |example|
-    prepare, backend = Coplan.configuration.prepare_document_writes, Coplan.configuration.document_write_backend
-    example.run
-  ensure
-    Coplan.configuration.prepare_document_writes, Coplan.configuration.document_write_backend = prepare, backend
-  end
-
   it "retains the exact reference operations for generated Unicode edit sequences" do
-    begin
-      Coplan::Documents.load_native!
-    rescue LoadError => error
-      raise if ENV["COPLAN_NATIVE_REQUIRED"] == "1"
-      skip "Build with bin/build-native: #{error.message}"
-    end
-    Coplan.configuration.prepare_document_writes = true
-    Coplan.configuration.document_write_backend = :verify
     random = Random.new(361)
     100.times do
       before = "# Plan\n\n" + Array.new(25) { [ "雪", "👩‍💻", "é", "repeat", "\n", " ", "&amp;" ].sample(random:) }.join(" ")

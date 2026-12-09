@@ -39,12 +39,10 @@ module Coplan
       end
 
       def call
-        prepared = if Coplan.configuration.prepare_document_writes
-          snapshot = @plan.class.includes(:current_plan_version).find(@plan.id)
-          if snapshot.current_revision == @base_revision
-            operation = checkbox_operation(snapshot.current_content.to_s)
-            PrepareOperations.call(plan: snapshot, operations: [ operation ]) if operation
-          end
+        snapshot = @plan.class.includes(:current_plan_version).find(@plan.id)
+        prepared = if snapshot.current_revision == @base_revision
+          operation = checkbox_operation(snapshot.current_content.to_s)
+          PrepareOperations.call(plan: snapshot, operations: [ operation ]) if operation
         end
         ActiveRecord::Base.transaction do
           @plan.lock!
