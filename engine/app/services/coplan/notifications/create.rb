@@ -26,7 +26,12 @@ module Coplan
         # about not nagging humans with unread rows; an agent still wants
         # the reply (and hears the close itself via thread.status_changed).
         publish_agent_events
+        BroadcastBadges.call(user_ids: create_inbox_notifications)
+      end
 
+      private
+
+      def create_inbox_notifications
         # Reading the status and inserting have to be one step. An agent
         # that replies and then resolves races its own reply job: check
         # open, resolve commits and sweeps, insert — and the row is unread
@@ -34,14 +39,24 @@ module Coplan
         # (WebPushDeliveryJob doesn't re-check read state). The lock
         # reloads the thread, so either we see the close and stay silent,
         # or the close waits for us and its sweep catches these rows.
-        notified_ids = @comment_thread.with_lock do
-          silenced? ? [] : insert_notifications
+        owns_transaction = !CommentThread.current_transaction.open?
+        retried = false
+        begin
+          rolled_back = false
+          CommentThread.transaction do |transaction|
+            transaction.after_rollback { rolled_back = true } if owns_transaction
+            @comment_thread.lock!
+            silenced? ? [] : insert_notifications
+          end
+        rescue ActiveRecord::Deadlocked
+          # Retry only a rolled-back batch we own. Agent events and
+          # after-commit deliveries may already have run and must not repeat.
+          raise unless rolled_back && !retried
+
+          retried = true
+          retry
         end
-
-        BroadcastBadges.call(user_ids: notified_ids)
       end
-
-      private
 
       def insert_notifications
         subscriber_ids = compute_subscribers
@@ -72,7 +87,7 @@ module Coplan
         @comment&.author_id.presence || @actor_id
       end
 
-      # with_lock has reloaded the thread, so this reads committed state
+      # lock! has reloaded the thread, so this reads committed state
       # rather than whatever the job loaded moments ago.
       def silenced?
         SILENT_ON_CLOSED_THREAD.include?(@reason) && @comment_thread.closed?
