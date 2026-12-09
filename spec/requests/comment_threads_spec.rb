@@ -67,6 +67,51 @@ RSpec.describe "CommentThreads", type: :request do
       expect(response.body).to include('target="new-comment-form-error"', 'data-selection-changed="true"')
     end
 
+    it "keeps the draft when its original quote becomes hidden and a visible copy remains" do
+      # The visible copy renders identically but has no exact source match.
+      original = plan.current_content + <<~'MARKDOWN'
+
+        | Aim |
+        | --- |
+        | A\|B: world dominatio&#110; |
+      MARKDOWN
+      Coplan::Plans::ReplaceContent.call(plan:, new_content: original,
+        base_revision: 2, actor_type: "human", actor_id: alice.id)
+      hidden = original.sub("Our goal is world domination by Q3.", "<!-- Our goal is world domination by Q3. -->")
+      Coplan::Plans::ReplaceContent.call(plan:, new_content: hidden,
+        base_revision: 3, actor_type: "human", actor_id: alice.id, granularity: :character)
+
+      expect { submit_draft(3) }.not_to change(Coplan::CommentThread, :count)
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.body).to include('data-selection-changed="true"')
+    end
+
+    it "posts when formatting changes but the original quote is still visible" do
+      Coplan::Plans::ReplaceContent.call(plan:, new_content: plan.current_content.sub("world domination", "**world domination**"),
+        base_revision: 2, actor_type: "human", actor_id: alice.id, granularity: :character)
+
+      submit_draft(2)
+
+      expect(response).to have_http_status(:ok)
+      expect(plan.comment_threads.last).to have_attributes(
+        anchor_start: plan.reload.current_content.index("world domination"), anchor_revision: 3)
+    end
+
+    it "posts a visible quote in an unmapped table cell after an unrelated edit" do
+      original = "# Ambition\n\n| Aim |\n| --- |\n| A\\|B: world domination |\n"
+      Coplan::Plans::ReplaceContent.call(plan:, new_content: original,
+        base_revision: 2, actor_type: "human", actor_id: alice.id)
+      updated = original + "\nAn unrelated paragraph.\n"
+      Coplan::Plans::ReplaceContent.call(plan:, new_content: updated,
+        base_revision: 3, actor_type: "human", actor_id: alice.id)
+
+      submit_draft(3)
+
+      expect(response).to have_http_status(:ok)
+      expect(plan.comment_threads.last).to have_attributes(
+        anchor_start: updated.index("world domination"), anchor_revision: 4)
+    end
+
     it "asks for a fresh selection when the draft is older than the replay limit" do
       stub_const("Coplan::CommentThread::MAX_SELECTION_REVISION_DISTANCE", 1)
       2.times do

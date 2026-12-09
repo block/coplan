@@ -112,6 +112,26 @@ RSpec.describe "Source-backed diagram and table comments", type: :system do
     expect(page).to have_no_css("#plan-content-body td.is-source-selected")
   end
 
+  it "recovers an expanded table draft after a live edit changes its selected cell" do
+    expect(page).to have_css("turbo-cable-stream-source[connected]", visible: :all, wait: 10)
+    find(".data-grid").hover
+    find(".data-grid__expand").click
+    all("dialog tbody tr")[1].all("td")[1].send_keys(:enter)
+    draft = "Keep this draft after the cell changes."
+    panel.fill_in "Write a comment...", with: draft
+
+    edited = content.sub("| First | same |", "| First | changed |")
+    Coplan::Plans::ReplaceContent.call(plan:, new_content: edited,
+      base_revision: plan.current_revision, actor_type: "human", actor_id: user.id)
+
+    expect(page).to have_no_css("dialog.expander[open]")
+    find("#plan-content-body td", text: "changed", exact_text: true).send_keys("c")
+    expect(panel).to have_field("Write a comment...", with: draft)
+    panel.click_button "Comment", exact: true
+    expect(panel).to have_text(draft)
+    expect(plan.comment_threads.last).to have_attributes(anchor_kind: "table_cell", anchor_revision: 2, anchor_text: " changed ")
+  end
+
   it "closes microphone settings before the table composer on Escape" do
     all(".data-grid tbody tr")[0].all("td")[1].send_keys("c")
     panel.fill_in "Write a comment...", with: "Keep my table draft"

@@ -577,7 +577,10 @@ export default class extends Controller {
   }
 
   advanceSelections(body, previousRevision, edits) {
-    const active = !this.panelTarget.closest("dialog.expander, .document-component:popover-open") && this.revisionTarget.value === previousRevision && this.selection
+    const expander = this.panelTarget.closest("dialog.expander")
+    const active = this.selection && this.revisionTarget.value === previousRevision &&
+      (!expander || this.selection.kind === "table_cell") &&
+      !this.panelTarget.closest(".document-component:popover-open")
     if (!active && !this.drafts.size && !this.annotationDrafts.size) return
 
     // Mermaid's signed targets exist before its SVG is painted.
@@ -600,9 +603,9 @@ export default class extends Controller {
     if (!active) return
     const replacement = advanceTarget(this.selection, edits, targets)
     if (!replacement) {
-      // Keep the composer and its original revision. A known overlap can
-      // explain the missing highlight without pretending the new cell is it.
-      if (edits && !this.composerTarget.hidden && this.panelTarget.matches(":popover-open")) {
+      // Keep the original revision. An expanded draft needs reattachment even
+      // when edit data is missing, because its old cell is about to disappear.
+      if ((edits || expander) && !this.composerTarget.hidden && this.panelTarget.matches(":popover-open")) {
         const notice = document.createElement("span")
         notice.dataset.selectionChanged = "true"
         notice.textContent = this.panelTarget.dataset.selectionChangedMessage
@@ -610,6 +613,9 @@ export default class extends Controller {
       }
       return
     }
+    // The expander will close after the swap. Its stored draft already moved
+    // to the new token above, while its visible cells still show the old revision.
+    if (expander) return
     this.selectionBeforeUpdate ||= this.selection
     this.selection = replacement
     this.tokenTarget.value = replacement.token
