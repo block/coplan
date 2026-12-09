@@ -157,7 +157,12 @@ module Coplan
       # highlights against the old last_seen_at, then advance it — so the
       # next visit renders clean.
       @changed_sections = changed_sections_since_last_visit
-      record_visit unless prefetch_request?
+      @favorited = current_user.plan_favorites.exists?(plan: @plan)
+      @prefetched = prefetch_request?
+      unless @prefetched
+        record_visit
+        PlanFavorite.record_view(plan: @plan, user: current_user) if @favorited
+      end
     end
 
     def content_body

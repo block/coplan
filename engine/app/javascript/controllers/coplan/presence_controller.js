@@ -9,13 +9,18 @@ function getConsumer() {
 }
 
 export default class extends Controller {
-  static values = { planId: String }
+  static values = { planId: String, prefetched: Boolean }
 
   connect() {
     this.channel = getConsumer().subscriptions.create(
       { channel: "Coplan::PlanPresenceChannel", plan_id: this.planIdValue },
       {
-        connected: () => { this.startPinging() },
+        connected: () => {
+          this.startPinging()
+          if (this.prefetchedValue && !this.recordedView) {
+            this.recordedView = this.channel.perform("viewed")
+          }
+        },
         disconnected: () => { this.stopPinging() }
       }
     )
