@@ -1,0 +1,128 @@
+module Coplan
+  module Analytics
+    class Report
+      WINDOWS = [ 7, 30, 90 ].freeze
+      EDITORS = %i[human local_agent cloud_persona unknown].freeze
+      attr_reader :dates, :days
+
+      def initialize(days: nil, ending: nil, today: Time.now.utc.to_date)
+        @days = WINDOWS.find { |size| size.to_s == days.to_s } || 30
+        last = period_end(ending, today)
+        @dates = ((last - @days + 1)..last).to_a
+      end
+
+      # Each series is a hash of segment => { UTC date => count }. Query only
+      # grouped scalars, never revision content, diffs, or full provenance maps.
+      def editors
+        load_edits
+        @editors
+      end
+
+      def tools
+        load_edits
+        @tools
+      end
+
+      def plans
+        @plans ||= grouped_counts(Plan.joins(:plan_type), "coplan_plan_types.name")
+      end
+
+      def comments
+        @comments ||= { comments: grouped_counts(Comment).fetch(nil, {}) }
+      end
+
+      def active_users
+        @active_users ||= { active_users: activity.group(:day).count }
+      end
+
+      def page_views
+        @page_views ||= { page_views: activity.group(:day).sum(:page_views) }
+      end
+
+      def first_activity
+        return @first_activity if defined?(@first_activity)
+        @first_activity = DailyActivity.minimum(:day)
+      end
+
+      def tracked_days
+        dates.count { |day| first_activity && day >= first_activity }
+      end
+
+      def totals(series)
+        series.transform_values { |counts| counts.values.sum }
+      end
+
+      private
+
+      def period_end(ending, today)
+        return today if ending.blank?
+        Date.iso8601(ending.to_s).clamp(Date.new(1970), today)
+      rescue Date::Error
+        today
+      end
+
+      def activity
+        DailyActivity.where(day: dates.first..dates.last)
+      end
+
+      def range
+        dates.first.to_time(:utc)...(dates.last + 1).to_time(:utc)
+      end
+
+      def grouped_counts(scope, segment = nil)
+        table = scope.table_name
+        groups = [ Arel.sql("DATE(#{table}.created_at)"), segment ].compact
+        result = {}
+        scope.where(table => { created_at: range }).group(*groups).count.each do |key, count|
+          day, label = Array(key)
+          (result[label] ||= {})[day.to_date] = count
+        end
+        result
+      end
+
+      def load_edits
+        return if defined?(@editors)
+        @editors = EDITORS.index_with { Hash.new(0) }
+        @tools = {}
+        PlanVersion.where(created_at: range, actor_type: %w[human local_agent cloud_persona])
+          .where("revision > 1")
+          .group(Arel.sql("DATE(created_at)"), :actor_type, :agent_name, Arel.sql("api_token_id IS NOT NULL"),
+            source_field("kind"), source_field("harness")).count.each do |(date, actor, name, token, kind, harness), count|
+          day = date.to_date
+          editor = editor_type(day, actor, name, token, kind)
+          @editors.fetch(editor)[day] += count
+          next unless %i[local_agent cloud_persona].include?(editor)
+          tool = tool_name(harness, name)
+          (@tools[tool] ||= Hash.new(0))[day] += count
+        end
+      end
+
+      def editor_type(day, actor, name, token, kind)
+        return actor.to_sym unless actor == "human"
+        return :local_agent if kind == "ai" || name.present? || ActiveModel::Type::Boolean.new.cast(token)
+        return :unknown if kind == "unknown" || day < Plans::WritingProvenance::RELIABLE_HUMAN_ATTRIBUTION_FROM.to_date
+        :human
+      end
+
+      def tool_name(harness, name)
+        # An arbitrary agent nickname is not evidence of a specific tool.
+        key = AgentHarness.canonical_key(harness.presence || name)
+        AgentHarness::BUILT_INS.dig(key, :display_name) || (harness.presence && AgentHarness.default_display_name(key, harness)) || :unspecified
+      end
+
+      # Only these two small, immutable identity fields are needed. Keep the
+      # JSON extraction in the database even for document-sized provenance.
+      def source_field(field)
+        adapter = PlanVersion.connection.adapter_name
+        case adapter
+        when /postg/i
+          Arel.sql("writing_provenance #>> '{write_source,#{field}}'")
+        when /mysql|trilogy/i
+          Arel.sql("NULLIF(JSON_UNQUOTE(JSON_EXTRACT(writing_provenance, '$.write_source.#{field}')), 'null')")
+        else
+          Arel.sql("json_extract(writing_provenance, '$.write_source.#{field}')")
+        end
+      end
+    end
+  end
+end

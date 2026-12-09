@@ -388,7 +388,7 @@ Coplan.configure do |config|
   config.notification_fanout_limit = 300           # nil disables the budget
   config.notification_fanout_window = 10.minutes   # positive whole seconds or duration
 
-  # Analytics (optional)
+  # External analytics sink (optional)
   #
   # Fires for every event the engine instruments (page_view, plan_created,
   # plan_published, comment_created, thread_resolved, ...). Called inline on
@@ -406,6 +406,18 @@ Coplan.configure do |config|
   config.default_theme = "classic"                    # default
 end
 ```
+
+Administrators can open **Usage analytics** from the Coplan menu at
+`/_/analytics` under the engine mount. Install and run the engine migrations
+when upgrading. The dashboard reads saved revisions, plans, and comments for
+historical trends. Traffic collection starts with the first authenticated tracked
+event after installation. It keeps one row per person per UTC day, with a daily
+visitor key and page-view count. External event history stays in the host sink.
+
+Human edit share divides human saves by all eligible revisions in the period,
+including revisions with unknown editors. Initial and system revisions are
+excluded. Tool attribution uses the saved harness or a recognizable agent name.
+Plan creation trends use each plan’s current type.
 
 Text-generation calls can request `:low`, `:medium`, or `:high` intensity.
 Each level uses `config.ai_models` when configured and otherwise falls back to

@@ -46,6 +46,7 @@ shipped types, including Scratchpad, PRD, Test Plan, and Handoff.
 
 | Content example | What to try |
 | --- | --- |
+| usage-week | Open Usage analytics as Hampton, select seven days, and inspect daily edits by people, Claude, and Codex |
 | writing-legacy-unknown | Pre-identity history repaired as Unknown; recorded agent identities are preserved |
 | writing-moved | Original authorship survives reordering, including separate cut and paste autosaves |
 | diagram-comments | Flowchart node and edge discussions; browse, press C, select an element, expand |

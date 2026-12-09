@@ -50,6 +50,9 @@ module Coplan
     AGENT_ORGANIZED_KEYS = %w[agent-pick-metrics agent-pick-postmortem agent-pick-vendors].freeze
 
     DOCUMENTS = [
+      { key: "usage-week", author: "hampton", type: "Roadmap", title: "Coplan pilot: the first week",
+        tags: %w[demo analytics], visibility: "published", folder: "Demo content/Usage", group: "More documents", writing_source: "human",
+        showcase: "Six days of simulated edits by people, Claude, and Codex. Inspect the daily breakdown in Usage analytics" },
       { key: "deleted-comments", author: "hampton", type: "General", title: "Comments: soft deletion and admin retention",
         tags: %w[demo comments], visibility: "published", folder: "Demo content/Discussions", group: "Discussions",
         showcase: "A deleted comment stays hidden in the discussion while admins can inspect its retained text and explicitly delete it permanently" },
@@ -346,6 +349,7 @@ module Coplan
         seed_collaboration_showcase(users, plans, base_url: base_url)
         seed_agent_organization_run(users, plans)
         seed_small_edits(users, plans)
+        seed_usage_week(users, plans.fetch("usage-week"))
         seed_writing_sources(users, plans)
         seed_writing_word_edit(users, plans)
         seed_moved_writing(users, plans)
@@ -877,6 +881,38 @@ module Coplan
       end
     end
 
+    # Import a dated review log once. Anchor its dates to the fixture's
+    # creation so re-seeding never slides its history into a new window.
+    def seed_usage_week(users, plan)
+      return unless plan.current_revision == 1
+
+      first = plan.current_plan_version
+      start = first.created_at - 6.days
+      plan.update_columns(created_at: start)
+      first.update_columns(created_at: start)
+      WritingProvenanceJob.perform_now(plan_id: plan.id, restart: true)
+      plan.reload
+
+      hampton = users.fetch("hampton")
+      claude = seed_agent_token(hampton)
+      codex = seed_access_token(hampton, "Usage demo – Codex", agent_name: "Codex", metadata: { "harness" => "codex" })
+      [
+        [ nil, "Invite the checkout reviewers." ],
+        [ claude, "Draft the rollout checklist." ],
+        [ codex, "Add the rollback steps." ],
+        [ claude, "Document the first pilot review." ],
+        [ nil, "Confirm who owns the next review." ],
+        [ codex, "Summarize the pilot decisions." ]
+      ].each_with_index do |(token, entry), i|
+        content = "#{plan.current_content.rstrip}\n\n- #{entry}\n"
+        version = PlanVersion.create_for_commit!(plan: plan, revision: plan.current_revision + 1,
+          base_revision: plan.current_revision, content_markdown: content, created_at: start + (i + 1).days,
+          change_summary: entry, actor_type: token ? "local_agent" : "human", actor_id: hampton.id,
+          api_token_id: token&.id, agent_name: token&.agent_name)
+        Plans::AdvanceVersion.call(plan: plan, version: version)
+      end
+    end
+
     def seed_small_edits(users, plans)
       plan = plans.fetch("many-small-edits")
       # Only initialize history on an untouched fixture. Re-seeding never
@@ -1254,6 +1290,12 @@ module Coplan
         approvals, and resolved discussions. Use a fresh database for the initial states.
 
         #{sections.join("\n\n")}
+
+        ## Usage analytics
+
+        [Explore usage analytics](#{URI.parse(base_url).path}/_/analytics?days=7) as Hampton.
+        Compare edits by people and agents, inspect Claude and Codex in the editing tool
+        breakdown, and select Plans created to explore the seeded document types.
 
         ## Agent access
 

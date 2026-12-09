@@ -1,0 +1,53 @@
+---
+en:
+  coplan:
+    analytics:
+      breakdown: Edit breakdown
+      category: Category
+      charts:
+        active_users: Daily active users
+        comments: Comments over time
+        editors: Edits by editor
+        page_views: Page views over time
+        plans: Plans by type
+        tools: Edits by agent tool
+      count: Count
+      daily_total: Daily total
+      days:
+        one: "%{count} day"
+        other: "%{count} days"
+      edit_share: Share of all edits
+      empty: No activity in this period.
+      inspect: Inspect daily activity
+      inspect_hint: Hover, tap, or use the arrow keys to inspect a day.
+      labels:
+        active_users: Daily active users (avg.)
+        cloud_persona: Cloud persona
+        comments: Comments
+        editors: Plan edits
+        human: Human
+        local_agent: Local agent
+        other: Other
+        page_views: Page views
+        plans: Plans created
+        unknown: Unknown editor
+        unspecified: Unspecified tool
+      metrics: Usage metrics
+      modes:
+        editors: Editor
+        tools: Agent tool
+      next: Next period
+      no_tracking: Traffic collection begins with the first tracked event.
+      notes:
+        active_users: Each person with a tracked event counts once per UTC day. The average covers recorded days.
+        comments: Comments and replies by creation date, including those later soft-deleted.
+        editors: Saved revisions after plan creation. System revisions are excluded.
+        page_views: Successful signed-in HTML page requests, including prefetches. Frame updates and API calls are excluded.
+        plans: New plans by creation date, grouped by their current plan type.
+        tools: Agent revisions grouped by the editing tool recorded in their history.
+      peak: 'Peak daily users in this period: %{count}.'
+      period: Reporting period
+      previous: Previous period
+      share: Share
+      title: Usage analytics
+      tracking_since: Traffic records start on %{date}.

@@ -23,7 +23,8 @@ module Coplan
 
     # Lambda invoked for every analytics event tracked via
     # `Coplan::Analytics.track`. Receives (event_name, payload_hash).
-    # No-op by default; hosts wire this to write to a destination
+    # Optional external sink, independent of the engine usage dashboard.
+    # Hosts can wire this to a destination
     # (MySQL events table, Snowflake, Datadog, etc.).
     #
     # The handler is called inline on the request thread and must not
