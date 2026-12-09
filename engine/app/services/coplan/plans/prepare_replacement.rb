@@ -33,11 +33,7 @@ module Coplan
           next if no_op?
 
           operations = DiffToOperations.call(old_content: @before, new_content: content, granularity: @granularity)
-          @result = if Coplan.configuration.prepare_document_writes
-            AssembleReplacements.call(content: @before, operations: operations)
-          else
-            ApplyOperations.call(content: @before, operations: operations)
-          end
+          @result = AssembleReplacements.call(content: @before, operations: operations)
           unless result[:content] == content
             raise ReplaceContent::RoundtripFailureError, "DiffToOperations roundtrip failure"
           end

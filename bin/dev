@@ -1,2 +1,39 @@
 #!/usr/bin/env ruby
-exec "./bin/rails", "server", *ARGV
+# Owns only the server it starts. Other worktrees and servers are untouched.
+require "rbconfig"
+
+root = File.expand_path("..", __dir__)
+Dir.chdir(root)
+files = -> { Dir["engine/native/{core,ruby}/src/**/*.rs", "engine/native/Cargo.toml", "engine/native/{core,ruby}/Cargo.toml", "engine/native/Cargo.lock", "engine/native/rust-toolchain.toml", "engine/lib/coplan/native_build.rb"].to_h { |path| [ path, File.mtime(path).to_f ] } }
+build = -> { system(RbConfig.ruby, "bin/build-native") }
+abort "Native build failed" unless build.call
+server = Process.spawn(RbConfig.ruby, "bin/rails", "server", *ARGV)
+stopped = false
+%w[INT TERM].each { |signal| trap(signal) { stopped = true } }
+previous = files.call
+status = nil
+begin
+  until stopped
+    if Process.waitpid(server, Process::WNOHANG)
+      status = $?
+      break
+    end
+    sleep 0.5
+    current = files.call
+    next if current == previous
+    previous = current
+    next unless build.call
+    Process.kill("INT", server)
+    Process.waitpid(server)
+    break if stopped
+    server = Process.spawn(RbConfig.ruby, "bin/rails", "server", *ARGV)
+  end
+ensure
+  begin
+    Process.kill("INT", server)
+    Process.waitpid(server)
+  rescue Errno::ESRCH, Errno::ECHILD
+    # The server may have already exited (for example, a port was occupied).
+  end
+end
+exit(status.exitstatus || 1) if status

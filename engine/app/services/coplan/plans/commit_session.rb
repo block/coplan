@@ -38,7 +38,7 @@ module Coplan
       def call
         raise SessionNotOpenError, "Session is not open" unless @session.open?
 
-        prepared = prepare_diff if Coplan.configuration.prepare_document_writes
+        prepared = prepare_diff
         plan = @session.plan
 
         ActiveRecord::Base.transaction do

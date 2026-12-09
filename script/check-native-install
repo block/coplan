@@ -1,0 +1,67 @@
+#!/usr/bin/env ruby
+# Exercise the two real host installation paths, including a Git update that
+# keeps the gem version unchanged. Uses temporary apps, never a running host.
+require "bundler"
+require "fileutils"
+require "open3"
+require "rbconfig"
+
+root = File.expand_path("..", __dir__)
+work = File.join(root, "tmp/native-install")
+FileUtils.mkdir_p(work)
+dependency_artifacts = Bundler.load.specs.map(&:cache_file).select { |path| File.file?(path) }
+spec = Gem::Specification.load(File.join(root, "engine/coplan.gemspec"))
+abort "Missing native source in engine gem" unless spec.files.include?("native/ruby/src/lib.rs")
+abort "Local binary leaked into engine gem" if spec.files.any? { |path| path.end_with?(".so", ".bundle") }
+
+run = lambda do |env, *command, chdir: work|
+  puts "+ #{command.join(' ')}"
+  system(env, *command, chdir: chdir, exception: true)
+end
+Bundler.with_unbundled_env do
+  # Source installation compiles for this Ruby; no engine checkout on the load path.
+  run.call({}, "gem", "build", File.join(root, "engine/coplan.gemspec"), "--output", File.join(work, "coplan-engine.gem"), chdir: File.join(root, "engine"))
+  home = File.join(work, "installed")
+  FileUtils.rm_rf(home)
+  Dir[File.join(work, "*.gem")].each { |path| FileUtils.rm_f(path) if File.symlink?(path) }
+  # RubyGems builds extensions with the target GEM_HOME alone. Install the
+  # dependency closure there too, from the already fetched dependency artifacts.
+  dependency_artifacts.each do |path|
+    destination = File.join(work, File.basename(path))
+    FileUtils.ln_sf(path, destination) unless File.exist?(destination)
+  end
+  env = { "GEM_HOME" => home, "GEM_PATH" => home, "BUNDLE_GEMFILE" => nil }
+  run.call(env, "gem", "install", File.join(work, "coplan-engine.gem"), "--local", "--no-document")
+  run.call(env, RbConfig.ruby, File.join(home, "bin/coplan-check-native"))
+
+  # A Git gem is how hosts track engine main. Bundler must rebuild when only
+  # the Git SHA changes, including when dependencies come from a warm cache.
+  repo = File.join(work, "repository")
+  app = File.join(work, "host")
+  FileUtils.rm_rf([ repo, app ])
+  FileUtils.mkdir_p([ repo, app ])
+  spec.files.each do |path|
+    destination = File.join(repo, "engine", path)
+    FileUtils.mkdir_p(File.dirname(destination))
+    FileUtils.cp(File.join(root, "engine", path), destination)
+  end
+  FileUtils.cp(File.join(root, "engine/coplan.gemspec"), File.join(repo, "engine/coplan.gemspec"))
+  rust = File.join(repo, "engine/native/ruby/src/lib.rs")
+  File.write(rust, File.read(rust).sub('let native = coplan.define_module("Native")?;', 'let native = coplan.define_module("Native")?; native.const_set("INSTALLATION_TEST_MARKER", "first")?;'))
+  run.call({}, "git", "init", "--initial-branch=main", chdir: repo)
+  run.call({}, "git", "add", ".", chdir: repo)
+  identity = { "GIT_AUTHOR_NAME" => "Installation test", "GIT_AUTHOR_EMAIL" => "test@example.com", "GIT_COMMITTER_NAME" => "Installation test", "GIT_COMMITTER_EMAIL" => "test@example.com" }
+  run.call(identity, "git", "commit", "--quiet", "-m", "First engine revision", chdir: repo)
+  File.write(File.join(app, "Gemfile"), "source 'https://rubygems.org'\ngem 'coplan-engine', git: #{repo.dump}, branch: 'main', glob: 'engine/*.gemspec'\n")
+  env = { "BUNDLE_GEMFILE" => File.join(app, "Gemfile"), "BUNDLE_FROZEN" => "false", "BUNDLE_DEPLOYMENT" => "false", "BUNDLE_PATH" => nil, "BUNDLE_APP_CONFIG" => File.join(app, ".bundle") }
+  run.call(env, "bundle", "install", "--local", chdir: app)
+  check = 'require "coplan/native/coplan_document"; abort "Stale extension" unless Coplan::Native::INSTALLATION_TEST_MARKER == ARGV.fetch(0)'
+  run.call(env, "bundle", "exec", RbConfig.ruby, "-e", check, "first", chdir: app)
+  File.write(rust, File.read(rust).sub('"INSTALLATION_TEST_MARKER", "first"', '"INSTALLATION_TEST_MARKER", "second"'))
+  run.call({}, "git", "add", ".", chdir: repo)
+  run.call(identity, "git", "commit", "--quiet", "-m", "Change Rust without a gem version bump", chdir: repo)
+  run.call(env, "bundle", "update", "coplan-engine", "--local", chdir: app)
+  run.call(env, "bundle", "exec", RbConfig.ruby, "-e", check, "second", chdir: app)
+  run.call(env, "bundle", "exec", "coplan-check-native", chdir: app)
+end
+puts "Source installation and cached Git engine bump passed."

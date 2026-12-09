@@ -1,5 +1,0 @@
-source "https://rubygems.org"
-
-# Dependencies for testing installation of the locally built companion gem.
-gem "commonmarker", "= 2.6.3"
-gem "rb_sys", "= 0.9.130"

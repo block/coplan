@@ -20,25 +20,18 @@ jobs:
     env:
       RAILS_ENV: test
       DATABASE_URL: mysql2://root:root@127.0.0.1:3306/coplan_native_test
-      COPLAN_NATIVE_REQUIRED: '1'
-      COPLAN_TEST_DOCUMENT_BACKEND: verify
-      COPLAN_TEST_PREPARE_WRITES: '1'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: Install Rust
+        run: |
+          script/install-rust
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           ruby-version: .ruby-version
           bundler-cache: true
-      - name: Install Rust
-        run: |
-          if ! command -v rustup >/dev/null; then
-            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none
-          fi
-          "$HOME/.cargo/bin/rustup" toolchain install 1.100.0 --profile minimal --component rustfmt --component clippy
-          "$HOME/.cargo/bin/rustup" default 1.100.0
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: Check native library
         run: |
           cargo fmt --manifest-path engine/native/Cargo.toml --check
@@ -67,6 +60,7 @@ jobs:
   package:
     env:
       BUNDLE_FROZEN: 'true'
+      BUNDLE_GEMFILE: script/native-install/Gemfile
     strategy:
       matrix:
         os: [ubuntu-24.04, macos-15]
@@ -80,25 +74,27 @@ jobs:
           ruby-version: .ruby-version
       - name: Set Rust version
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup default 1.100.0
-      - name: Build and install source gem
-        # Install the artifact from this checkout; external dependencies are locked.
-        run: | # zizmor: ignore[adhoc-packages]
-          bundle install --gemfile engine/native/Gemfile
-          cd engine/native
-          gem build coplan-document-native.gemspec
-          gem install coplan-document-native-0.1.0.gem --local --no-document
-          ruby -e 'require "coplan/native/coplan_document"; abort unless Coplan::Native.compile("Café **雪**", "Café **雪**", "{}").text == "Café 雪"'
-      - name: Build and install platform gem without a compiler
-        # Install the platform artifact from this checkout with the locked dependencies.
-        run: | # zizmor: ignore[adhoc-packages]
-          bin/package-native
-          gem uninstall coplan-document-native --all --executables
-          gem install engine/native/coplan-document-native-0.1.0-*.gem --local --no-document
-          ruby -e 'require "coplan/native/coplan_document"; abort unless Coplan::Native.compile("Café **雪**", "Café **雪**", "{}").text == "Café 雪"'
+          script/install-rust
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Install locked dependencies
+        run: bundle install
+      - name: Test engine installation and Git engine bumps
+        timeout-minutes: 15
+        run: bundle exec ruby script/check-native-install
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: native-gems-${{ matrix.os }}
-          path: engine/native/*.gem
+          path: tmp/native-install/coplan-engine.gem
           retention-days: 7
+
+  production-image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build and check production image
+        timeout-minutes: 20
+        run: |
+          docker build --tag coplan-native-smoke .
+          docker run --rm --entrypoint /bin/sh coplan-native-smoke -c '! command -v cargo && bundle exec coplan-check-native'

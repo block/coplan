@@ -1,24 +1,3 @@
 #!/usr/bin/env ruby
-require "rbconfig"
-require "fileutils"
-
-root = File.expand_path("..", __dir__)
-native = File.join(root, "engine/native")
-env = { "RUBY" => RbConfig.ruby }
-if RbConfig::CONFIG.fetch("host_os").include?("darwin")
-  env["RUSTFLAGS"] = [ ENV["RUSTFLAGS"], "-C link-arg=-Wl,-undefined,dynamic_lookup" ].compact.join(" ")
-end
-abort "Native build failed" unless system(env, "cargo", "build", "--locked", "--release", "--manifest-path", "#{native}/Cargo.toml", "-p", "coplan-document-ruby")
-extension = RbConfig::CONFIG.fetch("DLEXT")
-library = RbConfig::CONFIG.fetch("host_os").include?("darwin") ? "libcoplan_document.dylib" : "libcoplan_document.so"
-destination = File.join(root, "engine/lib/coplan/native")
-FileUtils.mkdir_p(destination)
-target = File.join(destination, "coplan_document.#{extension}")
-temporary = "#{target}.#{Process.pid}.tmp"
-begin
-  FileUtils.cp(File.join(native, "target/release", library), temporary)
-  File.rename(temporary, target)
-ensure
-  FileUtils.rm_f(temporary)
-end
-puts "Built native document library for #{RUBY_DESCRIPTION}. Restart Rails to load it."
+require_relative "../engine/lib/coplan/native_build"
+Coplan::NativeBuild.call

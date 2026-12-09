@@ -1,17 +1,13 @@
 require "json"
 
 module Coplan
-  # Stable boundary for the reference implementation and native document work.
-  # :verify compares complete outputs before callers can use a native result.
+  # Rust handles parsing and indexing. Ruby retains sanitization and the
+  # compatibility mapping for document constructs not represented by Comrak.
   module Documents
     class ParityError < StandardError; end
     COMMONMARKER_VERSION = "2.6.3".freeze
 
     module_function
-
-    def backend
-      Coplan.configuration.document_backend
-    end
 
     def load_native!
       unless Commonmarker::VERSION == COMMONMARKER_VERSION
@@ -50,20 +46,18 @@ module Coplan
       attr_reader :text
       delegate :html, :positions, :spans, to: :@document
 
-      def initialize(document, reference: nil)
-        @document, @reference = document, reference
+      def initialize(document)
+        @document = document
         @text = document.text.freeze
       end
 
       def output_at_or_after(source)
         actual = @document.output_at_or_after(source)
-        Documents.compare!(@reference.output_at_or_after(source), actual, :lookup) if @reference
         actual
       end
 
       def occurrence(source, quote)
         actual = @document.occurrence(source, quote)
-        Documents.compare!(@reference.occurrence(source, quote), actual, :occurrence) if @reference
         actual
       end
     end
@@ -78,7 +72,6 @@ module Coplan
     def index(content, cache: true, exclude_nonprose: false, source_spans: false, exclude_images: false)
       options = { exclude_nonprose:, source_spans:, exclude_images: }
       reference = -> { Plans::MarkdownTextExtractor.new(content, **options).call }
-      return ReferenceIndex.new(reference.call) if backend == :ruby
 
       load_native!
       # Derived data only: no user permissions, unread state, or component
@@ -104,15 +97,7 @@ module Coplan
         document = Native.compile(source, normalized, JSON.generate(request))
         Rails.cache.write(key, document.dump, expires_in: 7.days) if persist
       end
-      result = NativeIndex.new(document)
-      if backend == :verify
-        actual = [ result.text, result.positions ]
-        actual << result.spans if source_spans
-        expected = reference.call
-        compare!(expected, actual, :extraction)
-        result = NativeIndex.new(document, reference: ReferenceIndex.new(expected))
-      end
-      result
+      NativeIndex.new(document)
     rescue NotImplementedError => error
       raise unless %w[html_source_spans nesting_depth unmapped_source_position source_line source_start code_start].include?(error.message)
 
@@ -125,7 +110,7 @@ module Coplan
     def to_html(source, **options)
       reference = -> { Commonmarker.to_html(source, **options) }
       plugins = Commonmarker::Config.process_plugins(options.fetch(:plugins, Commonmarker::Config::PLUGINS))
-      return reference.call if backend == :ruby || plugins[:syntax_highlighter]
+      return reference.call if plugins[:syntax_highlighter]
 
       load_native!
       markdown = Commonmarker::Config.process_options(options[:options] || {})
@@ -138,7 +123,6 @@ module Coplan
         request = { extract: false, html: true, markdown: markdown }
         result = Native.compile(source, source, JSON.generate(request)).html
       end
-      compare!(reference.call, result, :html) if backend == :verify
       result
     end
 

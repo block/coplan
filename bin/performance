@@ -6,14 +6,14 @@ require_relative "../config/environment"
 require_relative "../script/performance/large_documents"
 require "optparse"
 large = false
-backend = :ruby
+backend = :native
 OptionParser.new do |parser|
   parser.on("--large") { large = true }
   parser.on("--backend NAME", %w[ruby native verify]) { |name| backend = name.to_sym }
 end.parse!
 abort "Usage: bin/performance [--large] [--backend ruby|native|verify]" unless ARGV.empty?
-Coplan.configuration.document_backend = backend
-Coplan.configuration.document_write_backend = backend
+require_relative "../script/performance/reference_backend"
+DocumentBenchmarkReference.install!(backend)
 suffix = backend == :ruby ? "" : "-#{backend}"
 path = Rails.root.join("tmp/performance/large-documents#{suffix}.json")
 FileUtils.mkdir_p(path.dirname)

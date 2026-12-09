@@ -1,0 +1,12 @@
+#!/usr/bin/env ruby
+# Runs without Rails or a database, against the installed artifact.
+require "commonmarker"
+require "coplan/native/coplan_document"
+source = "Café **雪** 👩‍💻 é"
+document = Coplan::Native.compile(source, source, '{"source_spans":true,"html":true}')
+abort "Coplan Rust text mismatch" unless document.text == "Café 雪 👩‍💻 é"
+abort "Coplan Rust index mismatch" unless document.positions[5] == 7
+abort "Coplan Rust persistence mismatch" unless Coplan::Native.restore(document.dump).text == document.text
+abort "Coplan Rust Unicode splice mismatch" unless Coplan::Native.splice("a雪b", [ [ 1, 2, "é", "雪" ] ]) == "aéb"
+abort "Coplan parser version mismatch" unless Commonmarker::VERSION == "2.6.3"
+puts "Coplan Rust ready: #{RUBY_DESCRIPTION}"

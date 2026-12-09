@@ -195,7 +195,6 @@ module Coplan
         end
 
         def prepare_operations(operations, base_revision)
-          return unless Coplan.configuration.prepare_document_writes
           snapshot = @plan.class.includes(:current_plan_version).find(@plan.id)
           return unless snapshot.current_revision == base_revision
           Plans::PrepareOperations.call(plan: snapshot, operations: operations)

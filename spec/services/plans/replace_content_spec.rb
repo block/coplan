@@ -47,14 +47,6 @@ RSpec.describe Coplan::Plans::ReplaceContent do
   end
 
   context "with preparation before the save lock" do
-    around do |example|
-      previous = Coplan.configuration.prepare_document_writes
-      Coplan.configuration.prepare_document_writes = true
-      example.run
-    ensure
-      Coplan.configuration.prepare_document_writes = previous
-    end
-
     def save_prepared
       described_class.call(plan:, new_content: initial_content.sub("unit tests", "integration tests"),
         base_revision: 1, actor_type: "local_agent", actor_id: user.id)

@@ -9,7 +9,7 @@ DATABASE_URL=mysql2://root@localhost/coplan_performance_test bin/performance
 
 The MySQL non-browser CI job runs this command on every pull request and main
 push. A failure fails that job. Its test-report artifact includes
-`tmp/performance/large-documents.json`, retained for 30 days. This command boots
+`tmp/performance/large-documents-native.json`, retained for 30 days. This command boots
 Rails but does not seed data, make requests or write application records.
 Each workload is announced before it starts. Completed samples are saved
 incrementally, so a timeout or later error leaves the measurements already
@@ -52,14 +52,12 @@ Uncached `render_plan_document` timings are recorded for ASCII and Unicode at
 two sizes. Rendering now has allocation and scaling gates too. These synthetic
 budgets detect regressions; they do not establish a total request latency target.
 
-Rendering allows at most 12 allocated objects per source character on Ruby 3,
-or 14 on Ruby 4. Ruby 4 creates more VM bookkeeping objects during the same DOM
-work. On Ruby 4.0.10, the renderer and source-target code from `c9e5b6ca` measured
-14.62–14.64 objects per character, while the native shared DOM pipeline measured
-13.35–13.37. The Ruby 4 limit still rejects the reference renderer. The Ruby 3.4
-reference measured 12.73, so its original limit remains unchanged. Recalibrate
-against both implementations when changing Ruby versions; do not simply raise
-the threshold to match a failing run.
+Rendering allows at most 14 allocated objects per source character on Ruby 4.
+On Ruby 4.0.10, the renderer and source-target code from `c9e5b6ca` measured
+14.62–14.64 objects per character; the Rust shared DOM pipeline measured
+13.35–13.37. The limit rejects the earlier renderer. Recalibrate against both
+implementations when changing Ruby versions; do not raise the threshold simply
+to match a failing run. Ruby versions before 4.0 are unsupported.
 
 Table wrapping has a separate scaling check: 400 tables with surrounding Unicode
 prose must use at most seven times the CPU of 100 tables. The output must preserve
@@ -117,7 +115,8 @@ and prints median request times. `--reports-only` rechecks the saved reports.
 On macOS and Linux, `memory-*.txt` records each backend process's peak resident
 memory, including boot and all document sizes. This is not per-request memory;
 verification holds both implementations and should be evaluated separately.
-To run one backend separately:
+These modes are benchmark-only oracles outside the engine gem. Hosts always use
+Rust and have no backend setting. To measure one mode separately:
 
 ```sh
 DATABASE_URL=mysql2://root@localhost/coplan_document_pipeline_test bin/performance-requests --backend ruby
@@ -142,7 +141,7 @@ Every save must persist the exact text and checksum, increment the revision, and
 retain human authorship. Snapshots must return the exact content with valid
 checkpoint ranges. Compare the reports' `checks` arrays between backends: saved
 text digests, operation metadata digests, and anchor positions must match exactly.
-The `verify` run also compares native processing with the Ruby reference internally;
+The `verify` benchmark compares Rust processing with the Ruby reference;
 its timings are not representative of native performance.
 
 These are Rails integration requests with an uncached test configuration, not

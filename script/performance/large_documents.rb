@@ -12,7 +12,7 @@ module LargeDocumentPerformance
   # Ruby 4 allocates more VM bookkeeping objects during the same DOM work.
   # Main's renderer uses 14.62 objects/character on Ruby 4.0 (12.73 on 3.4);
   # these limits still reject it while allowing the shared DOM pipeline.
-  RENDER_ALLOCATION_BUDGET = RUBY_VERSION.to_i >= 4 ? 14 : 12
+  RENDER_ALLOCATION_BUDGET = 14
 
   def self.source(paragraphs, unicode: false)
     text = PARAGRAPH * paragraphs
@@ -206,7 +206,7 @@ module LargeDocumentPerformance
     assembled, metrics = measure { Coplan::Plans::AssembleReplacements.call(content: before, operations:) }
     report[:edits] = { reference: old_metrics, prepared: metrics, operations: operations.length, characters: before.length }
     report[:failures] << "sparse edits changed saved text or operation metadata" unless assembled == reference
-    if Coplan.configuration.document_write_backend == :native
+    unless defined?(DocumentBenchmarkReference::ACTIVE)
       ratio = metrics.fetch(:cpu_seconds) / old_metrics.fetch(:cpu_seconds)
       report[:failures] << "native assembly used #{ratio.round(2)}x reference CPU (budget 0.5x)" if ratio > 0.5
     end

@@ -1,29 +1,12 @@
 require "rails_helper"
 
 RSpec.describe Coplan::Documents do
-  around do |example|
-    previous = Coplan.configuration.document_backend
-    example.run
-  ensure
-    Coplan.configuration.document_backend = previous
-  end
-
-  it "keeps the reference backend as the default" do
-    expect(Coplan::Configuration.new.document_backend).to eq(:ruby)
-    expect { Coplan.configuration.document_backend = :unknown }.to raise_error(ArgumentError)
+  it "loads Rust as part of the engine, without host configuration" do
+    expect(Coplan::Native.compile("雪 **bold**", "雪 **bold**", "{}").text).to eq("雪 bold")
+    expect(Coplan::Configuration.new).not_to respond_to(:document_backend, :document_write_backend, :prepare_document_writes)
   end
 
   context "with the native extension" do
-    before do
-      begin
-        described_class.load_native!
-      rescue LoadError => error
-        raise if ENV["COPLAN_NATIVE_REQUIRED"] == "1"
-        skip "Build with bin/build-native: #{error.message}"
-      end
-      Coplan.configuration.document_backend = :verify
-    end
-
     CORPUS = [
       "", "plain text", "Café 日本語 👩‍💻 é", "a\nb\n", "a\r\nb\r\n",
       "**bold** _emphasis_ ~~deleted~~ :smile:", "[link](https://example.com) ![alt](image.png)",
@@ -98,14 +81,12 @@ RSpec.describe Coplan::Documents do
     it "uses native ranges, without reference fallback, for a large Unicode document" do
       source = "日本語 paragraph with **bold** and &amp; text.\n\n" * 1000
       expect(Coplan::Plans::MarkdownTextExtractor).not_to receive(:new)
-      Coplan.configuration.document_backend = :native
       expect(described_class.extract(source, source_spans: true).first).to include("日本語 paragraph with bold and & text.")
     end
 
     it "reuses a serialized index without parsing or expanding character arrays" do
       cache = ActiveSupport::Cache::MemoryStore.new
       allow(Rails).to receive(:cache).and_return(cache)
-      Coplan.configuration.document_backend = :native
       source = "雪 **same** and same\n" * 100
       first = described_class.index(source, source_spans: true, exclude_images: true)
       expect(Coplan::Native).not_to receive(:compile)
@@ -117,7 +98,6 @@ RSpec.describe Coplan::Documents do
 
     it "shares a parsed document between rendering and snapshot indexing" do
       allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
-      Coplan.configuration.document_backend = :native
       source = "# Plan\n\n" + "Café **雪** &amp; text.\n\n" * 200
       expect(Coplan::Native).to receive(:compile).once.and_call_original
       html = described_class.to_html(source, options: { extension: Coplan::MarkdownHelper::EXTENSION_OPTIONS,
