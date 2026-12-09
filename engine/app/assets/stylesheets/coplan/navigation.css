@@ -84,8 +84,7 @@
   position: relative;
 }
 
-.site-nav__menu-btn,
-.site-nav__favorites {
+.site-nav__menu-btn {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -99,25 +98,9 @@
   transition: color 0.15s, background 0.15s;
 }
 
-.site-nav__menu-btn:hover,
-.site-nav__favorites:hover {
+.site-nav__menu-btn:hover {
   color: var(--color-primary-hover);
   background: var(--color-interaction-hover-bg);
-}
-
-.site-nav__favorites {
-  flex-shrink: 0;
-  gap: var(--space-xs);
-  font-size: var(--text-sm);
-}
-
-.site-nav__favorites:hover {
-  text-decoration: none;
-}
-
-.site-nav__favorites[aria-current="page"] {
-  background: var(--color-interaction-hover-bg);
-  color: var(--color-primary);
 }
 
 /* Appearance: mode and theme, one click away (shared/_appearance_menu). */

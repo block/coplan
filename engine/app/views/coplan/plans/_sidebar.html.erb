@@ -11,6 +11,9 @@
 
   <div class="workspace__sidebar-sections" id="workspace-sidebar-sections"
        data-coplan--sidebar-toggle-target="sections">
+    <% if @favorite_plans %>
+      <%= render "coplan/favorites/sidebar", plans: @favorite_plans %>
+    <% end %>
     <div class="sidebar__section">
       <h3 class="sidebar__heading"><%= t("coplan.library.folders") %></h3>
       <ul class="folder-tree folder-tree--rooted">

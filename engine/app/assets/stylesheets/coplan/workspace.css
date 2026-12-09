@@ -159,6 +159,64 @@
   line-height: 1.4;
 }
 
+.sidebar__favorites {
+  min-width: 0;
+}
+
+.sidebar__favorites-search {
+  padding: 6px var(--space-sm);
+  margin-bottom: var(--space-xs);
+}
+
+.sidebar__favorites-search::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+
+.sidebar__favorites-search:focus-visible {
+  outline-offset: -2px;
+}
+
+.sidebar__favorites-list {
+  max-height: 14rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.favorite-row {
+  justify-content: flex-start;
+  padding-block: 5px;
+}
+
+.favorite-row:hover {
+  background: var(--color-interaction-hover-bg);
+}
+
+.favorite-row:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.favorite-row__text {
+  display: grid;
+  min-width: 0;
+}
+
+.favorite-row__title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.favorite-row__location {
+  font-size: var(--text-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Folder tree */
 .folder-tree {
   list-style: none;
