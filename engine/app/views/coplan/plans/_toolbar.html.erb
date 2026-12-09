@@ -4,14 +4,8 @@
     visibility/archive changes (which re-render it so menu labels track
     state). Broadcasts never touch it.
 
-    Two relationships, two shapes:
-      - can edit  → Edit (the primary action) + ⋯ menu (History, Move to
-        folder…, visibility, Archive). Organizing your own library is a
-        rare act, so it lives a level down — like Docs' move control.
-      - reading   → ⋯ menu (History). There used to be a Save button here
-        that filed someone else's plan onto your own shelf. A plan lives
-        in one place now, so reading one is just reading it; the way back
-        to it is the library you found it in. %>
+    Everyone can favorite a readable document and see its history. The
+    owner also gets Edit and the library management actions. %>
 <% placement = local_assigns.fetch(:placement) { plan.placement } %>
 <% can_edit = allowed_to?(plan, :edit_content?) %>
 <div id="plan-toolbar" class="plan-actions" role="toolbar" aria-label="<%= t("coplan.documents.plan_actions") %>">
@@ -24,6 +18,7 @@
       <span class="plan-edit-label"><%= t("coplan.common.edit") %></span><span class="plan-done-label"><%= t("coplan.documents.done") %></span>
     <% end %>
   <% end %>
+  <%= render "coplan/favorites/button", plan: plan, favorited: local_assigns.fetch(:favorited) { current_user.plan_favorites.exists?(plan: plan) } %>
   <span data-controller="coplan--menu">
     <button type="button" class="btn btn--ghost btn--sm btn--icon"
             popovertarget="plan-menu" data-coplan--menu-target="trigger"

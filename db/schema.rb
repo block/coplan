@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_170543) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_09_154125) do
   create_table "active_admin_comments", id: { type: :string, limit: 36 }, charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.bigint "author_id"
     t.string "author_type"
@@ -337,6 +337,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_170543) do
     t.index [ "plan_id" ], name: "index_coplan_plan_events_on_plan_id"
   end
 
+  create_table "coplan_plan_favorites", id: { type: :string, limit: 36 }, charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.datetime "last_viewed_at", null: false
+    t.string "plan_id", limit: 36, null: false
+    t.datetime "updated_at", null: false
+    t.string "user_id", limit: 36, null: false
+    t.index [ "plan_id" ], name: "index_coplan_plan_favorites_on_plan_id"
+    t.index [ "user_id", "last_viewed_at" ], name: "index_coplan_plan_favorites_on_user_id_and_last_viewed_at"
+    t.index [ "user_id", "plan_id" ], name: "index_coplan_plan_favorites_on_user_id_and_plan_id", unique: true
+  end
+
   create_table "coplan_plan_placements", id: { type: :string, limit: 36 }, charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.datetime "created_at", null: false
     t.string "folder_id", limit: 36, null: false
@@ -617,6 +628,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_170543) do
   add_foreign_key "coplan_plan_collaborators", "coplan_users", column: "added_by_user_id"
   add_foreign_key "coplan_plan_collaborators", "coplan_users", column: "user_id"
   add_foreign_key "coplan_plan_events", "coplan_api_tokens", column: "api_token_id"
+  add_foreign_key "coplan_plan_favorites", "coplan_plans", column: "plan_id"
+  add_foreign_key "coplan_plan_favorites", "coplan_users", column: "user_id"
   add_foreign_key "coplan_plan_placements", "coplan_folders", column: "folder_id"
   add_foreign_key "coplan_plan_placements", "coplan_libraries", column: "library_id"
   add_foreign_key "coplan_plan_placements", "coplan_plans", column: "plan_id"

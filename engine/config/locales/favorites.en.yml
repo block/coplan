@@ -1,0 +1,14 @@
+---
+en:
+  coplan:
+    favorites:
+      add: Add to favorites
+      added: Added to favorites
+      change_failed: Couldn't update favorites. Try again.
+      empty: Star any document to find it here.
+      favorite_document: Favorite document
+      no_matches: No favorites match your search.
+      remove: Remove from favorites
+      removed: Removed from favorites
+      search: Search favorites
+      title: Favorites

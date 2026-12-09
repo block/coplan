@@ -41,6 +41,14 @@ module Coplan
       broadcast_viewers
     end
 
+    # The browser calls this once when it opens prefetched HTML. Keeping it
+    # separate from subscriptions and pings leaves background tabs in place.
+    def viewed
+      return unless @plan
+
+      PlanFavorite.record_view(plan: @plan, user: current_user)
+    end
+
     private
 
     def current_user

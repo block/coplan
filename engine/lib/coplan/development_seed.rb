@@ -340,6 +340,7 @@ module Coplan
         # rename would collide with it.
         seed_renamed_folder(users)
         plans = seed_documents(users, plan_types)
+        seed_favorites(users, plans)
         seed_bundled_images(plans)
         seed_retitled_document(plans)
         seed_folder_descriptions(users)
@@ -1122,6 +1123,18 @@ module Coplan
         reactions: { "smile" => %w[alex] } }
     ].freeze
 
+    def seed_favorites(users, plans)
+      own_document = plans.fetch("table-gallery")
+      return if own_document.metadata["development_favorites_seeded"]
+
+      favorites = users.fetch("hampton").plan_favorites
+      now = Time.current
+      [ plans.fetch("spanish-brief"), own_document ].each_with_index do |plan, index|
+        favorites.find_or_create_by!(plan: plan) { |favorite| favorite.last_viewed_at = now - index.days }
+      end
+      own_document.update!(metadata: own_document.metadata.merge("development_favorites_seeded" => true))
+    end
+
     def seed_comment_reactions(users, plans)
       plan = plans.fetch("comment-reactions")
       REACTION_DISCUSSIONS.each do |discussion|
@@ -1254,6 +1267,12 @@ module Coplan
         approvals, and resolved discussions. Use a fresh database for the initial states.
 
         #{sections.join("\n\n")}
+
+        ## Favorites
+
+        [Open Favorites](#{URI.parse(base_url).path}/_/favorites) as Hampton for the **cross-library-favorites** scenario.
+        The list starts with Mateo's onboarding brief and Hampton's table gallery. Search for `incorporacion`
+        or `hampton`, reopen a document to move it to the top, and use the star to add or remove it.
 
         ## Agent access
 

@@ -72,6 +72,7 @@ Coplan::Engine.routes.draw do
       patch :move_to_folder, on: :member
       patch :update_content, on: :member
       post :preview, on: :member
+      resource :favorite, only: [ :create, :destroy ]
       resources :references, controller: "references", only: [ :create, :destroy ]
       resources :attachments, controller: "attachments", only: [ :create, :destroy ]
       # Cleans up a spoken remark and works out which passage it was about;
@@ -116,6 +117,7 @@ Coplan::Engine.routes.draw do
     get "libraries", to: "libraries#index", as: :browse_root
     resources :libraries, only: [ :show ]
     get "library", to: "libraries#mine", as: :my_library
+    get "favorites", to: "favorites#index", as: :favorites
 
     resources :users, only: [] do
       get :search, on: :collection

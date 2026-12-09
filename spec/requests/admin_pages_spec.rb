@@ -34,6 +34,10 @@ RSpec.describe "Admin pages", type: :request do
     "notification_deliveries" => -> { create(:notification_delivery) },
     "notifications" => -> { create(:notification) },
     "plan_events" => -> { create(:plan_event) },
+    "plan_favorites" => -> {
+      plan = create(:plan)
+      plan.created_by_user.plan_favorites.create!(plan: plan, last_viewed_at: Time.current)
+    },
     "plan_reads" => -> {
       plan = create(:plan)
       Coplan::PlanRead.create!(

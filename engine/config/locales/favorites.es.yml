@@ -1,0 +1,14 @@
+---
+es:
+  coplan:
+    favorites:
+      add: Añadir a favoritos
+      added: Se añadió a favoritos
+      change_failed: No se pudieron actualizar los favoritos. Vuelve a intentarlo.
+      empty: Marca un documento con la estrella para encontrarlo aquí.
+      favorite_document: Marcar documento como favorito
+      no_matches: Ningún favorito coincide con tu búsqueda.
+      remove: Quitar de favoritos
+      removed: Se quitó de favoritos
+      search: Buscar en favoritos
+      title: Favoritos
