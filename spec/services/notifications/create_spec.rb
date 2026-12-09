@@ -101,6 +101,61 @@ RSpec.describe Coplan::Notifications::Create do
     end
   end
 
+  describe "deadlocks during inbox writes" do
+    self.use_transactional_tests = false
+
+    after { truncate_tables(*(ActiveRecord::Base.connection.tables - %w[schema_migrations ar_internal_metadata])) }
+
+    def notify_of_agent_response
+      described_class.call(comment_thread: thread, actor_id: reviewer.id, reason: "agent_response")
+    end
+
+    it "retries the rolled-back batch without duplicating agent events or delivery jobs" do
+      expect(Coplan::AgentEvents::Publish).to receive(:call).once.and_call_original
+      allow(Coplan.configuration).to receive(:notification_delivery_handlers).and_return([ ->(_) { nil } ])
+      allow(Coplan::DispatchNotificationJob).to receive(:perform_later)
+      inserts = 0
+      allow(Coplan::Notification).to receive(:create!).and_wrap_original do |create_notification, **attrs|
+        inserts += 1
+        raise ActiveRecord::Deadlocked if inserts == 2
+
+        create_notification.call(**attrs)
+      end
+
+      notify_of_agent_response
+
+      notifications = Coplan::Notification.where(comment_thread: thread)
+      expect(notifications.pluck(:user_id)).to contain_exactly(plan_author.id, commenter.id)
+      notifications.each do |notification|
+        expect(Coplan::DispatchNotificationJob).to have_received(:perform_later).with(notification.id).once
+      end
+      expect(Coplan::DispatchNotificationJob).to have_received(:perform_later).twice
+    end
+
+    it "propagates a second deadlock after one retry" do
+      expect(Coplan::Notification).to receive(:create!).twice.and_raise(ActiveRecord::Deadlocked)
+
+      expect { notify_of_agent_response }.to raise_error(ActiveRecord::Deadlocked)
+      expect(Coplan::Notification.where(comment_thread: thread)).to be_empty
+    end
+
+    it "does not retry a deadlock after the notifications commit" do
+      allow(Coplan.configuration).to receive(:notification_delivery_handlers).and_return([ ->(_) { nil } ])
+      expect(Coplan::DispatchNotificationJob).to receive(:perform_later).once.and_raise(ActiveRecord::Deadlocked)
+
+      expect { notify_of_agent_response }.to raise_error(ActiveRecord::Deadlocked)
+      expect(Coplan::Notification.where(comment_thread: thread).pluck(:user_id)).to contain_exactly(plan_author.id, commenter.id)
+    end
+
+    it "leaves an outer transaction to handle its own deadlock" do
+      expect(Coplan::Notification).to receive(:create!).once.and_raise(ActiveRecord::Deadlocked)
+
+      expect {
+        Coplan::CommentThread.transaction { notify_of_agent_response }
+      }.to raise_error(ActiveRecord::Deadlocked)
+    end
+  end
+
   describe "status_change" do
     it "notifies thread creator" do
       expect {
