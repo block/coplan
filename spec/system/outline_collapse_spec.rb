@@ -90,6 +90,45 @@ RSpec.describe "Collapsible document outline", type: :system do
       expect(page).to have_no_button("Collapse all sections")
     end
 
+    it "moves the reading highlight to the active heading or its visible parent" do
+      visit plan_page_path(plan)
+      scroll_to_heading("6.2 Dependencies detail 2")
+      current = ".content-nav__link[aria-current='location']"
+      expect(page).to have_css(current, exact_text: "6.2 Dependencies detail 2", count: 1)
+      expect(page).to have_css(".content-nav__list--lens")
+
+      chevron("6. Dependencies").click
+      expect(page).to have_css(current, exact_text: "6. Dependencies", count: 1)
+
+      scroll_to_heading("8.2 Observability detail 2")
+      expect(page).to have_css(current, exact_text: "8.2 Observability detail 2", count: 1)
+      aligned = find(current).evaluate_script(<<~JS)
+        (() => {
+          const list = this.closest(".content-nav__list--lens")
+          const row = this.getBoundingClientRect()
+          const outline = list.getBoundingClientRect()
+          const style = getComputedStyle(list)
+          return Math.abs(parseFloat(style.getPropertyValue("--outline-lens-y")) - (row.top - outline.top)) < 1
+        })()
+      JS
+      expect(aligned).to be true
+    end
+
+    it "shows the reading highlight when the mobile editor opens its outline" do
+      page.current_window.resize_to(390, 844)
+      visit plan_page_path(plan)
+      within("#plan-toolbar") { click_link "Edit" }
+      expect(page).to have_css(".inline-editor .ProseMirror")
+
+      within("#plan-toolbar") do
+        click_button "More actions"
+        click_button "Show outline"
+      end
+
+      expect(page).to have_css(".content-nav:popover-open .content-nav__list--lens")
+      expect(page).to have_css(".content-nav__link[aria-current='location']", exact_text: "1. Scope")
+    end
+
     it "toggles a section from its chevron or arrow keys while clicking the label opens and navigates" do
       visit plan_page_path(plan)
 
