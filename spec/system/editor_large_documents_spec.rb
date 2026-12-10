@@ -17,10 +17,15 @@ RSpec.describe "Editing a large document", type: :system do
     opened = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     paragraph.click
     marker = " Saved from the browser — 雪 👩‍💻."
+    expected_content = source.sub("Edit near middle: ready.", "Edit near middle: ready.#{marker}")
     paragraph.send_keys(:end, marker)
-    expect(page).to have_css('[data-coplan--editor-target="statusText"]', text: "All changes saved · v2", visible: :all, wait: 60)
+    # Slower browsers can autosave partway through typing. Wait for the final
+    # content and its confirmation, rather than assuming there was one save.
+    expect(page).to have_css('[data-coplan--editor-target="statusText"]', text: /All changes saved · v\d+/, visible: :all, wait: 60) { |status|
+      plan.reload.current_content == expected_content && status.text(:all) == "All changes saved · v#{plan.current_revision}"
+    }
     saved = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    expect(plan.reload.current_content).to eq(source.sub("Edit near middle: ready.", "Edit near middle: ready.#{marker}"))
+    expect(plan.reload.current_content).to eq(expected_content)
     expect(page).not_to have_css('[data-coplan--editor-target="backupNotice"]')
     expect(page).not_to have_css('.document-editor__close-inline[data-state="error"]')
     File.write(Rails.root.join("tmp/large-document-browser.json"), JSON.pretty_generate(
