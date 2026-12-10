@@ -500,6 +500,7 @@
   margin: 0 0 var(--space-md);
   padding: var(--space-sm) var(--space-md);
   border: 1px solid color-mix(in srgb, var(--callout-accent) 30%, transparent);
+  /* impeccable-disable-next-line side-tab: The accent edge is a visual cue shared by Markdown callouts. */
   border-left: 4px solid var(--callout-accent);
   border-radius: 6px;
   background: color-mix(in srgb, var(--callout-accent) 8%, transparent);
