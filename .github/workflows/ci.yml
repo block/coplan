@@ -37,6 +37,15 @@ jobs:
       - name: Lint translations
         run: bin/i18n-lint
 
+      - name: Set up Node for Impeccable
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - name: Lint styles with Impeccable
+        run: bin/impeccable-lint --github
+
   # Database, request, service, and other non-browser coverage on both adapters.
   test:
     name: MySQL non-browser

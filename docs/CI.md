@@ -2,17 +2,21 @@
 
 ## Local checks in parallel
 
-Run `bundle install` and start MySQL, then use:
+Run `bundle install`, install Node.js 22 with npm, and start MySQL. Then run:
 
 ```sh
 bin/ci
 ```
 
 This runs every RSpec file, including real-browser system specs, plus RuboCop,
-translation linting, the gem and importmap audits, Brakeman, and the demo seeds twice. It does not
-run `bin/setup`, alter the development database, or replant your usual test
-database. Dependencies must already be installed. Chrome for Testing is
+translation linting, Impeccable, the gem and importmap audits, Brakeman, and
+the demo seeds twice. It does not run `bin/setup`, alter the development
+database, or replant your usual test database. Chrome for Testing is
 provisioned by Selenium using the same local configuration as ordinary system specs.
+
+Run `bin/impeccable-lint` to scan the Coplan engine stylesheets on their own.
+The GitHub lint job uses the same command with `--github` to annotate affected
+lines. Primary findings and scan errors fail lint. Advisories appear as notices.
 
 [parallel_tests](https://github.com/grosser/parallel_tests) runs RSpec in separate
 processes. The default is half the detected CPU count, capped at eight and at
@@ -69,7 +73,7 @@ The workflow in `.github/workflows/ci.yml` runs these jobs independently:
 
 | Job | Database | Runner | Coverage |
 | --- | --- | --- | --- |
-| Lint | None | `ubuntu-latest` | RuboCop, [translation catalogs](INTERNATIONALIZATION.md#check-a-change) |
+| Lint | None | `ubuntu-latest` | RuboCop, [translation catalogs](INTERNATIONALIZATION.md#check-a-change), and Impeccable CSS checks |
 | MySQL non-browser | MySQL | `ubuntu-x86-runners` | Every spec outside `spec/system/` |
 | PostgreSQL non-browser | PostgreSQL | `ubuntu-x86-runners` | Every spec outside `spec/system/`, migration replay, reference seed idempotency |
 | MySQL browser (four shards) | MySQL | `ubuntu-x86-runners` | Every spec in `spec/system/`, exactly once |
