@@ -33,6 +33,8 @@
 }
 
 .content-nav__header {
+  position: relative;
+  z-index: 1;
   float: right;
   display: flex;
   align-items: center;
