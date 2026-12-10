@@ -27,5 +27,23 @@ RSpec.describe "Editing a large document", type: :system do
       bytes: source.bytesize, open_seconds: opened - started, edit_and_save_seconds: saved - opened,
       exact_source_preserved: true
     ))
+  rescue RSpec::Expectations::ExpectationNotMetError
+    diagnostics = page.evaluate_script(<<~JS)
+      (() => {
+        const form = document.querySelector("form.document-editor")
+        const editor = window.Stimulus?.getControllerForElementAndIdentifier(form, "coplan--editor")
+        const messages = JSON.parse(document.body.dataset.coplanClientMessages || "{}")
+        return {
+          messageGroups: Object.keys(messages), savedMessage: messages.editor?.saved_version,
+          status: editor?.statusTextTarget?.textContent, state: editor?.statusTarget?.dataset.state,
+          revision: editor?.base?.revision, dirty: editor?.dirty(), active: editor?.active
+        }
+      })()
+    JS
+    diagnostics["databaseRevision"] = plan.reload.current_revision
+    diagnostics["exactSourcePreserved"] = plan.current_content == source.sub("Edit near middle: ready.", "Edit near middle: ready.#{marker}")
+    diagnostics["browserMessages"] = page.driver.browser.logs.get(:browser).map(&:message)
+    warn "Large-document save diagnostics: #{diagnostics.to_json}"
+    raise
   end
 end
