@@ -12,7 +12,7 @@ RSpec.describe Coplan::Analytics do
     Coplan.configuration.track_event = previous
   end
 
-  it "is a no-op when no handler is configured" do
+  it "accepts anonymous events when no external handler is configured" do
     Coplan.configuration.track_event = nil
     expect { described_class.track("foo") }.not_to raise_error
     expect(received).to be_empty
@@ -32,6 +32,17 @@ RSpec.describe Coplan::Analytics do
         properties: { plan_id: "abc", custom: "value" }
       )
     end
+  end
+
+  it "keeps delivering to the host if the built-in collection fails" do
+    allow(Coplan::Analytics::DailyActivity).to receive(:record).and_raise(ActiveRecord::StatementInvalid, "missing table")
+    expect { described_class.track("page_view", user: user) }.not_to raise_error
+    expect(received.map(&:first)).to eq([ "page_view" ])
+  end
+
+  it "collects traffic without an external handler" do
+    Coplan.configuration.track_event = nil
+    expect { described_class.track("page_view", user: user) }.to change { Coplan::Analytics::DailyActivity.sum(:page_views) }.by(1)
   end
 
   it "accepts symbol event names and stringifies them" do

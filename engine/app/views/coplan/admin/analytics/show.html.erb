@@ -1,0 +1,100 @@
+<% content_for :title, "#{t("coplan.analytics.title")} · Coplan" %>
+<% content_for :head, stylesheet_link_tag("coplan/admin/analytics") %>
+<%= javascript_include_tag "coplan/admin/analytics", type: "module", nonce: true %>
+<%= turbo_frame_tag "usage-analytics", class: "analytics", data: { turbo_action: "advance" } do %>
+  <header class="analytics__header">
+    <div>
+      <h1><%= t("coplan.analytics.title") %></h1>
+      <p><%= l(@report.dates.first, format: :long) %> – <%= l(@report.dates.last, format: :long) %> · UTC</p>
+    </div>
+    <nav class="analytics__windows" aria-label="<%= t("coplan.analytics.period") %>">
+      <% Coplan::Analytics::Report::WINDOWS.each do |days| %>
+        <%= link_to t("coplan.analytics.days", count: days), analytics_path_for(days: days),
+              aria: { current: ("true" if @report.days == days) } %>
+      <% end %>
+      <%= link_to "‹", analytics_path_for(ending: @report.dates.first - 1), aria: { label: t("coplan.analytics.previous") }, title: t("coplan.analytics.previous") %>
+      <% if @report.dates.last < Time.now.utc.to_date %>
+        <%= link_to "›", analytics_path_for(ending: [ @report.dates.last + @report.days, Time.now.utc.to_date ].min), aria: { label: t("coplan.analytics.next") }, title: t("coplan.analytics.next") %>
+      <% else %>
+        <span aria-hidden="true">›</span>
+      <% end %>
+    </nav>
+  </header>
+
+  <nav class="analytics__metrics" aria-label="<%= t("coplan.analytics.metrics") %>">
+    <% %i[editors plans comments active_users page_views].each do |key| %>
+      <% selected = @metric == key.to_s || (@metric == "tools" && key == :editors) %>
+      <%= link_to analytics_path_for(metric: key), aria: { current: ("true" if selected) } do %>
+        <span><%= analytics_label(key) %></span>
+        <strong><%= analytics_summary(key) %></strong>
+      <% end %>
+    <% end %>
+  </nav>
+
+  <% segments = analytics_segments(@report.public_send(@metric)) %>
+  <% points = analytics_points(segments) %>
+  <% peak = points.map { |point| point[:counts].sum }.max %>
+  <% labels = segments.keys.map { |key| analytics_label(key) } %>
+  <section class="analytics__panel" data-controller="coplan--analytics"
+           data-coplan--analytics-points-value="<%= points.to_json %>"
+           data-coplan--analytics-labels-value="<%= labels.to_json %>">
+    <div class="analytics__panel-header">
+      <div>
+        <h2><%= t("coplan.analytics.charts").fetch(@metric.to_sym) %></h2>
+        <p><%= t("coplan.analytics.notes").fetch(@metric.to_sym) %></p>
+      </div>
+      <% if %w[editors tools].include?(@metric) %>
+        <nav class="analytics__switch" aria-label="<%= t("coplan.analytics.breakdown") %>">
+          <% %w[editors tools].each do |mode| %>
+            <%= link_to t("coplan.analytics.modes").fetch(mode.to_sym), analytics_path_for(metric: mode), aria: { current: ("true" if @metric == mode) } %>
+          <% end %>
+        </nav>
+      <% end %>
+    </div>
+
+    <div class="analytics__chart">
+      <div class="analytics__plot-wrap">
+        <div class="analytics__axis" aria-hidden="true"><span><%= number_with_delimiter([peak, 1].max) %></span><span>0</span></div>
+        <div class="analytics__plot" role="slider" tabindex="0" aria-label="<%= t("coplan.analytics.inspect") %>"
+             aria-valuemin="1" aria-valuemax="<%= points.size %>" aria-valuenow="<%= points.size %>" aria-valuetext="<%= points.last[:date] %>"
+             data-coplan--analytics-target="plot"
+             data-action="pointermove->coplan--analytics#point pointerdown->coplan--analytics#point keydown->coplan--analytics#navigate">
+          <% points.each_with_index do |point, index| %>
+            <div class="analytics__bar" data-coplan--analytics-target="bar" aria-hidden="true"
+                 data-selected="<%= index == points.size - 1 %>" data-recorded="<%= !!point[:recorded] %>">
+              <% point[:counts].each_with_index do |count, i| %>
+                <% if count.positive? %><i class="analytics__color-<%= i %>" style="height: <%= 100.0 * count / peak %>%"></i><% end %>
+              <% end %>
+            </div>
+          <% end %>
+        </div>
+        <div class="analytics__dates"><span><%= l(@report.dates.first, format: :short) %></span><span><%= l(@report.dates.last, format: :short) %></span></div>
+      </div>
+      <aside class="analytics__readout">
+        <strong data-coplan--analytics-target="date"><%= points.last[:date] %></strong>
+        <dl>
+          <div><dt><%= t("coplan.analytics.daily_total") %></dt><dd data-coplan--analytics-target="total"><%= points.last[:total] %></dd></div>
+          <% if segments.size > 1 || %w[editors tools plans].include?(@metric) %>
+            <% labels.each_with_index do |label, i| %>
+              <div><dt><i class="analytics__color-<%= i %>"></i><%= label %></dt><dd data-coplan--analytics-target="value"><%= points.last[:values][i] %></dd></div>
+            <% end %>
+          <% end %>
+        </dl>
+      </aside>
+    </div>
+    <p class="analytics__foot"><%= t("coplan.analytics.inspect_hint") %>
+      <% if @metric == "active_users" && @report.tracked_days.positive? %>
+        <%= t("coplan.analytics.peak", count: peak) %>
+      <% end %>
+      <% if %w[active_users page_views].include?(@metric) %>
+        <%= @report.first_activity ? t("coplan.analytics.tracking_since", date: l(@report.first_activity, format: :long)) : t("coplan.analytics.no_tracking") %>
+      <% end %>
+    </p>
+  </section>
+
+  <div class="analytics__breakdowns">
+    <%= render "breakdown", title: t("coplan.analytics.edit_share"), counts: @report.totals(@report.editors) %>
+    <%= render "breakdown", title: t("coplan.analytics.charts").fetch(:tools), counts: @report.totals(@report.tools) %>
+    <%= render "breakdown", title: t("coplan.analytics.charts").fetch(:plans), counts: @report.totals(@report.plans) %>
+  </div>
+<% end %>

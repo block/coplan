@@ -1,0 +1,53 @@
+---
+es:
+  coplan:
+    analytics:
+      breakdown: Desglose de ediciones
+      category: Categoría
+      charts:
+        active_users: Usuarios activos por día
+        comments: Comentarios a lo largo del tiempo
+        editors: Ediciones por tipo de editor
+        page_views: Vistas de página a lo largo del tiempo
+        plans: Planes por tipo
+        tools: Ediciones por herramienta de agente
+      count: Cantidad
+      daily_total: Total del día
+      days:
+        one: "%{count} día"
+        other: "%{count} días"
+      edit_share: Porcentaje del total de ediciones
+      empty: No hubo actividad en este período.
+      inspect: Consultar la actividad diaria
+      inspect_hint: Pasa el cursor, toca el gráfico o usa las flechas del teclado para consultar un día.
+      labels:
+        active_users: Usuarios activos por día (prom.)
+        cloud_persona: Agente en la nube
+        comments: Comentarios
+        editors: Ediciones de planes
+        human: Persona
+        local_agent: Agente local
+        other: Otros
+        page_views: Vistas de página
+        plans: Planes creados
+        unknown: Editor desconocido
+        unspecified: Herramienta sin especificar
+      metrics: Métricas de uso
+      modes:
+        editors: Editor
+        tools: Herramienta de agente
+      next: Período siguiente
+      no_tracking: La recopilación de datos de tráfico comienza con el primer evento registrado.
+      notes:
+        active_users: Cada persona con un evento registrado cuenta una vez por día UTC. El promedio abarca los días con cobertura.
+        comments: Comentarios y respuestas por fecha de creación, incluidos los que luego se marcaron como eliminados.
+        editors: Revisiones guardadas después de crear el plan. Se excluyen las revisiones del sistema.
+        page_views: Solicitudes de páginas HTML completadas con sesión iniciada, incluidas las precargas. Se excluyen las actualizaciones de marcos y las llamadas a la API.
+        plans: Planes nuevos por fecha de creación, agrupados por su tipo actual.
+        tools: Revisiones de agentes agrupadas por la herramienta de edición registrada en su historial.
+      peak: 'Máximo de usuarios en un día del período: %{count}.'
+      period: Período del informe
+      previous: Período anterior
+      share: Porcentaje
+      title: Estadísticas de uso
+      tracking_since: Los registros de tráfico comienzan el %{date}.

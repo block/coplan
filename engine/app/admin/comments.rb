@@ -31,7 +31,7 @@ ActiveAdmin.register Coplan::Comment, as: "PlanComment" do
   end
 
   show do
-    text_node javascript_import_module_tag("coplan/admin_comments")
+    text_node javascript_import_module_tag("coplan/admin/comments")
     div data: { controller: "coplan--admin-comment-deletion" } do
       attributes_table do
         row :id
