@@ -388,13 +388,13 @@ Coplan.configure do |config|
   config.notification_fanout_limit = 300           # nil disables the budget
   config.notification_fanout_window = 10.minutes   # positive whole seconds or duration
 
-  # External analytics sink (optional)
+  # Send analytics events to your own database or service (optional)
   #
   # Fires for every event the engine instruments (page_view, plan_created,
   # plan_published, comment_created, thread_resolved, ...). Called inline on
   # the request thread; if your handler is slow, enqueue a job from inside it.
-  # Exceptions raised by the handler are swallowed and reported via
-  # `error_reporter`, so a broken sink will never break a user request.
+  # Coplan reports callback errors through `error_reporter` and lets the
+  # request continue.
   #
   # Payload always contains: :event, :timestamp, :user_id, :properties (Hash).
   config.track_event = ->(event, payload) {
@@ -412,7 +412,7 @@ Administrators can open **Usage analytics** from the Coplan menu at
 when upgrading. The dashboard reads saved revisions, plans, and comments for
 historical trends. Traffic collection starts with the first authenticated tracked
 event after installation. It keeps one row per person per UTC day, with a daily
-visitor key and page-view count. External event history stays in the host sink.
+visitor key and page-view count. The dashboard works without a callback. Hosts keep any event history they collect separately.
 
 Human edit share divides human saves by all eligible revisions in the period,
 including revisions with unknown editors. Initial and system revisions are
