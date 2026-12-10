@@ -23,10 +23,10 @@ jobs:
       group: ubuntu-x86-runners
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@v4.4.0
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        uses: ruby/setup-ruby@v1.349.0
         with:
           ruby-version: .ruby-version
           bundler-cache: true
@@ -48,13 +48,13 @@ jobs:
       DATABASE_URL: mysql2://root:root@127.0.0.1:3306/planning_department_test
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@v4.4.0
 
       - name: Start MySQL
         run: sudo systemctl start mysql
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        uses: ruby/setup-ruby@v1.349.0
         with:
           ruby-version: .ruby-version
           bundler-cache: true
@@ -71,7 +71,7 @@ jobs:
 
       - name: Preserve test reports
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@v4.6.2
         with:
           name: rspec-mysql-${{ github.run_attempt }}
           path: |
@@ -97,7 +97,7 @@ jobs:
       SCHEMA: tmp/pg_schema.rb
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@v4.4.0
 
       - name: Start PostgreSQL
         run: |
@@ -105,7 +105,7 @@ jobs:
           sudo -u postgres psql -c "ALTER USER postgres PASSWORD 'test-password-do-not-use';"
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        uses: ruby/setup-ruby@v1.349.0
         with:
           ruby-version: .ruby-version
           bundler-cache: true
@@ -124,7 +124,7 @@ jobs:
 
       - name: Preserve test reports
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@v4.6.2
         with:
           name: rspec-postgres-${{ github.run_attempt }}
           path: tmp/rspec-results.json
@@ -147,13 +147,13 @@ jobs:
       SHARD: ${{ matrix.shard }}
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@v4.4.0
 
       - name: Start MySQL
         run: sudo systemctl start mysql
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        uses: ruby/setup-ruby@v1.349.0
         with:
           ruby-version: .ruby-version
           bundler-cache: true
@@ -166,7 +166,7 @@ jobs:
 
       - name: Preserve test reports and browser failure screenshots
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@v4.6.2
         with:
           name: rspec-mysql-browser-${{ matrix.shard }}-${{ github.run_attempt }}
           path: |
@@ -192,13 +192,13 @@ jobs:
       REPETITION: ${{ matrix.repetition }}
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@v4.4.0
 
       - name: Start MySQL
         run: sudo systemctl start mysql
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        uses: ruby/setup-ruby@v1.349.0
         with:
           ruby-version: .ruby-version
           bundler-cache: true
@@ -219,7 +219,7 @@ jobs:
 
       - name: Preserve test reports and browser failure screenshots
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@v4.6.2
         with:
           name: rspec-mysql-stress-${{ matrix.repetition }}-${{ github.run_attempt }}
           path: |
