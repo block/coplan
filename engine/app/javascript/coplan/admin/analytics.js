@@ -1,6 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
+import { application } from "controllers/application"
 
-export default class extends Controller {
+class AnalyticsController extends Controller {
   static targets = ["plot", "bar", "date", "total", "value"]
   static values = { points: Array, labels: Array }
 
@@ -43,3 +44,5 @@ export default class extends Controller {
     this.plotTarget.setAttribute("aria-valuetext", [point.date, point.total, ...values].join(", "))
   }
 }
+
+application.register("coplan--analytics", AnalyticsController)

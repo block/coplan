@@ -9,11 +9,20 @@ RSpec.describe "Browsing usage analytics", type: :system do
     fill_in "Email address", with: user.email
     click_button "Sign In"
     expect(page).to have_button("Menu")
-    visit analytics_path(days: 7)
+    admin_assets = "performance.getEntriesByType('resource').map(entry => entry.name).filter(name => /analytics|comment_deletion/.test(name))"
+    expect(page.evaluate_script(admin_assets)).to be_empty
+    expect(page).to have_no_css('link[rel="modulepreload"][href*="analytics"]', visible: :all)
+
+    click_button "Menu"
+    click_link "Usage analytics"
+    expect(page).to have_css(".analytics__panel h2", text: "Edits by editor")
+    click_link "7 days"
+    expect(page).to have_css('[role="slider"][aria-valuemax="7"]')
     expect(page).to have_css(".analytics__readout dd", exact_text: "1")
 
     find_all(".analytics__bar").first.hover
     expect(find("[role=slider]")["aria-valuenow"]).to eq("1")
+    expect(page.evaluate_script(admin_assets)).to include(a_string_matching(%r{/coplan/admin/analytics[^/]*\.js}))
     expect(page).to have_css(".analytics__readout dd", exact_text: "0")
     find("[role=slider]").send_keys(:end)
     expect(find("[role=slider]")["aria-valuetext"]).to include("Local agent 1")

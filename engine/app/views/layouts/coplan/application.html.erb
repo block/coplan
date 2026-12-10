@@ -115,10 +115,11 @@
                   <span><%= t("coplan.settings.title") %></span>
                 <% end %>
                 <% if current_user.admin? %>
+                  <div class="menu__separator" role="separator"></div>
+                  <% if main_app.respond_to?(:admin_root_path) %>
+                    <%= link_to t("coplan.navigation.messages.administration"), main_app.admin_root_path, class: "menu__item", role: "menuitem" %>
+                  <% end %>
                   <%= link_to t("coplan.analytics.title"), coplan.analytics_path, class: "menu__item", role: "menuitem" %>
-                <% end %>
-                <% if current_user.admin? && main_app.respond_to?(:admin_root_path) %>
-                  <%= link_to t("coplan.navigation.messages.administration"), main_app.admin_root_path, class: "menu__item", role: "menuitem" %>
                 <% end %>
                 <% if main_app.respond_to?(:sign_out_path) %>
                   <div class="menu__separator" role="separator"></div>

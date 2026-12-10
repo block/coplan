@@ -1,5 +1,6 @@
 <% content_for :title, "#{t("coplan.analytics.title")} · Coplan" %>
-<% content_for :head, stylesheet_link_tag("coplan/analytics") %>
+<% content_for :head, stylesheet_link_tag("coplan/admin/analytics") %>
+<%= javascript_include_tag "coplan/admin/analytics", type: "module", nonce: true %>
 <%= turbo_frame_tag "usage-analytics", class: "analytics", data: { turbo_action: "advance" } do %>
   <header class="analytics__header">
     <div>
@@ -92,8 +93,8 @@
   </section>
 
   <div class="analytics__breakdowns">
-    <%= render "coplan/analytics/breakdown", title: t("coplan.analytics.edit_share"), counts: @report.totals(@report.editors) %>
-    <%= render "coplan/analytics/breakdown", title: t("coplan.analytics.charts").fetch(:tools), counts: @report.totals(@report.tools) %>
-    <%= render "coplan/analytics/breakdown", title: t("coplan.analytics.charts").fetch(:plans), counts: @report.totals(@report.plans) %>
+    <%= render "breakdown", title: t("coplan.analytics.edit_share"), counts: @report.totals(@report.editors) %>
+    <%= render "breakdown", title: t("coplan.analytics.charts").fetch(:tools), counts: @report.totals(@report.tools) %>
+    <%= render "breakdown", title: t("coplan.analytics.charts").fetch(:plans), counts: @report.totals(@report.plans) %>
   </div>
 <% end %>
