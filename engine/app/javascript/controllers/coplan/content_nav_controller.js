@@ -22,6 +22,8 @@ export default class extends Controller {
 
     this.buildToc()
     this.revealHashTarget()
+    this._outlineResizeObserver = new ResizeObserver(() => this.updateOutlineLens())
+    this._outlineResizeObserver.observe(this.listTarget)
     this.setupScrollTracking()
 
     this.releaseShortcuts = registerShortcuts(this, "outline", event => this.handleKeydown(event))
@@ -46,6 +48,7 @@ export default class extends Controller {
       this.element.removeEventListener("coplan:anchors-updated", this._handleAnchorsUpdated)
     }
     this._backMatterObserver?.disconnect()
+    this._outlineResizeObserver.disconnect()
     clearTimeout(this._editorTocTimer)
   }
 
@@ -543,7 +546,7 @@ export default class extends Controller {
         this._revealedActiveId = id
         this.revealEntry(id)
       }
-      this._setActiveLink(id)
+      this.scrollActiveLinkIntoView()
     }
   }
 
@@ -558,10 +561,11 @@ export default class extends Controller {
     this._activeHeadingId = outlineId
     this._revealedActiveId = outlineId
     this.toggleLinkedEntry(outlineId)
-    this._setActiveLink(outlineId)
+    this.scrollActiveLinkIntoView()
 
     this._revealDeckSlide(heading)
-    heading.scrollIntoView({ behavior: "smooth", block: "start" })
+    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"
+    heading.scrollIntoView({ behavior, block: "start" })
   }
 
   async copySectionLink(event) {
@@ -623,17 +627,52 @@ export default class extends Controller {
     }))
   }
 
-  _setActiveLink(id) {
-    this.listTarget.querySelectorAll(".content-nav__link").forEach(link => {
-      link.classList.remove("content-nav__link--active")
-    })
+  scrollActiveLinkIntoView() {
+    this.updateOutlineLens({ animate: true })?.scrollIntoView({ block: "nearest" })
+  }
 
-    const item = this._itemsById?.get(id)
-    const link = item?.querySelector(".content-nav__link")
-    if (link) {
-      link.classList.add("content-nav__link--active")
-      link.scrollIntoView({ block: "nearest" })
+  updateOutlineLens({ animate = false } = {}) {
+    if (!this.element.isConnected) return
+
+    const list = this.listTarget
+    const item = this.visibleItem(this._activeHeadingId)
+    const link = item?.querySelector(":scope > .content-nav__row > .content-nav__link")
+    if (link !== this._activeOutlineLink) {
+      const previous = this._activeOutlineLink
+      if (previous) {
+        previous.classList.remove("content-nav__link--active")
+        previous.removeAttribute("aria-current")
+        this._outlineResizeObserver.unobserve(previous)
+      }
+      if (link) {
+        link.classList.add("content-nav__link--active")
+        link.setAttribute("aria-current", "location")
+        this._outlineResizeObserver.observe(link)
+      }
+      this._activeOutlineLink = link
     }
+
+    const bounds = link?.getBoundingClientRect()
+    if (!bounds?.width || !bounds.height) {
+      list.classList.remove("content-nav__list--lens", "content-nav__list--lens-moving")
+      this._outlineLensBounds = null
+      return link
+    }
+
+    // Keep the lens in the list's coordinates so it shares the outline's scroll.
+    const origin = list.getBoundingClientRect()
+    const next = [bounds.left - origin.left, bounds.top - origin.top, bounds.width, bounds.height]
+    if (this._outlineLensBounds?.every((value, index) => value === next[index])) return link
+
+    list.classList.toggle("content-nav__list--lens-moving", animate && Boolean(this._outlineLensBounds))
+    list.classList.add("content-nav__list--lens")
+    this._outlineLensBounds = next
+    const [x, y, width, height] = next
+    list.style.setProperty("--outline-lens-x", `${x}px`)
+    list.style.setProperty("--outline-lens-y", `${y}px`)
+    list.style.setProperty("--outline-lens-width", `${width}px`)
+    list.style.setProperty("--outline-lens-height", `${height}px`)
+    return link
   }
 
   toggle() {
@@ -662,7 +701,10 @@ export default class extends Controller {
       this._outlineTrigger = event?.detail?.trigger || document.activeElement
       this.sidebarTarget.setAttribute("popover", "auto")
       this.sidebarTarget.showPopover()
-      this.toggleBtnTarget.focus({ preventScroll: true })
+      const activeLink = this.updateOutlineLens()
+      activeLink?.scrollIntoView({ block: "nearest" })
+      const focusTarget = activeLink || this.toggleBtnTarget
+      focusTarget.focus({ preventScroll: true })
     }
   }
 
