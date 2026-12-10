@@ -24,8 +24,12 @@ RSpec.describe "Editing a large document", type: :system do
           page.execute_script(<<~JS)
             const originalFetch = window.fetch
             window.fetch = async (...args) => {
-              const response = await originalFetch(...args)
-              if (args[1]?.method === "PATCH" && !window.lostSaveResponse) {
+              const dropResponse = args[1]?.method === "PATCH" && !window.lostSaveResponse
+              // Let this request commit even if the editor's timer expires.
+              // The fixture, rather than runner speed, controls response loss.
+              const options = dropResponse ? { ...args[1], signal: undefined } : args[1]
+              const response = await originalFetch(args[0], options)
+              if (dropResponse) {
                 window.lostSaveResponse = true
                 const form = document.querySelector("form.document-editor")
                 const editor = window.Stimulus.getControllerForElementAndIdentifier(form, "coplan--editor")
