@@ -1,9 +1,7 @@
 # Coplan document processing
 
-Coplan requires Ruby 4+ and uses Rust for Markdown parsing, compact source
-indexes, and assembling document replacements. There is one runtime path and
-no host setting to enable it. The extension is packaged inside `coplan-engine`;
-there is no companion gem or separate native release.
+Coplan requires Ruby 4+ and uses a Rust extension for Markdown parsing, source
+indexes, and document replacements. The extension ships in `coplan-engine`.
 
 Comrak 0.49.0 matches the pinned Commonmarker 2.6.3. Ruby still normalizes Coplan
 extensions, sanitizes HTML, resolves semantic edits, and selects diffs. Raw HTML
@@ -39,7 +37,7 @@ The runtime needs the compiled library, not Cargo, libclang, or source caches.
 The example Dockerfile compiles in its build stage and checks the final image.
 Hosts with a separate artifact builder must compile in that builder before their
 Dockerfile packages the artifact. Keep deployment-specific tooling in the host.
-Rollback restores the previous complete artifact; there is no backend toggle.
+To roll back, restore the previous complete artifact.
 
 ## Development
 
@@ -55,8 +53,7 @@ the library atomically; an existing process keeps its loaded library safely.
 
 ## Compatibility and performance
 
-Run the usual RSpec suite with a dedicated test database. It now always runs
-against Rust; missing native support cannot skip coverage. The compatibility
+Run the RSpec suite with a dedicated test database. The compatibility
 corpus compares text, every character position, source spans, HTML, and operation
 metadata against the reference implementation. HTML comparison ignores only the
 attribute order on `<pre>` and `<code>`, which Comrak randomizes. Historical
@@ -74,8 +71,7 @@ then tests two Git engine revisions with the same gem version. A changed native
 marker must become visible after `bundle update coplan-engine`; a stale binary
 fails the test. Linux and macOS CI run this check.
 
-Reference and verification modes exist only in benchmark scripts outside the
-engine gem. They are test oracles, not application settings. See
+Benchmark scripts compare the Rust implementation with the reference. See
 [performance checks](../../docs/PERFORMANCE.md) for budgets and request trials.
 
 ## Save behavior
