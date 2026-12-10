@@ -29,9 +29,6 @@
     display: none;
   }
 
-  .folder-tree__link--favorites {
-    grid-column: 1 / -1;
-  }
 }
 
 /* ---- Medium screens ----
