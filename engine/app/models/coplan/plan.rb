@@ -22,6 +22,12 @@ module Coplan
     ].freeze
 
     belongs_to :created_by_user, class_name: "Coplan::User"
+    # The person a service account wrote this plan for. Approval evidence
+    # treats them like the author, so they can't approve work they asked
+    # for. Set once at creation (see Configuration#plan_requester_allowed);
+    # self_initiated says nobody asked.
+    belongs_to :requested_by_user, class_name: "Coplan::User", optional: true
+    attr_readonly :requested_by_user_id, :self_initiated
     belongs_to :current_plan_version, class_name: "PlanVersion", optional: true
     # Lean handle on the current version for list pages: the preview cache
     # key needs content_sha256, nothing else — preloading the full row drags
@@ -72,6 +78,7 @@ module Coplan
     validates :reset_reviews_on_change, inclusion: { in: [ true, false ] }
     validates :visibility, presence: true, inclusion: { in: VISIBILITIES }
     validate :attachments_within_limits
+    validate :requester_or_self_initiated
 
     scope :with_tag, ->(name) { joins(:tags).where(coplan_tags: { name: name }) }
 
@@ -389,6 +396,11 @@ module Coplan
     # existing blobs alongside the new one, and re-validating already
     # persisted attachments would let one legacy attachment (attached under
     # older, looser rules) block every future upload on the plan.
+    def requester_or_self_initiated
+      errors.add(:self_initiated, "can't be set with a requester") if self_initiated && requested_by_user_id
+      errors.add(:requested_by_user, "can't be the author") if requested_by_user_id && requested_by_user_id == created_by_user_id
+    end
+
     def attachments_within_limits
       change = attachment_changes["attachments"]
       return unless change.respond_to?(:attachments)
