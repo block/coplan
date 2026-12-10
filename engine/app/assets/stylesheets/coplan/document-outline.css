@@ -1,6 +1,7 @@
 
 /* Content navigation sidebar */
 .content-nav {
+  --outline-current-bg: light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 10%));
   position: sticky;
   top: calc(var(--nav-height) + var(--space-lg));
   align-self: flex-start;
@@ -176,7 +177,7 @@
 /* Keep the label's line breaks stable as the reading position changes. */
 .content-nav__link--active {
   color: var(--color-text);
-  background: var(--color-interaction-active-bg);
+  background: var(--outline-current-bg);
 }
 
 .content-nav__link:focus-visible {
@@ -195,7 +196,6 @@
 
 /* One highlight moves behind the outline text, including wrapped and nested rows. */
 .content-nav__list--lens::before {
-  --outline-lens-origin: 28%;
   content: "";
   position: absolute;
   z-index: -1;
@@ -206,13 +206,7 @@
   transform: translate(var(--outline-lens-x), var(--outline-lens-y));
   pointer-events: none;
   border-radius: calc(var(--radius) * 0.6);
-  background:
-    radial-gradient(ellipse 76% 95% at var(--outline-lens-origin) 0%, color-mix(in srgb, var(--glass-edge) 44%, transparent), transparent),
-    radial-gradient(ellipse 86% 140% at var(--outline-lens-origin) 50%, color-mix(in srgb, var(--color-primary) 17%, transparent), transparent);
-}
-
-.content-nav__list--lens:dir(rtl)::before {
-  --outline-lens-origin: 72%;
+  background: var(--outline-current-bg);
 }
 
 @media (prefers-reduced-motion: no-preference) {
