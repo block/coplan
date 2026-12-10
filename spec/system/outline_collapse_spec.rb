@@ -129,6 +129,37 @@ RSpec.describe "Collapsible document outline", type: :system do
       expect(page).to have_css(".content-nav__link[aria-current='location']", exact_text: "1. Scope")
     end
 
+    it "keeps a tight outline label and its next row in place when selected" do
+      title = "5.3 Dependency outages"
+      replace_content(long_content.sub("5.3 Availability detail 3", title))
+      visit plan_page_path(plan)
+      chevron("5. Availability").click
+      label = find(".content-nav__link-text", exact_text: title)
+      row_positions = <<~JS
+        (() => {
+          const item = this.closest(".content-nav__item")
+          const nextBranch = item.parentElement.closest(".content-nav__item").nextElementSibling
+          return [this.getBoundingClientRect().height, nextBranch.getBoundingClientRect().top - item.getBoundingClientRect().top]
+        })()
+      JS
+      # Fit the inactive label exactly, regardless of which UI font is installed.
+      label.evaluate_script(<<~JS)
+        (() => {
+          const text = document.createRange()
+          text.selectNodeContents(this)
+          const link = this.closest(".content-nav__link")
+          const padding = link.getBoundingClientRect().width - this.getBoundingClientRect().width
+          link.style.maxWidth = Math.ceil(padding + text.getBoundingClientRect().width) + "px"
+        })()
+      JS
+      before = label.evaluate_script(row_positions)
+
+      label.click
+
+      expect(page).to have_css(".content-nav__link[aria-current='location']", exact_text: title)
+      expect(label.evaluate_script(row_positions)).to eq(before)
+    end
+
     it "toggles a section from its chevron or arrow keys while clicking the label opens and navigates" do
       visit plan_page_path(plan)
 

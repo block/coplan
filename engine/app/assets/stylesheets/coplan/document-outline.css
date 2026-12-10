@@ -173,10 +173,10 @@
   text-decoration: none;
 }
 
+/* Keep the label's line breaks stable as the reading position changes. */
 .content-nav__link--active {
-  color: var(--color-primary);
+  color: var(--color-text);
   background: var(--color-interaction-active-bg);
-  font-weight: 600;
 }
 
 .content-nav__link:focus-visible {
@@ -195,30 +195,31 @@
 
 /* One highlight moves behind the outline text, including wrapped and nested rows. */
 .content-nav__list--lens::before {
+  --outline-lens-origin: 28%;
   content: "";
   position: absolute;
   z-index: -1;
   top: 0;
   left: 0;
-  box-sizing: border-box;
   width: var(--outline-lens-width);
   height: var(--outline-lens-height);
   transform: translate(var(--outline-lens-x), var(--outline-lens-y));
   pointer-events: none;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 28%, var(--card-edge));
-  border-radius: var(--radius);
+  border-radius: calc(var(--radius) * 0.6);
   background:
-    radial-gradient(ellipse at 20% 0%, color-mix(in srgb, var(--color-primary) 18%, transparent), transparent 72%),
-    linear-gradient(var(--glass-edge), transparent 38%),
-    var(--color-interaction-active-bg);
-  box-shadow: inset 0 1px var(--glass-edge), 0 2px 5px color-mix(in srgb, var(--color-primary) 14%, transparent);
+    radial-gradient(ellipse 76% 95% at var(--outline-lens-origin) 0%, color-mix(in srgb, var(--glass-edge) 44%, transparent), transparent),
+    radial-gradient(ellipse 86% 140% at var(--outline-lens-origin) 50%, color-mix(in srgb, var(--color-primary) 17%, transparent), transparent);
+}
+
+.content-nav__list--lens:dir(rtl)::before {
+  --outline-lens-origin: 72%;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .content-nav__list--lens-moving::before {
-    transition: transform 340ms cubic-bezier(.2, .75, .25, 1),
-                width 340ms cubic-bezier(.2, .75, .25, 1),
-                height 340ms cubic-bezier(.2, .75, .25, 1);
+    transition: transform 260ms cubic-bezier(.2, .75, .25, 1),
+                width 260ms cubic-bezier(.2, .75, .25, 1),
+                height 260ms cubic-bezier(.2, .75, .25, 1);
   }
 }
 
