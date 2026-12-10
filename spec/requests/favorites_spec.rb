@@ -183,8 +183,10 @@ RSpec.describe "Favorites", type: :request do
       get folder_page_path(folder)
       expect(response).to have_http_status(:ok)
       sidebar = Nokogiri::HTML(response.body).at_css("#workspace-sidebar")
-      expect(sidebar.css("#workspace-favorites").map { |link| link["href"] }).to eq([ favorite_folder_path ])
-      expect(sidebar.at_css(".folder-tree #workspace-favorites")).to be_nil
+      root_links = sidebar.css(".folder-tree--rooted > li > .folder-tree__link--root")
+      expect(root_links.map { |link| link["href"] }).to eq([ library_page_path(reader), favorite_folder_path ])
+      expect(sidebar.at_css(".folder-tree--nested a")&.[]("href")).to eq(folder_page_path(folder))
+      expect(sidebar.css(".sidebar__heading").map { |heading| heading.text.strip }).not_to include("Folders")
       expect(favorite_links).to be_empty
 
       get favorite_folder_path

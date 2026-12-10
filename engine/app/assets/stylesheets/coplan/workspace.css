@@ -178,13 +178,13 @@
   padding-left: var(--space-sm);
 }
 
+.folder-tree--rooted {
+  gap: var(--space-sm);
+}
+
 .folder-tree__node--root > .folder-tree--nested {
   padding-left: var(--space-sm);
   margin-top: 1px;
-}
-
-.folder-tree__link--root {
-  font-weight: 600;
 }
 
 .folder-tree__branch > .folder-tree__summary {
@@ -232,14 +232,6 @@
   user-select: none;
 }
 
-.folder-tree__link--favorites {
-  justify-content: flex-start;
-}
-
-.folder-tree__link--favorites svg {
-  flex-shrink: 0;
-}
-
 /* Leaf nodes (no <details>) keep the same left padding so labels align. */
 .folder-tree__node > .folder-tree__link {
   display: flex;
@@ -254,6 +246,10 @@
   background: var(--color-primary-light);
   color: var(--color-primary);
   font-weight: 500;
+}
+
+.folder-tree__link--root {
+  font-weight: 600;
 }
 
 /* Live drop target under the cursor — folder links and group headings.
