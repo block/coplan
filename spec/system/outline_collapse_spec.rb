@@ -114,7 +114,7 @@ RSpec.describe "Collapsible document outline", type: :system do
       expect(aligned).to be true
     end
 
-    it "shows the reading highlight when the mobile editor opens its outline" do
+    it "shows and focuses the active heading when the mobile editor opens its outline" do
       page.current_window.resize_to(390, 844)
       visit plan_page_path(plan)
       within("#plan-toolbar") { click_link "Edit" }
@@ -126,7 +126,7 @@ RSpec.describe "Collapsible document outline", type: :system do
       end
 
       expect(page).to have_css(".content-nav:popover-open .content-nav__list--lens")
-      expect(page).to have_css(".content-nav__link[aria-current='location']", exact_text: "1. Scope")
+      expect(page).to have_css(".content-nav__link[aria-current='location']:focus", exact_text: "1. Scope")
     end
 
     it "keeps a tight outline label and its next row in place when selected" do

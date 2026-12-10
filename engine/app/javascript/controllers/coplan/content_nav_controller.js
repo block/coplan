@@ -701,8 +701,10 @@ export default class extends Controller {
       this._outlineTrigger = event?.detail?.trigger || document.activeElement
       this.sidebarTarget.setAttribute("popover", "auto")
       this.sidebarTarget.showPopover()
-      this.updateOutlineLens()?.scrollIntoView({ block: "nearest" })
-      this.toggleBtnTarget.focus({ preventScroll: true })
+      const activeLink = this.updateOutlineLens()
+      activeLink?.scrollIntoView({ block: "nearest" })
+      const focusTarget = activeLink || this.toggleBtnTarget
+      focusTarget.focus({ preventScroll: true })
     }
   }
 
