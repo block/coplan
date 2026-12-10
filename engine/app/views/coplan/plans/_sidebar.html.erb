@@ -11,16 +11,7 @@
 
   <div class="workspace__sidebar-sections" id="workspace-sidebar-sections"
        data-coplan--sidebar-toggle-target="sections">
-    <% if @library == current_user.library %>
-      <%= link_to browse_favorites_path(handle: @library.handle), id: "workspace-favorites",
-            class: "folder-tree__link folder-tree__link--root folder-tree__link--favorites #{'folder-tree__link--active' if @viewing_favorites}",
-            aria: { current: ("page" if @viewing_favorites) } do %>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h4l3 3h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2Z"/><path d="m12 9.5 1.1 2.2 2.4.4-1.7 1.7.4 2.4-2.2-1.1-2.2 1.1.4-2.4-1.7-1.7 2.4-.4Z"/></svg>
-        <span class="folder-tree__name"><%= t("coplan.favorites.title") %></span>
-      <% end %>
-    <% end %>
     <div class="sidebar__section">
-      <h3 class="sidebar__heading"><%= t("coplan.library.folders") %></h3>
       <ul class="folder-tree folder-tree--rooted">
         <li class="folder-tree__node folder-tree__node--root">
           <%= link_to workspace_path(folder: nil),
@@ -39,6 +30,15 @@
             </ul>
           <% end %>
         </li>
+        <% if @library == current_user.library %>
+          <li class="folder-tree__node">
+            <%= link_to browse_favorites_path(handle: @library.handle), id: "workspace-favorites",
+                  class: "folder-tree__link folder-tree__link--root #{'folder-tree__link--active' if @viewing_favorites}",
+                  aria: { current: ("page" if @viewing_favorites) } do %>
+              <span class="folder-tree__name"><%= t("coplan.favorites.title") %></span>
+            <% end %>
+          </li>
+        <% end %>
       </ul>
     </div>
 
