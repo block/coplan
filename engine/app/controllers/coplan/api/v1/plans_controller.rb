@@ -70,6 +70,9 @@ module Coplan
             return render json: { error: "visibility must be one of: #{Plan::VISIBILITIES.join(", ")}" }, status: :unprocessable_content
           end
 
+          references = validated_references
+          return if performed?
+
           plan = nil
           ActiveRecord::Base.transaction do
             plan = Plans::Create.call(
@@ -105,14 +108,12 @@ module Coplan
             tags = plan.plan_type&.default_tags.to_a | Array(params[:tags]).map(&:to_s)
             plan.tag_names = tags if tags.any?
 
-            if params[:references].is_a?(Array)
-              params[:references].each do |ref_params|
-                next unless ref_params[:url].present?
-                ref_type = ref_params[:reference_type].presence || Reference.classify_url(ref_params[:url], own_host: request.host)
-                ref = plan.references.find_or_initialize_by(url: ref_params[:url])
-                ref.assign_attributes(key: ref_params[:key], title: ref_params[:title], reference_type: ref_type, source: "explicit")
-                ref.save!
-              end
+            references.each do |ref_params|
+              next unless ref_params[:url].present?
+              ref_type = ref_params[:reference_type].presence || Reference.classify_url(ref_params[:url], own_host: request.host)
+              ref = plan.references.find_or_initialize_by(url: ref_params[:url])
+              ref.assign_attributes(key: ref_params[:key], title: ref_params[:title], reference_type: ref_type, source: "explicit")
+              ref.save!
             end
           end
           return if performed? # folder error rendered inside the transaction
@@ -141,6 +142,9 @@ module Coplan
             return if performed? # resolve_plan_type_param rendered an error
             permitted[:plan_type] = new_plan_type
           end
+
+          references = validated_references
+          return if performed?
 
           # Snapshot before-state so LogEvent can record meaningful diffs.
           old_visibility = @plan.visibility
@@ -242,23 +246,21 @@ module Coplan
             end
           end
 
-          if params[:references].is_a?(Array)
-            params[:references].each do |ref_params|
-              next unless ref_params[:url].present?
-              ref_type = ref_params[:reference_type].presence || Reference.classify_url(ref_params[:url], own_host: request.host)
-              ref = @plan.references.find_or_initialize_by(url: ref_params[:url])
-              # Only emit a "reference_added" event for genuinely new references;
-              # existing-reference updates fall through silently for now.
-              was_new = ref.new_record?
-              ref.assign_attributes(key: ref_params[:key], title: ref_params[:title], reference_type: ref_type, source: "explicit")
-              ref.save!
-              if was_new
-                Plans::LogEvent.call(
-                  plan: @plan, actor: current_user, event_type: "reference_added",
-                  after: ref.url, metadata: { title: ref.title, reference_type: ref.reference_type },
-                  actor_type: api_author_type, actor_id: api_user_id, agent_name: api_agent_name, api_token_id: api_token_id
-                )
-              end
+          references.each do |ref_params|
+            next unless ref_params[:url].present?
+            ref_type = ref_params[:reference_type].presence || Reference.classify_url(ref_params[:url], own_host: request.host)
+            ref = @plan.references.find_or_initialize_by(url: ref_params[:url])
+            # Only emit a "reference_added" event for genuinely new references;
+            # existing-reference updates fall through silently for now.
+            was_new = ref.new_record?
+            ref.assign_attributes(key: ref_params[:key], title: ref_params[:title], reference_type: ref_type, source: "explicit")
+            ref.save!
+            if was_new
+              Plans::LogEvent.call(
+                plan: @plan, actor: current_user, event_type: "reference_added",
+                after: ref.url, metadata: { title: ref.title, reference_type: ref.reference_type },
+                actor_type: api_author_type, actor_id: api_user_id, agent_name: api_agent_name, api_token_id: api_token_id
+              )
             end
           end
 
@@ -347,6 +349,22 @@ module Coplan
         end
 
         private
+
+        def validated_references
+          references = params[:references]
+          return [] if references.nil?
+
+          unless references.is_a?(Array)
+            return render json: { error: "references must be an array" }, status: :unprocessable_content
+          end
+
+          invalid_index = references.index { |entry| !entry.is_a?(ActionController::Parameters) }
+          if invalid_index
+            return render json: { error: "references[#{invalid_index}] must be an object" }, status: :unprocessable_content
+          end
+
+          references
+        end
 
         # Index filtering. Canonical params: `visibility` (draft|published)
         # and `archived` (true opts archived plans in — they're excluded by
