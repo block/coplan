@@ -12,6 +12,7 @@ results = {}
 checks = {
   "rubocop" => [ "bin/rubocop", "--no-parallel" ],
   "i18n-lint" => [ "bin/i18n-lint" ],
+  "impeccable-lint" => [ "bin/impeccable-lint" ],
   "gem-audit" => [ "bin/bundler-audit" ],
   "importmap-audit" => [ "bin/importmap", "audit" ],
   "brakeman" => [ "bin/brakeman", "--quiet", "--no-pager", "--exit-on-warn", "--exit-on-error" ]
