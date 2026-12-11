@@ -123,17 +123,80 @@ RSpec.describe "API comment anchors", type: :system do
     expect(page).to have_css("mark.anchor-highlight--resolved[data-thread-id='comment_thread_#{resolved.id}']")
     find("#plan-general-comments summary").click
     expect(page).to have_no_css("#plan-general-comments .document-comment", visible: true)
+    outline_link = ".content-nav a[href='#plan-general-comments']"
+    expect(page).to have_css(outline_link)
 
     select "Resolved", from: "document-comment-filter"
     expect(page).to have_css("#plan-general-comments .document-comment", count: 1, text: "Resolved inline feedback")
+    expect(page).to have_no_css("#plan-general-comments .document-comment", text: "Still open feedback")
     expect(page).to have_no_css("#plan-general-comments .document-comments__empty", visible: true)
+    expect(page).to have_css(outline_link)
     within("#plan-general-comments") { find("button[aria-label='Open discussion']").click }
     expect(page).to have_css("#comment_thread_#{resolved.id}_popover:popover-open", text: "Resolved inline feedback")
     page.send_keys(:escape)
 
     select "All comments", from: "document-comment-filter"
     expect(page).to have_css("#plan-general-comments .document-comment", count: 1, text: "Resolved inline feedback")
+    expect(page).to have_no_css("#plan-general-comments .document-comment", text: "Still open feedback")
+    expect(page).to have_css(outline_link)
     expect(page).to have_css("#nav-comments-count", text: "", exact_text: true, visible: :all)
+
+    select "Open", from: "document-comment-filter"
+    expect(page).to have_no_css("#plan-general-comments .document-comment")
+    expect(page).to have_css(outline_link)
+  end
+
+  context "with a resolved anchor inside a collapsed section" do
+    let(:content) do
+      super().sub("Read the `response.deadline` field.", <<~MARKDOWN)
+        <details id="anchor-details">
+        <summary>Response metadata</summary>
+
+        Read the `response.deadline` field.
+
+        </details>
+      MARKDOWN
+    end
+
+    it "keeps the discussion beside its Comments row when highlights refresh" do
+      resolved = post_comment("Read the `response.deadline` field.", "Resolved inline feedback")
+      resolved.resolve!(user)
+      visit plan_page_path(plan)
+      mark = "#anchor-details mark[data-thread-id='comment_thread_#{resolved.id}']"
+      expect(page).to have_css(mark, visible: :all)
+      find("#plan-general-comments summary").click
+      select "Resolved", from: "document-comment-filter"
+      within("#plan-general-comments") { find_button("Open discussion", enable_aria_label: true).click }
+      popover = "#comment_thread_#{resolved.id}_popover:popover-open"
+      expect(page).to have_css(popover)
+      expect(page).to have_css("#anchor-details:not([open])")
+
+      # Simulate a thread broadcast without replacing the active thread's popover.
+      page.execute_script(<<~JS, mark)
+        document.querySelector(arguments[0]).dataset.beforeRefresh = "true"
+        window.Turbo.renderStreamMessage('<turbo-stream action="append" target="plan-threads"><template><span></span></template></turbo-stream>')
+      JS
+      expect(page).to have_no_css("#{mark}[data-before-refresh]", visible: :all)
+      expect(page).to have_css(mark, visible: :all)
+      expect(page).to have_css("#anchor-details:not([open])")
+
+      # The comment-list broadcast can arrive after the highlight broadcast.
+      page.execute_script(<<~JS)
+        const list = document.getElementById("plan-general-comment-list").cloneNode(true)
+        list.dataset.refreshed = "true"
+        window.Turbo.renderStreamMessage(`<turbo-stream action="replace" target="plan-general-comment-list"><template>${list.outerHTML}</template></turbo-stream>`)
+      JS
+      expect(page).to have_css("#plan-general-comment-list[data-refreshed='true']")
+      expect(page.evaluate_script(<<~JS)).to eq(true)
+        (() => {
+          const layout = document.querySelector(".plan-layout");
+          const selection = window.Stimulus.getControllerForElementAndIdentifier(layout, "coplan--text-selection");
+          return selection._activeMark?.matches("#plan-general-comment-list[data-refreshed='true'] .document-comment__open");
+        })()
+      JS
+      expect(page).to have_css("#anchor-details:not([open])")
+      expect(page).to have_css(popover, text: "Resolved inline feedback")
+    end
   end
 
   it "shows the fallback when a previously placed anchor disappears" do
@@ -145,15 +208,35 @@ RSpec.describe "API comment anchors", type: :system do
 
     # A thread-data refresh reruns highlighting; an empty snapshot must clear
     # the previous placement rather than retaining its hidden fallback.
-    page.execute_script(<<~JS, "comment_thread_#{thread.id}")
-      const thread = document.getElementById(arguments[0])
-      const replacement = thread.cloneNode(true)
-      replacement.dataset.anchorText = "Text that is absent from the rendered document"
-      thread.replaceWith(replacement)
+    original_anchor = page.evaluate_script(<<~JS, "comment_thread_#{thread.id}")
+      (() => {
+        const thread = document.getElementById(arguments[0])
+        const replacement = thread.cloneNode(true)
+        replacement.dataset.anchorText = "Text that is absent from the rendered document"
+        thread.replaceWith(replacement)
+        return thread.dataset.anchorText
+      })()
     JS
     expect(page).to have_no_css("mark[data-thread-id='comment_thread_#{thread.id}']")
     expect(page).to have_css("#plan-general-comments .document-comment", text: "Inline code feedback")
     expect(page).to have_css("#nav-comments-count", text: "1", exact_text: true)
+
+    within("#plan-general-comments") { find_button("Open discussion", enable_aria_label: true).click }
+    popover = "#comment_thread_#{thread.id}_popover:popover-open"
+    expect(page).to have_css(popover)
+    page.execute_script(<<~JS, "comment_thread_#{thread.id}", original_anchor)
+      document.getElementById(arguments[0]).dataset.anchorText = arguments[1]
+      document.getElementById("plan-threads").append(document.createElement("span"))
+    JS
+    expect(page).to have_no_css("#plan-general-comments .document-comment")
+    expect(page).to have_css(popover)
+    expect(page.evaluate_script(<<~JS)).to eq(true)
+      (() => {
+        const layout = document.querySelector(".plan-layout");
+        const selection = window.Stimulus.getControllerForElementAndIdentifier(layout, "coplan--text-selection");
+        return Boolean(selection._activeMark?.matches("mark.anchor-highlight--open"));
+      })()
+    JS
   end
 
   it "keeps repeated source text attached to its requested occurrence" do

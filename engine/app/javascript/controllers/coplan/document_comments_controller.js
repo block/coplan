@@ -47,16 +47,20 @@ export default class extends Controller {
     const filter = this.filterTarget.value || "open"
     // Keep a document entry whenever the renderer cannot place a text anchor,
     // or the anchor is resolved and its highlight is hidden by default.
+    const comments = this.commentTargets
     const placed = comment => comment.dataset.inlineAnchor === "true" &&
       this.highlightedThreadIds.has(comment.dataset.threadId)
-    this.commentTargets.forEach(comment => {
+    comments.forEach(comment => {
       const status = comment.dataset.commentStatus
       comment.hidden = (filter !== "all" && status !== filter) || (placed(comment) && status === "open")
     })
+    const visible = comments.filter(comment => !comment.hidden).length
     this.element.dispatchEvent(new CustomEvent("coplan:document-comment-count", {
-      bubbles: true, detail: { count: this.commentTargets.filter(comment => !placed(comment)).length }
+      bubbles: true, detail: {
+        count: comments.filter(comment => !placed(comment)).length,
+        hasResolvedComments: comments.some(comment => comment.dataset.commentStatus === "resolved")
+      }
     }))
-    const visible = this.commentTargets.filter(comment => !comment.hidden).length
     this.countTarget.textContent = visible || ""
     this.emptyTarget.textContent = filter === "all" ? t("coplan.client.discussions.no_comments") : (filter === "resolved" ? t("coplan.client.discussions.no_resolved_discussions") : t("coplan.client.discussions.no_open_discussions"))
     this.emptyTarget.hidden = visible > 0 || filter === "open"

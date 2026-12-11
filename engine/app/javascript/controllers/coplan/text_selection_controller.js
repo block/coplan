@@ -487,6 +487,12 @@ export default class extends Controller {
     this._showThreadPopoverFor(event.currentTarget)
   }
 
+  rebindDocumentThread() {
+    const trigger = this._activeMark
+    const row = trigger?.closest(".document-comment")
+    if (row && (!trigger.isConnected || row.hidden)) this._restoreActiveThreadPopover(trigger.dataset.threadId)
+  }
+
   editorPreviewSettled(event) {
     const preview = event.target.closest(".inline-editor .document-editor__block-preview")
     if (preview) this.highlightEditorPreview(preview)
@@ -621,15 +627,27 @@ export default class extends Controller {
   }
 
   _restoreActiveThreadPopover(threadId) {
-    if (!threadId || !this._activePopover) return
+    if (!threadId || !this._activePopover?.matches(":popover-open")) return
     // Margin cards survive re-highlighting; keep the window beside its card.
     if (this._activeMark?.isConnected && this._activeMark.closest(".comment-margin")) return
 
+    const listRow = this.element.querySelector(`.detached-comments .document-comment[data-thread-id="${threadId}"]`)
+    const previousRow = this._activeMark?.closest(".document-comment")
+    // A resolved discussion can have an inline mark and a visible Comments row.
+    // Keep the anchor the reader clicked when new highlights arrive.
+    if (previousRow && listRow && !listRow.hidden) {
+      const anchor = this._activeMark.matches(".document-comment__open")
+        ? listRow.querySelector(".document-comment__open") || listRow
+        : listRow
+      this._showThreadPopoverFor(anchor)
+      return
+    }
+
     const replacementMark = this.contentTarget.querySelector(`.anchor-highlight[data-thread-id="${threadId}"]`) ||
-      this.element.querySelector(`#plan-general-comments [data-thread-id="${threadId}"], #plan-detached-comments [data-thread-id="${threadId}"]`)
+      listRow
     // A replacement may render asynchronously, or the reviewed passage may
     // disappear. The open discussion still owns its reply and edit forms.
-    if (replacementMark && this._activePopover.matches(":popover-open")) this._showThreadPopoverFor(replacementMark)
+    if (replacementMark) this._showThreadPopoverFor(replacementMark)
   }
 
   // Mirror comment_nav_controller#findOpenPopover so we work in browsers where
@@ -864,8 +882,8 @@ export default class extends Controller {
       }
     })
 
-    this._restoreActiveThreadPopover(activeThreadId)
     this.publishTextAnchors()
+    this._restoreActiveThreadPopover(activeThreadId)
   }
 
   publishTextAnchors() {
