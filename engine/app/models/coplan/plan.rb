@@ -387,6 +387,11 @@ module Coplan
       Plans::AssignSlug.call(plan: self)
     end
 
+    def requester_or_self_initiated
+      errors.add(:self_initiated, "can't be set with a requester") if self_initiated && requested_by_user_id
+      errors.add(:requested_by_user, "can't be the author") if requested_by_user_id && requested_by_user_id == created_by_user_id
+    end
+
     # Backstop validation for attachment size/type. The primary check lives in
     # Plans::AddAttachment (which can reject before a blob is even created),
     # but this guarantees no code path can persist an oversized or disallowed
@@ -396,11 +401,6 @@ module Coplan
     # existing blobs alongside the new one, and re-validating already
     # persisted attachments would let one legacy attachment (attached under
     # older, looser rules) block every future upload on the plan.
-    def requester_or_self_initiated
-      errors.add(:self_initiated, "can't be set with a requester") if self_initiated && requested_by_user_id
-      errors.add(:requested_by_user, "can't be the author") if requested_by_user_id && requested_by_user_id == created_by_user_id
-    end
-
     def attachments_within_limits
       change = attachment_changes["attachments"]
       return unless change.respond_to?(:attachments)
