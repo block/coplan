@@ -45,18 +45,18 @@ export default class extends Controller {
   applyFilter() {
     if (!this.hasFilterTarget || !this.hasCountTarget || !this.hasEmptyTarget) return
     const filter = this.filterTarget.value || "open"
-    // Keep a document entry whenever the renderer cannot place a text anchor.
-    const comments = this.commentTargets.filter(comment => {
-      const inline = comment.dataset.inlineAnchor === "true" &&
-        this.highlightedThreadIds.has(comment.dataset.threadId)
-      if (inline) comment.hidden = true
-      return !inline
+    // Keep a document entry whenever the renderer cannot place a text anchor,
+    // or the anchor is resolved and its highlight is hidden by default.
+    const placed = comment => comment.dataset.inlineAnchor === "true" &&
+      this.highlightedThreadIds.has(comment.dataset.threadId)
+    this.commentTargets.forEach(comment => {
+      const status = comment.dataset.commentStatus
+      comment.hidden = (filter !== "all" && status !== filter) || (placed(comment) && status === "open")
     })
-    comments.forEach(comment => { comment.hidden = filter !== "all" && comment.dataset.commentStatus !== filter })
     this.element.dispatchEvent(new CustomEvent("coplan:document-comment-count", {
-      bubbles: true, detail: { count: comments.length }
+      bubbles: true, detail: { count: this.commentTargets.filter(comment => !placed(comment)).length }
     }))
-    const visible = comments.filter(comment => !comment.hidden).length
+    const visible = this.commentTargets.filter(comment => !comment.hidden).length
     this.countTarget.textContent = visible || ""
     this.emptyTarget.textContent = filter === "all" ? t("coplan.client.discussions.no_comments") : (filter === "resolved" ? t("coplan.client.discussions.no_resolved_discussions") : t("coplan.client.discussions.no_open_discussions"))
     this.emptyTarget.hidden = visible > 0 || filter === "open"
