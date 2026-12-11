@@ -1096,24 +1096,51 @@ export default class extends Controller {
     try {
       for (const item of JSON.parse(sessionStorage.getItem(this.tabDraftKey() + "-discarded") || "[]")) {
         const [key, digest] = Array.isArray(item) ? item : [item, "1"]
-        if (allowed(key)) drafts.set(key, digest)
+        if (allowed(key)) drafts.set(key, this.mergeDraftRetirements(drafts.get(key), digest))
       }
     } catch {}
     try {
       for (const key of Object.keys(localStorage)) {
         if (key.startsWith("coplan-discarded-") && allowed(key.slice("coplan-discarded-".length))) {
-          drafts.set(key.slice("coplan-discarded-".length), localStorage.getItem(key))
+          const draftKey = key.slice("coplan-discarded-".length)
+          const marker = localStorage.getItem(key)
+          if (marker) drafts.set(draftKey, this.mergeDraftRetirements(marker, drafts.get(draftKey)))
         }
       }
     } catch {}
     return drafts
   }
   discardedDraftKeys() { return [...this.discardedDrafts().keys()] }
+  mergeDraftRetirements(...values) {
+    const expand = value => {
+      if (!value) return []
+      if (!value.startsWith("{")) return [value]
+      const { also = [], ...primary } = JSON.parse(value)
+      return [JSON.stringify(primary), ...also.flatMap(expand)]
+    }
+    const markers = [...new Set(values.flatMap(expand))]
+    if (markers.includes("1")) return "1"
+    const order = marker => marker.startsWith("{") ? JSON.parse(marker).order : null
+    const stronger = (left, right) => {
+      const a = order(left), b = order(right)
+      return typeof a?.writer === "string" && a.writer === b?.writer &&
+        Number.isSafeInteger(a.sequence) && Number.isSafeInteger(b.sequence) && a.sequence > b.sequence
+    }
+    // Later sequences retire earlier copies from that writer. Incomparable
+    // legacy snapshots retain their own digests; wall clocks cannot order them.
+    const retained = markers.filter(marker => !markers.some(other => stronger(other, marker)))
+    if (retained.length <= 1) return retained[0]
+    // Keep the primary digest/order readable by already-open older tabs.
+    const primary = retained[0].startsWith("{") ? JSON.parse(retained[0]) : {digest: retained[0], savedAt: 0}
+    return JSON.stringify({...primary, also: retained.slice(1)})
+  }
   async isDiscardedDraft(raw, marker) {
     if (!marker) return false
     if (marker === "1") return true
     const expected = marker.startsWith("{") ? JSON.parse(marker) : { digest: marker, savedAt: 0 }
-    return (expected.order && compareDrafts(raw, JSON.stringify({backupOrder: expected.order})) === -1) || await draftDigest(raw) === expected.digest
+    if ((expected.order && compareDrafts(raw, JSON.stringify({backupOrder: expected.order})) === -1) || await draftDigest(raw) === expected.digest) return true
+    for (const item of expected.also || []) if (await this.isDiscardedDraft(raw, item)) return true
+    return false
   }
   async draftRetirement(raw) {
     return JSON.stringify({ digest: await draftDigest(raw), order: draftOrder(raw) })
@@ -1123,9 +1150,8 @@ export default class extends Controller {
     const snapshots = new Map()
     for (const item of requested) {
       const {key, raw, retirement} = typeof item === "string" ? {key: item} : item
-      // A saved owner retires the whole slot. An older recovered snapshot
-      // must not narrow that intent and make a newer acknowledged copy return.
-      if (discarded.get(key) !== "1") discarded.set(key, raw === undefined ? "1" : retirement || await this.draftRetirement(raw))
+      const marker = raw === undefined ? "1" : retirement || await this.draftRetirement(raw)
+      discarded.set(key, this.mergeDraftRetirements(discarded.get(key), marker))
       if (raw !== undefined) snapshots.set(key, raw)
     }
     if (!discarded.size) return
@@ -1138,8 +1164,8 @@ export default class extends Controller {
       for (const key of discarded.keys()) {
         try {
           if (pending.has(key)) {
-            // Another tab may retire the slot while its digest is computed.
-            if (localStorage.getItem("coplan-discarded-" + key) === "1") pending.set(key, "1")
+            // Another tab may retire more snapshots while a digest is computed.
+            pending.set(key, this.mergeDraftRetirements(localStorage.getItem("coplan-discarded-" + key), pending.get(key)))
             localStorage.setItem("coplan-discarded-" + key, pending.get(key))
           } else if (localStorage.getItem("coplan-discarded-" + key) === discarded.get(key)) localStorage.removeItem("coplan-discarded-" + key)
         } catch {}
@@ -1153,8 +1179,10 @@ export default class extends Controller {
     const entries = [...discarded]
     const results = await Promise.allSettled(entries.map(async ([key, digest]) => {
       if (digest === "1") return removeDraft(key)
-      if (snapshots.has(key)) return removeDraft(key, snapshots.get(key))
-      const stored = (await draftEntries(key, { strict: true })).filter(item => item.key === key)
+      // Clear known checkpoints even when IndexedDB is unavailable. Retain
+      // the merged marker on failure so the remaining copies stay retired.
+      if (snapshots.has(key)) await removeDraft(key, snapshots.get(key))
+      const stored = (await draftEntries(key, { strict: true, includeShadowed: true })).filter(item => item.key === key)
       for (const item of stored) {
         if (await this.isDiscardedDraft(item.raw, digest)) await removeDraft(key, item.raw)
       }

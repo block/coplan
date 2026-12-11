@@ -291,6 +291,98 @@ RSpec.describe "Large editor draft backups", type: :system do
     end
   end
 
+  [ false, true ].each do |ordered|
+    [ false, true ].each do |concurrent|
+      [ false, true ].each do |unsaved|
+        it "preserves snapshot retirement and unsaved work (ordered: #{ordered}, concurrent: #{concurrent}, unsaved: #{unsaved})" do
+          result = page.evaluate_async_script(<<~JS, ordered, concurrent, unsaved)
+            const [ordered, concurrent, unsaved, done] = arguments;
+            (async () => {
+              const storage = await import("coplan/draft_storage");
+              const controller = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("form.document-editor"), "coplan--editor");
+              const base = {...controller.base};
+              const key = controller.draftPrefix() + "retired-snapshot";
+              const snapshot = sequence => JSON.stringify({...base, content: "Copy " + sequence, base,
+                savedAt: 100, ...(ordered ? {backupOrder: {writer: key, sequence}} : {})});
+              const old = snapshot(1), retired = snapshot(2), stored = unsaved ? snapshot(3) : retired;
+              await storage.writeDraft(key, stored);
+              const marker = await controller.draftRetirement(retired);
+              const retire = () => localStorage.setItem("coplan-discarded-" + key, marker);
+              if (concurrent) {
+                const retirement = controller.draftRetirement.bind(controller);
+                controller.draftRetirement = async raw => { retire(); return retirement(raw) };
+              } else retire();
+              await controller.discardTrackedDrafts([{key, raw: old}]);
+              controller.pendingDiscards = undefined;
+              sessionStorage.clear();
+              controller.recoveredDraft = null;
+              await controller.restoreDraft();
+              done({recovered: controller.recoveredDraft?.data.content || null,
+                remaining: (await storage.draftEntries(key)).length});
+            })().catch(error => done({error: error.stack}));
+          JS
+          expect(result).to eq("recovered" => (unsaved ? "Copy 3" : nil), "remaining" => (unsaved ? 1 : 0))
+        end
+      end
+    end
+  end
+
+  it "keeps the existing retirement readable by an older tab after merging legacy digests" do
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[0];
+      (async () => {
+        const storage = await import("coplan/draft_storage");
+        const controller = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("form.document-editor"), "coplan--editor");
+        const key = controller.draftPrefix() + "legacy-retirement-format";
+        const old = JSON.stringify({...controller.base, content: "Older", base: controller.base});
+        const retired = JSON.stringify({...controller.base, content: "Retired", base: controller.base});
+        await storage.writeDraft(key, retired);
+        localStorage.setItem("coplan-discarded-" + key, await controller.draftRetirement(retired));
+        const transaction = IDBDatabase.prototype.transaction;
+        try {
+          IDBDatabase.prototype.transaction = () => { throw new DOMException("Storage unavailable", "AbortError") };
+          await controller.discardTrackedDrafts([{key, raw: old}]);
+        } finally { IDBDatabase.prototype.transaction = transaction }
+        // An already-open tab understands the original digest/order fields.
+        const marker = JSON.parse(localStorage.getItem("coplan-discarded-" + key));
+        const protectedByOlderTab = marker.digest === await storage.draftDigest(retired);
+        await controller.discardTrackedDrafts();
+        done({protectedByOlderTab, remaining: (await storage.draftEntries(key)).length});
+      })().catch(error => done({error: error.stack}));
+    JS
+    expect(result).to eq("protectedByOlderTab" => true, "remaining" => 0)
+  end
+
+  it "removes retired copies hidden by newer unsaved work in either backup store" do
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[0];
+      (async () => {
+        const storage = await import("coplan/draft_storage");
+        const controller = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("form.document-editor"), "coplan--editor");
+        const outcomes = [];
+        for (const newerInDatabase of [false, true]) {
+          const key = controller.draftPrefix() + crypto.randomUUID();
+          const snapshot = sequence => JSON.stringify({...controller.base, content: "Copy " + sequence,
+            base: controller.base, backupOrder: {writer: key, sequence}});
+          const old = snapshot(1), retired = snapshot(2), newer = snapshot(3);
+          await storage.writeDraft(key, newerInDatabase ? newer : retired);
+          localStorage.setItem(key, newerInDatabase ? retired : newer);
+          localStorage.setItem("coplan-discarded-" + key, await controller.draftRetirement(retired));
+          await controller.discardTrackedDrafts([{key, raw: old}]);
+          const preserved = (await storage.draftEntries(key))[0]?.raw === newer;
+          const checkpoint = localStorage.getItem(key);
+          localStorage.removeItem(key);
+          const indexed = (await storage.draftEntries(key))[0]?.raw;
+          outcomes.push(preserved && checkpoint === (newerInDatabase ? null : newer) &&
+            indexed === (newerInDatabase ? newer : undefined));
+          await storage.removeDraft(key);
+        }
+        done(outcomes);
+      })().catch(error => done({error: error.stack}));
+    JS
+    expect(result).to eq([ true, true ])
+  end
+
   it "preserves later writes when wall-clock time moves backwards" do
     result = page.evaluate_async_script(<<~JS)
       const done = arguments[0];

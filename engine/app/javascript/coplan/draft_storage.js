@@ -152,10 +152,11 @@ export function removeDraft(key, expectedRaw) {
   })
 }
 
-export async function draftEntries(prefix, { strict = false } = {}) {
+export async function draftEntries(prefix, { strict = false, includeShadowed = false } = {}) {
   await Promise.allSettled([...writes.values()].map(entry => entry.promise))
   const entries = new Map()
   const ambiguous = []
+  const shadowed = []
   try {
     for (const key of Object.keys(localStorage)) {
       if (key.startsWith(prefix)) {
@@ -177,7 +178,12 @@ export async function draftEntries(prefix, { strict = false } = {}) {
         else {
           const order = compareDrafts(cursor.value, local)
           if (order === null) ambiguous.push({key: cursor.key, raw: cursor.value, ambiguous: true})
-          else if (order >= 0) entries.set(cursor.key, cursor.value)
+          else {
+            // Retirement must inspect both stores, even when recovery would
+            // choose a newer unsaved copy and hide an older retired one.
+            if (includeShadowed && cursor.value !== local) shadowed.push({key: cursor.key, raw: order >= 0 ? local : cursor.value})
+            if (order >= 0) entries.set(cursor.key, cursor.value)
+          }
         }
         cursor.continue()
       }
@@ -188,5 +194,5 @@ export async function draftEntries(prefix, { strict = false } = {}) {
     // Legacy localStorage drafts remain recoverable when IndexedDB is disabled.
   }
   const ambiguousKeys = new Set(ambiguous.map(item => item.key))
-  return [...entries].map(([key, raw]) => ({key, raw, ambiguous: ambiguousKeys.has(key)})).concat(ambiguous)
+  return [...entries].map(([key, raw]) => ({key, raw, ambiguous: ambiguousKeys.has(key)})).concat(ambiguous, shadowed)
 }
