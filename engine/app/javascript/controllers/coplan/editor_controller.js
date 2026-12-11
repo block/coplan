@@ -1123,7 +1123,9 @@ export default class extends Controller {
     const snapshots = new Map()
     for (const item of requested) {
       const {key, raw, retirement} = typeof item === "string" ? {key: item} : item
-      discarded.set(key, raw === undefined ? "1" : retirement || await this.draftRetirement(raw))
+      // A saved owner retires the whole slot. An older recovered snapshot
+      // must not narrow that intent and make a newer acknowledged copy return.
+      if (discarded.get(key) !== "1") discarded.set(key, raw === undefined ? "1" : retirement || await this.draftRetirement(raw))
       if (raw !== undefined) snapshots.set(key, raw)
     }
     if (!discarded.size) return
@@ -1135,8 +1137,11 @@ export default class extends Controller {
       // fallback when localStorage rejects a write.
       for (const key of discarded.keys()) {
         try {
-          if (pending.has(key)) localStorage.setItem("coplan-discarded-" + key, pending.get(key))
-          else if (localStorage.getItem("coplan-discarded-" + key) === discarded.get(key)) localStorage.removeItem("coplan-discarded-" + key)
+          if (pending.has(key)) {
+            // Another tab may retire the slot while its digest is computed.
+            if (localStorage.getItem("coplan-discarded-" + key) === "1") pending.set(key, "1")
+            localStorage.setItem("coplan-discarded-" + key, pending.get(key))
+          } else if (localStorage.getItem("coplan-discarded-" + key) === discarded.get(key)) localStorage.removeItem("coplan-discarded-" + key)
         } catch {}
       }
       try {

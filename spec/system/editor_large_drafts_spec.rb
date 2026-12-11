@@ -258,6 +258,39 @@ RSpec.describe "Large editor draft backups", type: :system do
     expect(result).to eq("markers" => true, "recovered" => false)
   end
 
+  [ false, true ].each do |retired_during_cleanup|
+    it "keeps an acknowledged backup retired when older recovery cleanup runs (concurrent: #{retired_during_cleanup})" do
+      result = page.evaluate_async_script(<<~JS, retired_during_cleanup)
+        const concurrent = arguments[0], done = arguments[1];
+        (async () => {
+          const storage = await import("coplan/draft_storage");
+          const controller = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("form.document-editor"), "coplan--editor");
+          const base = {...controller.base};
+          const key = controller.draftPrefix() + "acknowledged-in-another-tab";
+          const old = JSON.stringify({...base, content: "Older recovered edit", base, savedAt: 1});
+          const saved = JSON.stringify({...base, content: "Newer acknowledged edit", base, savedAt: 2});
+          await storage.writeDraft(key, saved);
+          // The owning tab saved this slot, but failed to delete its backup.
+          const retire = () => localStorage.setItem("coplan-discarded-" + key, "1");
+          if (concurrent) {
+            const retirement = controller.draftRetirement.bind(controller);
+            controller.draftRetirement = async raw => { retire(); return retirement(raw) };
+          } else retire();
+          // Another tab still holds an older recovery snapshot of the slot.
+          await controller.discardTrackedDrafts([{key, raw: old}]);
+          controller.pendingDiscards = undefined;
+          sessionStorage.clear();
+          controller.recoveredDraft = null;
+          // A later visit sees the intentionally restored server content.
+          controller.base = base;
+          await controller.restoreDraft();
+          done({recovered: !!controller.recoveredDraft, remaining: (await storage.draftEntries(key)).length});
+        })().catch(error => done({error: error.stack}));
+      JS
+      expect(result).to eq("recovered" => false, "remaining" => 0)
+    end
+  end
+
   it "preserves later writes when wall-clock time moves backwards" do
     result = page.evaluate_async_script(<<~JS)
       const done = arguments[0];
