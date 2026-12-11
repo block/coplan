@@ -114,6 +114,28 @@ RSpec.describe "API comment anchors", type: :system do
     expect(page).to have_css("[data-coplan--document-comments-target='count']", text: "", exact_text: true, visible: :all)
   end
 
+  it "lists resolved text comments under the Resolved filter" do
+    open_thread = post_comment("No deadline means available.", "Still open feedback")
+    resolved = post_comment("Read the `response.deadline` field.", "Resolved inline feedback")
+    resolved.resolve!(user)
+    visit plan_page_path(plan)
+    expect(page).to have_css("mark[data-thread-id='comment_thread_#{open_thread.id}']")
+    expect(page).to have_css("mark.anchor-highlight--resolved[data-thread-id='comment_thread_#{resolved.id}']")
+    find("#plan-general-comments summary").click
+    expect(page).to have_no_css("#plan-general-comments .document-comment", visible: true)
+
+    select "Resolved", from: "document-comment-filter"
+    expect(page).to have_css("#plan-general-comments .document-comment", count: 1, text: "Resolved inline feedback")
+    expect(page).to have_no_css("#plan-general-comments .document-comments__empty", visible: true)
+    within("#plan-general-comments") { find("button[aria-label='Open discussion']").click }
+    expect(page).to have_css("#comment_thread_#{resolved.id}_popover:popover-open", text: "Resolved inline feedback")
+    page.send_keys(:escape)
+
+    select "All comments", from: "document-comment-filter"
+    expect(page).to have_css("#plan-general-comments .document-comment", count: 1, text: "Resolved inline feedback")
+    expect(page).to have_css("#nav-comments-count", text: "", exact_text: true, visible: :all)
+  end
+
   it "shows the fallback when a previously placed anchor disappears" do
     thread = post_comment("Read the `response.deadline` field.", "Inline code feedback")
     visit plan_page_path(plan)
