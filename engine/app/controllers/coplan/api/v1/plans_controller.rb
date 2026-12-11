@@ -538,9 +538,9 @@ module Coplan
 
         def snapshot_threads_json(threads)
           content = @plan.current_content
-          stripped_data = if content.present?
-            stripped, pos_map = Coplan::CommentThread.strip_markdown(content)
-            { stripped: stripped, pos_map: pos_map }
+          needs_positions = threads.any? { |thread| thread.anchored? && thread.anchor_kind.blank? && thread.anchor_start.present? }
+          stripped_data = if content.present? && needs_positions
+            Documents.index(content, source_spans: true, exclude_images: true)
           end
 
           threads.map do |t|
@@ -554,19 +554,7 @@ module Coplan
           return nil if thread.anchor_kind.present?
           return 0 unless content.present? && thread.anchor_start.present? && stripped_data
 
-          stripped = stripped_data[:stripped]
-          pos_map = stripped_data[:pos_map]
-          stripped_start = pos_map.index { |raw_idx| raw_idx >= thread.anchor_start }
-          return nil if stripped_start.nil?
-
-          normalized_anchor = thread.anchor_text.gsub("\t", " ")
-          ranges = []
-          start_pos = 0
-          while (idx = stripped.index(normalized_anchor, start_pos))
-            ranges << idx
-            start_pos = idx + normalized_anchor.length
-          end
-          ranges.index { |s| s >= stripped_start } || 0
+          stripped_data.occurrence(thread.anchor_start, thread.anchor_text.gsub("\t", " "))
         end
 
         def thread_json(thread)

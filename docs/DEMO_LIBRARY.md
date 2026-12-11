@@ -20,6 +20,16 @@ demo accounts; select an account button to sign in directly. Open
 `http://localhost:3000/hampton/demo-library` for links to every example.
 There is no password in the example host's development login.
 
+For large-document trials, run `COPLAN_DEMO_PERFORMANCE=1 bin/rails coplan:demo:seed`
+with your isolated development `DATABASE_URL`. This adds a **Performance** section
+to the same index, with approximately 100 KB, 1 MB, and 3 MB documents. Each has
+Unicode prose, tables, substantial component source, and three checkpoint
+discussions. The component only counts static records; it does not animate or
+make network requests. Subsequent normal seeds keep these examples and local edits.
+They are optional so ordinary demo setup and seed specs remain small.
+See [Performance evaluation](PERFORMANCE.md#request-comparison) for the matching
+Ruby/Rust request benchmark.
+
 | Login | Identity | Useful for |
 | --- | --- | --- |
 | hampton@example.com | Hampton | Default owner and admin; decks, collaboration, review scenarios |

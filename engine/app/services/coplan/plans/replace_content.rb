@@ -76,6 +76,8 @@ module Coplan
       end
 
       def call
+        snapshot = @plan.class.includes(:current_plan_version).find(@plan.id)
+        prepared = prepare(snapshot) if snapshot.current_revision == @base_revision
         ActiveRecord::Base.transaction do
           @plan.lock!
           @plan.reload
@@ -95,33 +97,18 @@ module Coplan
             )
           end
 
-          current_content = @plan.current_content || ""
-          normalized = MarkdownDocumentTitle.normalize(@new_content, fallback: @plan.title, allow_empty: @allow_empty_title)
-          @input_sources = WritingProvenance.adjust_input_sources_for_content_change(@input_sources, @new_content, normalized)
-          @new_content = normalized
-
-          # No-op: content is identical → no version, no broadcasts.
-          if current_content == @new_content
+          # A concurrent title change may leave the revision unchanged. The
+          # preparation includes that dependency too; recompute in that rare
+          # case, after all existing conflict and human-fence checks pass.
+          prepared = prepare(@plan) unless prepared&.matches?(@plan)
+          if prepared.no_op?
             return { version: nil, plan: @plan, applied: 0, no_op: true }
           end
-
-          ops = Plans::DiffToOperations.call(
-            old_content: current_content,
-            new_content: @new_content,
-            granularity: @granularity
-          )
-
-          result = Plans::ApplyOperations.call(content: current_content, operations: ops)
-
-          # Sanity: ApplyOperations must produce exactly the requested content.
-          # If this ever fires, DiffToOperations has a bug — better to fail
-          # loudly than silently corrupt the version.
-          unless result[:content] == @new_content
-            raise RoundtripFailureError, "DiffToOperations roundtrip failure for plan #{@plan.id}"
-          end
-
+          @new_content = prepared.content
+          @input_sources = prepared.input_sources
+          result = prepared.result
           new_revision = @plan.current_revision + 1
-          diff = Diffy::Diff.new(current_content, @new_content).to_s
+          diff = prepared.diff
 
           version = PlanVersion.create_for_commit!(
             plan: @plan,
@@ -145,17 +132,8 @@ module Coplan
 
           @plan.comment_threads.mark_out_of_date_for_new_version!(version)
 
-          Broadcaster.replace_to(
-            @plan,
-            target: "plan-header",
-            partial: "coplan/plans/header",
-            locals: { plan: @plan }
-          )
-          changed_sections = Plans::ChangedSections.call(
-            old_content: current_content,
-            new_content: version.content_markdown
-          )
-          Broadcaster.replace_plan_content(@plan, changed_sections: changed_sections)
+          changed_sections = prepared.changed_sections
+          Broadcaster.replace_plan_after_commit(@plan, changed_sections: changed_sections)
 
           AgentEvents::Publish.call(
             plan: @plan,
@@ -170,6 +148,13 @@ module Coplan
 
           { version: version, plan: @plan, applied: result[:applied].length, no_op: false }
         end
+      end
+
+      private
+
+      def prepare(plan)
+        PrepareReplacement.call(plan: plan, content: @new_content, granularity: @granularity,
+          input_sources: @input_sources, allow_empty_title: @allow_empty_title)
       end
     end
   end

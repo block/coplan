@@ -41,9 +41,17 @@ See the [Host App Integration Guide](./docs/HOST_APP_GUIDE.md) for full setup in
 ## Development Setup
 
 ```bash
+# Requires Ruby 4+, Rust 1.100.0, a C compiler, and libclang.
 bin/setup --skip-server
 bin/dev
 ```
+
+Rust document processing is part of the engine. `bin/dev` rebuilds and restarts
+its server after Rust changes. Hosts installing the engine from Git or RubyGems
+build the extension during `bundle install`; local path overrides use
+`bundle exec coplan-build-native`. See [native builds](engine/native/README.md)
+for production artifact checks and compatibility tests.
+
 
 Setup installs the shared, idempotent demo library. Sign in as
 **hampton@example.com** (no password in this example host), then open

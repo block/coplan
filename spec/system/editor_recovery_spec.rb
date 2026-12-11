@@ -131,6 +131,58 @@ RSpec.describe "Editor draft recovery", type: :system do
     expect(plan.reload.current_content).to eq("# Recovery\n\nNewer content")
   end
 
+  it "keeps legacy confirmation when autosave starts during the durable backup", browser_sync: :manual do
+    store(legacy_key, { content: "# Recovery\n\nLegacy content", revision: 1 })
+    visit plan_edit_page_path(plan)
+    rich
+    result = page.evaluate_async_script(<<~'JS')
+      const done = arguments[0];
+      (async () => {
+        const controller = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("form.document-editor"), "coplan--editor");
+        const content = "# Recovery\n\nNewer content";
+        controller.updateEditors(content);
+        controller.textareaTarget.value = content;
+        controller.inputOrigins.record(content, "human");
+        const persist = controller.persistDraft.bind(controller);
+        let releaseBackup, releaseSave, saving, waiting;
+        const backupGate = new Promise(resolve => releaseBackup = resolve);
+        const saveGate = new Promise(resolve => releaseSave = resolve);
+        const saveStarted = new Promise(resolve => saving = resolve);
+        const idleWait = new Promise(resolve => waiting = resolve);
+        let first = true;
+        controller.persistDraft = async () => {
+          const hold = first; first = false;
+          const result = await persist();
+          if (hold) await backupGate;
+          return result;
+        };
+        const idle = controller.whenIdle.bind(controller);
+        controller.whenIdle = () => { if (controller.busy) waiting(); return idle(); };
+        const fetch = window.fetch;
+        window.fetch = async (url, options) => {
+          const response = await fetch(url, options);
+          if (options?.method === "PATCH") { saving(); await saveGate; }
+          return response;
+        };
+        const review = controller.reviewLegacyDraft({currentTarget: document.createElement("button")});
+        controller.scheduleSave(0);
+        await saveStarted;
+        releaseBackup();
+        await Promise.race([review, idleWait]);
+        const preservedWhileSaving = controller.richEditor.content() === content;
+        releaseSave();
+        await review;
+        await controller.whenIdle();
+        const requiresConsent = controller.blocked;
+        const savedWithoutConsent = await controller.flush(true);
+        done({preservedWhileSaving, requiresConsent, savedWithoutConsent, content: controller.richEditor.content()});
+      })().catch(error => done({failure: error.stack}));
+    JS
+    expect(result).to eq("preservedWhileSaving" => true, "requiresConsent" => true,
+      "savedWithoutConsent" => false, "content" => "# Recovery\n\nLegacy content")
+    expect(plan.reload.current_content).to eq("# Recovery\n\nNewer content")
+  end
+
   it "preserves a deliberately blank recovered title" do
     base = { content: plan.current_content, title: plan.title, tags: "", revision: 1 }
     store("coplan-rich-draft-#{author.id}-#{plan.id}-existing", base.merge(content: "#\n\nSaved content", base: base))

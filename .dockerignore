@@ -46,3 +46,9 @@
 # Ignore Docker-related files
 /.dockerignore
 /Dockerfile*
+
+# Never copy local native artifacts into another Ruby/OS build.
+/engine/native/target/
+**/*.bundle
+**/*.so
+**/*.gem

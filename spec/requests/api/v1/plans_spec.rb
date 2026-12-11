@@ -327,6 +327,18 @@ RSpec.describe "Api::V1::Plans", type: :request do
     end
   end
 
+  it "retains publication history and analytics after broadcasting the header" do
+    draft = create(:plan, visibility: "draft", created_by_user: alice)
+    allow(Coplan::Analytics).to receive(:track)
+
+    patch api_v1_plan_path(draft), params: { visibility: "published" }, headers: headers, as: :json
+
+    expect(response).to have_http_status(:success)
+    expect(draft.plan_events.where(event_type: "published")).to exist
+    expect(Coplan::Analytics).to have_received(:track).with("plan_published",
+      user: alice, plan_id: draft.id, plan_type_id: draft.plan_type_id, via: "api")
+  end
+
   describe "retyping via update" do
     let!(:scratchpad) { create(:plan_type, name: "Scratchpad", default_tags: []) }
     let!(:design) { create(:plan_type, name: "Engineering Design", default_tags: [ "design" ]) }
@@ -334,11 +346,14 @@ RSpec.describe "Api::V1::Plans", type: :request do
     it "changes the plan's type, adopts default_tags, and logs events" do
       typed_plan = create(:plan, :considering, created_by_user: alice, plan_type: scratchpad)
 
+      allow(Coplan::Broadcaster).to receive(:replace_to).and_call_original
       patch api_v1_plan_path(typed_plan), params: { plan_type: "engineering design" }, headers: headers, as: :json
 
       expect(response).to have_http_status(:success)
       body = JSON.parse(response.body)
       expect(body["plan_type_name"]).to eq("Engineering Design")
+      expect(Coplan::Broadcaster).to have_received(:replace_to).with(typed_plan,
+        target: "plan-nav-context", partial: "coplan/plans/nav_context", locals: { plan: typed_plan })
       expect(body["tags"]).to include("design")
 
       type_event = typed_plan.plan_events.find_by(event_type: "plan_type_changed")
@@ -665,6 +680,16 @@ RSpec.describe "Api::V1::Plans", type: :request do
   end
 
   describe "GET /api/v1/plans/:id/snapshot" do
+    it "does not extract a document with no positioned text discussions" do
+      create(:comment_thread, plan: plan, created_by_user: alice)
+      expect(Coplan::Documents).not_to receive(:index)
+
+      get snapshot_api_v1_plan_path(plan), headers: headers
+
+      expect(response).to have_http_status(:success)
+      expect(JSON.parse(response.body).fetch("comment_threads").size).to eq(1)
+    end
+
     it "returns plan with all nested data in one response" do
       thread = create(:comment_thread, :with_positioned_anchor, plan: plan,
         plan_version: plan.current_plan_version, created_by_user: alice)

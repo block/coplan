@@ -42,6 +42,7 @@
   </div>
   <% end %>
   <% if @conflict && !inline_editor %><p class="editor__conflict"><%= t("coplan.interface.draft_preserved", revision: @conflict_revision) %></p><% end %>
+  <p class="editor__draft-notice" data-coplan--editor-target="backupNotice" role="status" hidden><%= t("coplan.client.editor.storage_unavailable") %></p>
   <div class="editor__draft-notice" data-coplan--editor-target="legacyDraftNotice" hidden>
     <span><%= t("coplan.editor.an_older_draft_is_available") %></span>
     <button type="button" class="btn btn--secondary btn--sm" data-action="coplan--editor#reviewLegacyDraft"><%= t("coplan.editor.review_older_draft") %></button>

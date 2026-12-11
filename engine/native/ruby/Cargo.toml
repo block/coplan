@@ -1,0 +1,15 @@
+[package]
+name = "coplan-document-ruby"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "coplan_document"
+crate-type = ["cdylib"]
+
+[dependencies]
+coplan-document-core = { path = "../core" }
+magnus = { version = "0.8", features = ["rb-sys"] }
+rb-sys = { version = "0.9", default-features = false, features = ["stable-api-compiled-fallback"] }
+

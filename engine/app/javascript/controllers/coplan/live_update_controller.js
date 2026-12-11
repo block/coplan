@@ -37,6 +37,25 @@ export default class extends Controller {
       return
     }
 
+    // Keep the wire action compatible with tabs opened before deployment.
+    // Upgraded readers additionally reject stale projections. Header markup
+    // carries metadata freshness for broadcasts and direct request responses.
+    const replace = window.Turbo.StreamActions.replace
+    window.Turbo.StreamActions.replace = function () {
+      let revision = Number(this.getAttribute("data-revision")) || 0
+      if (this.getAttribute("target") === "plan-header") {
+        const incoming = this.templateContent.querySelector("#plan-header")
+        const current = document.getElementById("plan-header")
+        const incomingTime = incoming?.dataset.planUpdatedAt
+        const currentTime = current?.dataset.planUpdatedAt
+        revision = Number(incoming?.dataset.planRevision) || revision
+        const currentRevision = Number(current?.dataset.planRevision) || 0
+        if (revision <= currentRevision && incomingTime && currentTime && incomingTime < currentTime) return
+      }
+      if (revision && !acceptDeliveryRevision(revision)) return
+      replace.call(this)
+    }
+
     window.Turbo.StreamActions["coplan-replace-if-clean"] = function () {
       // `this` is the <turbo-stream> element. Standard Turbo API.
       const targetId = this.getAttribute("target")
@@ -47,6 +66,12 @@ export default class extends Controller {
       // If the local DOM is already at this revision (or newer), skip — this
       // tab is the one that issued the edit, no need to re-render.
       const currentRevision = parseInt(target.getAttribute("data-coplan--live-update-revision-value"), 10) || 0
+      // A delayed revision can still identify sections changed during a show.
+      // Merge that attribution into the newer queued body without replacing it.
+      const pendingRevision = target.__pendingDeckUpdate?.incomingRevision
+      const contributesQueuedAttribution = incomingRevision > currentRevision &&
+        incomingRevision < pendingRevision && target.querySelector(".deck--presenting")
+      if (!acceptDeliveryRevision(incomingRevision) && !contributesQueuedAttribution) return
       let changedKeys = []
       let sectionUpdate = null
       let sourceEdits = null
@@ -106,6 +131,22 @@ export default class extends Controller {
 
     window.__coplanLiveUpdateRegistered = true
   }
+}
+
+// Rendering runs outside the write lock. Every fragment from that render
+// shares a watermark so a late header, body, or anchor projection cannot
+// move any part of the page behind a revision it has already received.
+function acceptDeliveryRevision(revision) {
+  const body = document.getElementById("plan-content-body")
+  const editor = document.querySelector("form.document-editor")
+  const root = body || editor
+  if (!root) return false
+  const current = Math.max(Number(body?.getAttribute("data-coplan--live-update-revision-value") || 0),
+    Number(editor?.getAttribute("data-coplan--editor-revision-value") || 0),
+    Number(root.dataset.coplanDeliveryRevision || 0))
+  if (revision && revision < current) return false
+  if (revision) root.dataset.coplanDeliveryRevision = String(revision)
+  return true
 }
 
 function mergeSectionUpdates(previous, incoming) {

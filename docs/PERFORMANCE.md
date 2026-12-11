@@ -9,7 +9,7 @@ DATABASE_URL=mysql2://root@localhost/coplan_performance_test bin/performance
 
 The MySQL non-browser CI job runs this command on every pull request and main
 push. A failure fails that job. Its test-report artifact includes
-`tmp/performance/large-documents.json`, retained for 30 days. This command boots
+`tmp/performance/large-documents-native.json`, retained for 30 days. This command boots
 Rails but does not seed data, make requests or write application records.
 Each workload is announced before it starts. Completed samples are saved
 incrementally, so a timeout or later error leaves the measurements already
@@ -49,9 +49,25 @@ plain text alone does not prove comment anchors still work.
 ## What the report does not guarantee
 
 Uncached `render_plan_document` timings are recorded for ASCII and Unicode at
-two sizes. They are explicitly diagnostic: the existing source-position CSS
-selector has a separate scaling cost. Fix and establish a passing rendering
-budget before making this a gate; do not increase thresholds to hide it.
+two sizes. Rendering now has allocation and scaling gates too. These synthetic
+budgets detect regressions; they do not establish a total request latency target.
+
+Rendering allows at most 14 allocated objects per source character on Ruby 4.
+On Ruby 4.0.10, the renderer and source-target code from `c9e5b6ca` measured
+14.62–14.64 objects per character; the Rust shared DOM pipeline measured
+13.35–13.37. The limit rejects the earlier renderer. Recalibrate against both
+implementations when changing Ruby versions; do not raise the threshold simply
+to match a failing run. Ruby versions before 4.0 are unsupported.
+
+Table wrapping has a separate scaling check: 400 tables with surrounding Unicode
+prose must use at most seven times the CPU of 100 tables. The output must preserve
+every table and its visible text. This catches searching the entire document
+again for each table.
+
+Signed source targets are checked at 1,000 and 4,000 table rows with a leading
+Unicode character. Four times the rows must use at most seven times the CPU;
+cell text, character ranges, and signatures must remain exact. This catches
+repeated character slicing across a long UTF-8 document.
 
 History also recomputes diffs for imported revisions without stored diffs.
 That needs its own representative workload and budget. This extractor suite
@@ -81,3 +97,119 @@ After rollout, verify actual request percentiles, queue time, CPU and memory
 headroom for large documents. Track page and snapshot requests separately from
 intentional long-poll waits and SSE lifetimes. A local benchmark cannot establish
 those production values.
+
+## Request comparison
+
+The shared performance demos and `bin/performance-requests` use the same
+deterministic generator: approximately 100 KB, 1 MB, and 3 MB of multilingual
+prose, tables, repeated phrases, and a large but inexpensive JavaScript component.
+
+Run the full comparison serially, with no competing benchmark processes:
+
+```sh
+DATABASE_URL=mysql2://root@localhost/coplan_document_pipeline_test bin/performance-compare
+```
+
+This fails on any saved-text, operation-metadata, or checkpoint-position mismatch
+and prints median request times. `--reports-only` rechecks the saved reports.
+On macOS and Linux, `memory-*.txt` records each backend process's peak resident
+memory, including boot and all document sizes. This is not per-request memory;
+verification holds both implementations and should be evaluated separately.
+These modes are benchmark-only oracles outside the engine gem. Hosts always use
+Rust and have no backend setting. To measure one mode separately:
+
+```sh
+DATABASE_URL=mysql2://root@localhost/coplan_document_pipeline_test bin/performance-requests --backend ruby
+DATABASE_URL=mysql2://root@localhost/coplan_document_pipeline_test bin/performance-requests --backend native
+DATABASE_URL=mysql2://root@localhost/coplan_document_pipeline_test bin/performance-requests --backend verify
+```
+
+Use `--size 100kb` or `--samples 1` for a shorter trial. Build the native extension
+first with `bin/build-native`. The script requires the test environment and an
+explicit database URL. It creates its own user and documents and removes them
+afterward; it does not reset the database or edit seeded examples.
+
+Each sample changes a paragraph near the beginning, middle, or end, then runs
+the human-save endpoint, authenticated API snapshot, and rendered-body endpoint.
+Requests commit normally, including synchronous callbacks. Deferred jobs are
+queued with the test adapter, without calling an AI provider. Measurements include
+wall time, SQL time, preparation time, allocations, response size, and native
+fallback count. Preparation includes SQL in some paths; do not add overlapping
+timings together. Reports are saved incrementally in `tmp/performance/requests-*.json`.
+
+Every save must persist the exact text and checksum, increment the revision, and
+retain human authorship. Snapshots must return the exact content with valid
+checkpoint ranges. Compare the reports' `checks` arrays between backends: saved
+text digests, operation metadata digests, and anchor positions must match exactly.
+The `verify` benchmark compares Rust processing with the Ruby reference;
+its timings are not representative of native performance.
+
+These are Rails integration requests with an uncached test configuration, not
+browser or production latency measurements. They exclude network transfer,
+browser rendering, and deferred jobs. Use the live demos to check typing, Saved,
+reopening, History, and checkpoint discussions. Measure concurrent readers and
+production memory separately before choosing a rollout capacity.
+
+The browser-save path still holds its outer document lock during preparation.
+Reader updates render after the outer transaction commits, so slow rendering
+does not retain plan and foreign-key locks. A short transaction checks freshness
+and publishes the rendered result in order, including for older open tabs.
+Discussion locks never wait behind a child writer on MySQL or PostgreSQL.
+If a discussion changes during rendering, publication re-renders it outside the
+transaction, up to three attempts. The body and its discussion anchors travel in
+one message. Continued contention skips that reader update; it does not fail the
+save or change notification timing.
+Delivery failures are reported without
+failing a committed save. Rendering remains synchronous and still adds request
+latency. Treat total save latency and concurrent editing as separate acceptance
+criteria from snapshot speed.
+
+## Browser save and backup checks
+
+Run the browser regressions with a dedicated test database:
+
+```sh
+DATABASE_URL=mysql2://root@localhost/coplan_performance_test bundle exec rspec spec/system/editor_large_documents_spec.rb spec/system/editor_large_drafts_spec.rb spec/system/editor_recovery_spec.rb
+```
+
+The large-document test opens the shared 3 MB demo, edits its middle paragraph,
+and compares the saved Markdown exactly, including Unicode and component source.
+It records local open and save times in `tmp/large-document-browser.json`; those
+times are diagnostic, not machine-independent latency budgets.
+
+Draft backups include the document, its merge base, and authorship evidence.
+Together these can exceed localStorage's quota even when the document is only
+3 MB. New backups use IndexedDB; existing localStorage drafts remain recoverable.
+Small drafts also keep a synchronous checkpoint until the IndexedDB write
+commits. Navigation with an offline draft waits for a durable backup. Closing
+the page attempts a final synchronous checkpoint and retains the unsaved-changes
+prompt: a forced shutdown can still lose a large pending backup that exceeds
+localStorage's quota. Do not describe queued writes as durable.
+
+Retirement of saved or discarded backups survives a failed deletion, including
+across tabs, and cleanup retries when storage recovers. Recovered copies are identified by digest so an
+explicit discard preserves another tab's newer backup. Coalescing releases
+superseded payloads as well as avoiding redundant writes. Retirement cancels
+obsolete pending writes across save cycles; browser garbage-collection checks
+bound retained snapshots while storage is stalled. Opening a legacy draft waits
+for a durable backup of current edits and preserves them if that backup fails.
+Discard suspends autosave and lifecycle backups, and retires older copies in
+both storage backends.
+New backups carry a per-writer sequence, so clock changes and equal timestamps
+do not decide which copy can be deleted. Distinct legacy copies with unknown
+ordering remain recoverable and require review when found together. Cleanup
+retains retirement intent until both storage backends confirm deletion, and
+never creates markers for unused slots.
+The backup tests cover large payloads, legacy
+recovery, ordered cleanup, newer draft preservation, pending writes at shutdown,
+and storage failure alongside server saves and conflicts.
+
+`spec/system/document_delivery_order_spec.rb` delivers revision updates out of
+order and verifies that the header, document body, and signed discussion anchors
+all retain the newer revision. It also delivers a delayed content header after
+a visibility change and checks that sharing metadata remains current. Standard
+replacement actions remain readable by tabs opened before deployment. These
+checks protect rendering outside the write lock. Publication also checks child
+comments, reactions, and provenance backfill so a slow render cannot overwrite
+independently updated state. Higher content revisions take precedence over
+header timestamps when application clocks move backwards.
