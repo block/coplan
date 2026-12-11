@@ -22,10 +22,8 @@ module Coplan
     ].freeze
 
     belongs_to :created_by_user, class_name: "Coplan::User"
-    # The person a service account wrote this plan for. Approval evidence
-    # treats them like the author, so they can't approve work they asked
-    # for. Set once at creation (see Configuration#plan_requester_allowed);
-    # self_initiated says nobody asked.
+    # The service account's declaration at creation. Evidence consumers can
+    # compare this identity with the reviewer when checking independence.
     belongs_to :requested_by_user, class_name: "Coplan::User", optional: true
     attr_readonly :requested_by_user_id, :self_initiated
     belongs_to :current_plan_version, class_name: "PlanVersion", optional: true

@@ -598,8 +598,7 @@ module Coplan
 
         # Who a service account wrote the plan for: exactly one of
         # `requested_by` (a username) or `"self_initiated": true`. Only callers
-        # the host allows (Configuration#plan_requester_allowed) may say,
-        # because approval evidence excludes the requester from approvers.
+        # the host allows (Configuration#plan_requester_allowed) may supply these fields.
         def requester_params_for_create
           return {} unless params.key?(:requested_by) || params.key?(:self_initiated)
 
@@ -607,11 +606,11 @@ module Coplan
             return render json: { error: "requested_by and self_initiated are only for service accounts" }, status: :forbidden
           end
 
-          self_initiated = ActiveModel::Type::Boolean.new.cast(params[:self_initiated])
-          if params.key?(:requested_by) == self_initiated.present?
+          if params.key?(:self_initiated)
+            return { self_initiated: true } if params[:self_initiated] == true && !params.key?(:requested_by)
+
             return render json: { error: "send either requested_by or \"self_initiated\": true" }, status: :unprocessable_content
           end
-          return { self_initiated: true } if self_initiated
 
           requester = Coplan::User.find_by(username: params[:requested_by].to_s) if params[:requested_by].present?
           return { requested_by_user: requester } if requester

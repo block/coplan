@@ -53,8 +53,13 @@ RSpec.describe "Plan requester on create", type: :request do
     create_plan(service_headers, requested_by: requester.username, self_initiated: true)
     expect(response).to have_http_status(:unprocessable_content)
 
-    create_plan(service_headers, self_initiated: false)
+    create_plan(service_headers, requested_by: requester.username, self_initiated: false)
     expect(response).to have_http_status(:unprocessable_content)
+
+    [ false, nil, "true", "yes", 1 ].each do |invalid|
+      create_plan(service_headers, self_initiated: invalid)
+      expect(response).to have_http_status(:unprocessable_content)
+    end
   end
 
   it "rejects an unknown username or the author itself" do
@@ -67,8 +72,25 @@ RSpec.describe "Plan requester on create", type: :request do
   end
 
   it "leaves plans created without the fields unattributed" do
+    Coplan.configuration.plan_requester_allowed = nil
     create_plan(person_headers)
+    expect(response).to have_http_status(:created)
     expect(response.parsed_body).to include("requested_by_user" => nil, "self_initiated" => false)
+  end
+
+  it "returns the requester alongside their review decision so consumers can check independence" do
+    create_plan(service_headers, requested_by: requester.username)
+    plan = Coplan::Plan.find(response.parsed_body.fetch("id"))
+    task = Coplan::Reviews::Request.call(plan: plan, reviewer: requester, actor: service)
+    Coplan::Reviews::Respond.call(request: task, actor: requester, revision: 1, generation: task.generation, decision: "approved")
+
+    get review_evidence_api_v1_plan_path(plan), headers: service_headers
+    expect(response).to have_http_status(:ok)
+    evidence = response.parsed_body
+    expect(evidence.fetch("requested_by_user_id")).to eq(requester.id)
+    decision = evidence.fetch("review_requests").sole
+    expect(decision.fetch("reviewer").fetch("id")).to eq(requester.id)
+    expect(decision.fetch("effective_human_decision")).to eq("approved")
   end
 
   it "keeps the requester fixed after creation" do

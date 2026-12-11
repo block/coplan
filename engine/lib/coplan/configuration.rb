@@ -176,10 +176,10 @@ module Coplan
 
     # Lambda deciding whether an API caller may name who a new plan was
     # written for (`requested_by` or `self_initiated` on create). Receives the
-    # Coplan::User behind the request; returns truthy to allow. Approval
-    # evidence excludes the named requester from independent approvers, so
-    # only accounts that never act for themselves (service accounts run by
-    # automation) should get it. When nil (default), nobody can.
+    # Coplan::User behind the token. Allow only accounts trusted to declare
+    # a requester anywhere in this deployment's user directory. A declaration
+    # is reported in review evidence. The host must verify it before applying its
+    # own independence policy. The default (nil) disables these fields.
     #
     # Example:
     #   config.plan_requester_allowed = ->(user) { user.external_id.start_with?("service:") }
