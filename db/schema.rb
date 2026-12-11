@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_170543) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_10_203138) do
   create_table "active_admin_comments", id: { type: :string, limit: 36 }, charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.bigint "author_id"
     t.string "author_type"
@@ -429,11 +429,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_170543) do
     t.integer "current_revision", default: 0, null: false
     t.json "metadata"
     t.string "plan_type_id", limit: 36, null: false
+    t.string "requested_by_user_id", limit: 36
     t.boolean "reset_reviews_on_change", default: true, null: false
     t.string "review_policy_write_id", limit: 36
     t.bigint "review_policy_write_sequence"
     t.bigint "review_sequence", default: 0, null: false
     t.text "search_text", size: :medium
+    t.boolean "self_initiated", default: false, null: false
     t.string "slug", null: false
     t.string "slug_suffix", limit: 8
     t.text "summary"
@@ -450,6 +452,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_170543) do
     t.index [ "created_by_user_id" ], name: "index_coplan_plans_on_created_by_user_id"
     t.index [ "current_plan_version_id" ], name: "fk_rails_c401577583"
     t.index [ "plan_type_id" ], name: "index_coplan_plans_on_plan_type_id"
+    t.index [ "requested_by_user_id" ], name: "index_coplan_plans_on_requested_by_user_id"
     t.index [ "search_text" ], name: "index_coplan_plans_on_search_text", type: :fulltext
     t.index [ "slug", "slug_suffix" ], name: "index_coplan_plans_on_slug_and_suffix"
     t.index [ "updated_at" ], name: "index_coplan_plans_on_updated_at"
@@ -631,6 +634,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_170543) do
   add_foreign_key "coplan_plans", "coplan_plan_types", column: "plan_type_id"
   add_foreign_key "coplan_plans", "coplan_plan_versions", column: "current_plan_version_id"
   add_foreign_key "coplan_plans", "coplan_users", column: "created_by_user_id"
+  add_foreign_key "coplan_plans", "coplan_users", column: "requested_by_user_id"
   add_foreign_key "coplan_references", "coplan_plans", column: "plan_id"
   add_foreign_key "coplan_references", "coplan_plans", column: "target_plan_id"
   add_foreign_key "coplan_review_requests", "coplan_plan_versions", column: "requested_plan_version_id"

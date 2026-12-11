@@ -29,6 +29,9 @@ module Coplan
           {
             schema_version: 1, plan_id: plan.id, review_sequence: plan.review_sequence,
             reset_reviews_on_change: plan.reset_reviews_on_change,
+            # Who the plan was written for, if a service account wrote it.
+            # Hosts resolve and verify the identity; see Plan#requested_by_user.
+            requested_by_user_id: plan.requested_by_user_id, self_initiated: plan.self_initiated,
             approval_scope: SCOPE,
             version: { id: version.id, revision: version.revision,
                        content_sha256: version.content_sha256, content_markdown: version.verified_content! },

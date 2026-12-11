@@ -19,8 +19,10 @@ This guide assumes that you have read the primer at <<%= @base %>/agent-instruct
 | `tags` | An array of tag names. Coplan adds them to the type's `default_tags`. |
 | `references` | An array of resources that the content does not link. See [References](#references). |
 | `visibility` | Send `"draft"` only when your principal asks for a private plan. See [Visibility and archiving](#visibility-and-archiving). |
+| `requested_by` | The Coplan username of the person who asked for this plan, as declared by a host-authorized service account. |
+| `self_initiated` | A host-authorized service account may send the JSON boolean `true` when nobody asked for the plan, such as a scheduled run. |
 
-The response includes `id`, `url`, and `current_revision`.
+Omit both attribution fields for ordinary creation. To declare attribution, send exactly one. Unauthorized callers get `403` for sending either field. An invalid declaration gets `422`. The API accepts these fields only at creation. The response includes `id`, `url`, `current_revision`, `requested_by_user` (ID and name, or null), and `self_initiated`. A null requester with `false` means attribution is unknown.
 
 ## Plan types
 

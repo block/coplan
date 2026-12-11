@@ -14,7 +14,7 @@ module Coplan
             # folder's ancestors, and `url` walks those *and* the library for
             # its handle. Left to the associations that's several queries a
             # plan on a list endpoint agents page through.
-            .includes(:plan_type, :created_by_user, :tags,
+            .includes(:plan_type, :created_by_user, :requested_by_user, :tags,
               placement: [ :library, { folder: { parent: { parent: { parent: :parent } } } } ])
             .visible_to(current_user)
             .order(updated_at: :desc)
@@ -73,9 +73,13 @@ module Coplan
           references = validated_references
           return if performed?
 
+          requester = requester_params_for_create
+          return if performed? # requester_params_for_create rendered an error
+
           plan = nil
           ActiveRecord::Base.transaction do
             plan = Plans::Create.call(
+              **requester,
               title: nil,
               content: params[:content] || "",
               user: current_user,
@@ -497,6 +501,8 @@ module Coplan
             plan_type_name: plan.plan_type&.name,
             created_by: plan.created_by_user&.name,
             created_by_user: user_json(plan.created_by_user),
+            requested_by_user: user_json(plan.requested_by_user),
+            self_initiated: plan.self_initiated,
             created_at: plan.created_at,
             updated_at: plan.updated_at
           }
@@ -588,6 +594,28 @@ module Coplan
             created_at: thread.created_at,
             comments: thread.comments.sort_by(&:created_at).map { |comment| comment_json(comment) }
           }
+        end
+
+        # Who a service account wrote the plan for: exactly one of
+        # `requested_by` (a username) or `"self_initiated": true`. Only callers
+        # the host allows (Configuration#plan_requester_allowed) may supply these fields.
+        def requester_params_for_create
+          return {} unless params.key?(:requested_by) || params.key?(:self_initiated)
+
+          unless Coplan.configuration.plan_requester_allowed&.call(current_user)
+            return render json: { error: "requested_by and self_initiated are only for service accounts" }, status: :forbidden
+          end
+
+          if params.key?(:self_initiated)
+            return { self_initiated: true } if params[:self_initiated] == true && !params.key?(:requested_by)
+
+            return render json: { error: "send either requested_by or \"self_initiated\": true" }, status: :unprocessable_content
+          end
+
+          requester = Coplan::User.find_by(username: params[:requested_by].to_s) if params[:requested_by].present?
+          return { requested_by_user: requester } if requester
+
+          render json: { error: "requested_by must be a Coplan username" }, status: :unprocessable_content
         end
 
         def user_json(user)

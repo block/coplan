@@ -174,6 +174,17 @@ module Coplan
     #   config.default_theme = "classic"
     attr_accessor :default_theme
 
+    # Lambda deciding whether an API caller may name who a new plan was
+    # written for (`requested_by` or `self_initiated` on create). Receives the
+    # Coplan::User behind the token. Allow only accounts trusted to declare
+    # a requester anywhere in this deployment's user directory. A declaration
+    # is reported in review evidence. The host must verify it before applying its
+    # own independence policy. The default (nil) disables these fields.
+    #
+    # Example:
+    #   config.plan_requester_allowed = ->(user) { user.external_id.start_with?("service:") }
+    attr_accessor :plan_requester_allowed
+
 
     def initialize
       @component_catalog = ComponentCatalog.new

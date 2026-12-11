@@ -22,6 +22,10 @@ module Coplan
     ].freeze
 
     belongs_to :created_by_user, class_name: "Coplan::User"
+    # The service account's declaration at creation. Evidence consumers can
+    # compare this identity with the reviewer when checking independence.
+    belongs_to :requested_by_user, class_name: "Coplan::User", optional: true
+    attr_readonly :requested_by_user_id, :self_initiated
     belongs_to :current_plan_version, class_name: "PlanVersion", optional: true
     # Lean handle on the current version for list pages: the preview cache
     # key needs content_sha256, nothing else — preloading the full row drags
@@ -72,6 +76,7 @@ module Coplan
     validates :reset_reviews_on_change, inclusion: { in: [ true, false ] }
     validates :visibility, presence: true, inclusion: { in: VISIBILITIES }
     validate :attachments_within_limits
+    validate :requester_or_self_initiated
 
     scope :with_tag, ->(name) { joins(:tags).where(coplan_tags: { name: name }) }
 
@@ -378,6 +383,11 @@ module Coplan
 
     def assign_url_slug
       Plans::AssignSlug.call(plan: self)
+    end
+
+    def requester_or_self_initiated
+      errors.add(:self_initiated, "can't be set with a requester") if self_initiated && requested_by_user_id
+      errors.add(:requested_by_user, "can't be the author") if requested_by_user_id && requested_by_user_id == created_by_user_id
     end
 
     # Backstop validation for attachment size/type. The primary check lives in
