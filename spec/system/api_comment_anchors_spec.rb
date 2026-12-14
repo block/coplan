@@ -217,6 +217,14 @@ RSpec.describe "API comment anchors", type: :system do
     JS
     expect(page).to have_no_css("#plan-general-comments .document-comment")
     expect(find(popover).evaluate_script("[this.style.top, this.style.left]")).to eq(position)
+
+    original_size = page.current_window.size
+    page.current_window.resize_to(740, 800)
+    expect(page).to have_css(popover) { |dialog| dialog.evaluate_script("this.getBoundingClientRect().right <= innerWidth - 15") }
+    page.current_window.resize_to(600, 800)
+    expect(page).to have_css("#{popover}.thread-popover--sheet")
+  ensure
+    page.current_window.resize_to(*original_size) if original_size
   end
 
   it "shows the fallback when a previously placed anchor disappears" do

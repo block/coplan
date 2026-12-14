@@ -699,7 +699,7 @@ export default class extends Controller {
   }
 
   _positionPopoverAtMark(popover, mark) {
-    if (!mark?.isConnected || mark.closest(".document-comment[hidden]")) return
+    if (!mark?.isConnected) return
     if (popover.dataset.positioned === "true") return
     // Small screens: thread popovers become a fixed bottom sheet instead
     // of floating beside the mark (where they'd overflow the viewport).
@@ -712,22 +712,23 @@ export default class extends Controller {
     popover.classList.remove("thread-popover--sheet")
 
     const minimumTop = commentWindowTop(popover)
-    const markRect = mark.getBoundingClientRect()
     const popoverRect = popover.getBoundingClientRect()
     const viewportWidth = window.innerWidth
     const viewportHeight = window.innerHeight
+    // Filtering can hide the trigger while the reader is still replying.
+    const markRect = mark.closest(".document-comment[hidden]") ? null : mark.getBoundingClientRect()
 
-    let top = markRect.top
-    let left = markRect.right + 12
+    let top = markRect?.top ?? popoverRect.top
+    let left = markRect ? markRect.right + 12 : popoverRect.left
 
-    if (left + popoverRect.width > viewportWidth - 16) {
+    if (markRect && left + popoverRect.width > viewportWidth - 16) {
       left = markRect.left - popoverRect.width - 12
     }
     if (top + popoverRect.height > viewportHeight - 16) {
       top = viewportHeight - popoverRect.height - 16
     }
     if (top < minimumTop) top = minimumTop
-    if (left < 16) left = 16
+    left = Math.max(16, Math.min(left, viewportWidth - popoverRect.width - 16))
 
     popover.style.top = `${top}px`
     popover.style.left = `${left}px`
