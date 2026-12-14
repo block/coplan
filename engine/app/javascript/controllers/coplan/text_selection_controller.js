@@ -631,11 +631,11 @@ export default class extends Controller {
     // Margin cards survive re-highlighting; keep the window beside its card.
     if (this._activeMark?.isConnected && this._activeMark.closest(".comment-margin")) return
 
-    const listRow = this.element.querySelector(`.detached-comments .document-comment[data-thread-id="${threadId}"]`)
+    const listRow = this.element.querySelector(`.detached-comments .document-comment[data-thread-id="${threadId}"]:not([hidden])`)
     const previousRow = this._activeMark?.closest(".document-comment")
     // A resolved discussion can have an inline mark and a visible Comments row.
     // Keep the anchor the reader clicked when new highlights arrive.
-    if (previousRow && listRow && !listRow.hidden) {
+    if (previousRow && listRow) {
       const anchor = this._activeMark.matches(".document-comment__open")
         ? listRow.querySelector(".document-comment__open") || listRow
         : listRow
@@ -699,7 +699,7 @@ export default class extends Controller {
   }
 
   _positionPopoverAtMark(popover, mark) {
-    if (!mark?.isConnected) return
+    if (!mark?.isConnected || mark.closest(".document-comment[hidden]")) return
     if (popover.dataset.positioned === "true") return
     // Small screens: thread popovers become a fixed bottom sheet instead
     // of floating beside the mark (where they'd overflow the viewport).

@@ -199,6 +199,26 @@ RSpec.describe "API comment anchors", type: :system do
     end
   end
 
+  it "keeps an open plan discussion in place when its row is filtered out" do
+    thread = post_comment(nil, "Whole-plan feedback")
+    visit plan_page_path(plan)
+    find("#plan-general-comments summary").click
+    within("#plan-general-comments") { find_button("Open discussion", enable_aria_label: true).click }
+    popover = "#comment_thread_#{thread.id}_popover:popover-open"
+    expect(page).to have_css(popover)
+    position = find(popover).evaluate_script("[this.style.top, this.style.left]")
+
+    # A keyboard filter change need not cause native light dismissal.
+    page.execute_script(<<~JS)
+      const filter = document.getElementById("document-comment-filter")
+      filter.value = "resolved"
+      filter.dispatchEvent(new Event("change", { bubbles: true }))
+      window.dispatchEvent(new Event("resize"))
+    JS
+    expect(page).to have_no_css("#plan-general-comments .document-comment")
+    expect(find(popover).evaluate_script("[this.style.top, this.style.left]")).to eq(position)
+  end
+
   it "shows the fallback when a previously placed anchor disappears" do
     thread = post_comment("Read the `response.deadline` field.", "Inline code feedback")
     visit plan_page_path(plan)
