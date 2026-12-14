@@ -218,6 +218,12 @@ RSpec.describe "API comment anchors", type: :system do
     expect(page).to have_no_css("#plan-general-comments .document-comment")
     expect(find(popover).evaluate_script("[this.style.top, this.style.left]")).to eq(position)
 
+    page.execute_script(<<~JS)
+      const list = document.getElementById("plan-general-comment-list").cloneNode(true)
+      list.dataset.refreshed = "true"
+      window.Turbo.renderStreamMessage(`<turbo-stream action="replace" target="plan-general-comment-list"><template>${list.outerHTML}</template></turbo-stream>`)
+    JS
+    expect(page).to have_css("#plan-general-comment-list[data-refreshed='true']")
     original_size = page.current_window.size
     page.current_window.resize_to(740, 800)
     expect(page).to have_css(popover) { |dialog| dialog.evaluate_script("this.getBoundingClientRect().right <= innerWidth - 15") }

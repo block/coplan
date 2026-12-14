@@ -699,7 +699,6 @@ export default class extends Controller {
   }
 
   _positionPopoverAtMark(popover, mark) {
-    if (!mark?.isConnected) return
     if (popover.dataset.positioned === "true") return
     // Small screens: thread popovers become a fixed bottom sheet instead
     // of floating beside the mark (where they'd overflow the viewport).
@@ -715,8 +714,8 @@ export default class extends Controller {
     const popoverRect = popover.getBoundingClientRect()
     const viewportWidth = window.innerWidth
     const viewportHeight = window.innerHeight
-    // Filtering can hide the trigger while the reader is still replying.
-    const markRect = mark.closest(".document-comment[hidden]") ? null : mark.getBoundingClientRect()
+    // Filtering or replacing the list can leave an open reply without a visible trigger.
+    const markRect = mark?.isConnected && !mark.closest(".document-comment[hidden]") ? mark.getBoundingClientRect() : null
 
     let top = markRect?.top ?? popoverRect.top
     let left = markRect ? markRect.right + 12 : popoverRect.left
