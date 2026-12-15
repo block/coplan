@@ -46,6 +46,15 @@ and cover CRLF, combining characters, emoji, entities, authored HTML, code and
 footnotes. Keep these correctness checks alongside performance work. Matching
 plain text alone does not prove comment anchors still work.
 
+The suite also builds and signs comment targets (`Plans::SourceTargets`) for
+every cell of a table with 2,000 and 8,000 rows, ASCII and with one accented
+character. It uses the same samples and the same scaling and Unicode CPU budgets
+as extraction. Each case must produce a target per cell, and the target ranges,
+labels and text must match between ASCII and Unicode. One accented character
+once made each cell's character slice scan the document from the start: a
+458 KB production plan with ~11k table cells spent over a second there. The
+source target specs also guard against character-indexing a Unicode source.
+
 ## What the report does not guarantee
 
 Uncached `render_plan_document` timings are recorded for ASCII and Unicode at

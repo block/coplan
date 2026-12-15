@@ -105,6 +105,51 @@ RSpec.describe Coplan::Plans::SourceTargets do
     expect(described_class.resolve(token, "prefix\n#{content}")).to be_nil
     expect(described_class.resolve(token + "x", content)).to be_nil
   end
+
+  describe "non-ASCII source" do
+    let(:content) do
+      ("| Café | 同 | |\n|---|---|---|\n| naïve 🌱 | ||\n\n" +
+        "```mermaid\nflowchart LR\n A[🌱 同] -->|café| B[終] --> C\n```\n\nÜnïcode paragraph.\n\n") * 20
+    end
+
+    def all_targets(content)
+      doc = mapped(content)
+      targets = doc.css("[data-source-target]").map { |node| JSON.parse(node["data-source-target"]) }
+      doc.css("[data-source-targets]").each do |node|
+        map = JSON.parse(node["data-source-targets"])
+        targets.concat(map["nodes"].values + map["edges"] + [ map["diagram"] ])
+      end
+      targets
+    end
+
+    it "gets the same targets as the same source spelled in ASCII" do
+      ascii = content.each_char.map { |char| char.ascii_only? ? char : "x" }.join
+      targets = all_targets(content)
+      ascii_targets = all_targets(ascii)
+
+      expect(targets.size).to eq(ascii_targets.size)
+      expect(targets.count { |t| t["kind"] == "mermaid_node" }).to eq(60)
+      expect(targets.map { |t| t.values_at("kind", "start", "end", "label") }).to eq(ascii_targets.map { |t| t.values_at("kind", "start", "end", "label") })
+      targets.each do |target|
+        expect(target["text"]).to eq(content[target["start"]...target["end"]])
+        expect(described_class.resolve(target["token"], content)).to include("start" => target["start"], "end" => target["end"])
+      end
+      expect(described_class.new(content).ranges).to eq(described_class.new(ascii).ranges)
+    end
+
+    # A character index into a string with any non-ASCII character makes Ruby
+    # scan from the start of the string. Done once per table cell, that made
+    # annotating a large plan take seconds in production.
+    it "never indexes the source by character" do
+      html = Commonmarker.to_html(content, options: { render: { sourcepos: true } }, plugins: { syntax_highlighter: nil })
+      allow(content).to receive(:[]).and_call_original
+
+      doc = described_class.new(content).annotate(Nokogiri::HTML.fragment(html))
+
+      expect(doc.css("[data-source-target]")).not_to be_empty
+      expect(content).not_to have_received(:[])
+    end
+  end
 end
 
 RSpec.describe Coplan::Plans::SourceTargets, "untrusted HTML" do

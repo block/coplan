@@ -67,10 +67,10 @@ module Coplan
           s, e = range
           # Commonmarker reports an empty span for `||`. Include its closing
           # pipe so filling/deleting this cell conflicts with the anchor.
-          if @content[s...e].to_s.strip.empty?
+          if source_slice(s, e).to_s.strip.empty?
             # Both pipes fence the empty cell: inserting content between
             # them must invalidate the thread, not move it onto a neighbor.
-            next unless @content[s - 1] == "|" && @content[e] == "|"
+            next unless source_char(s - 1) == "|" && source_char(e) == "|"
             s -= 1
             e += 1
           end
@@ -94,7 +94,7 @@ module Coplan
           offset = @offsets[line]
           # Nested/indented fences can have prefixes stripped by Commonmark.
           # Only map a source that is byte-for-byte the fenced body.
-          next unless source && offset && @content[offset, source.length] == source
+          next unless source && offset && source_slice(offset, offset + source.length) == source
 
           targets = flowchart_targets(source, offset) || { nodes: {}, edges: [] }
           targets[:diagram] = target("mermaid_diagram", *range, "Entire diagram")
@@ -142,7 +142,48 @@ module Coplan
 
       def target(kind, s, e, label)
         data = { "digest" => @digest, "kind" => kind, "start" => s, "end" => e, "label" => label }
-        data.merge("text" => kind == "component" ? COMPONENT_ANCHOR : @content[s...e], "token" => self.class.verifier.generate(data, purpose: "comment"))
+        data.merge("text" => kind == "component" ? COMPONENT_ANCHOR : source_slice(s, e), "token" => self.class.verifier.generate(data, purpose: "comment"))
+      end
+
+      # `@content[s...e]`, without the scan from the start of the string that
+      # Ruby needs to find a character index once a string holds a single
+      # non-ASCII character. Called once per table cell, that scan made
+      # annotating a large table quadratic in document size.
+      def source_slice(s, e)
+        bytes = char_bytes
+        return @content[s...e] unless bytes
+
+        length = bytes.length - 1
+        s += length if s.negative?
+        e += length if e.negative?
+        return if s.negative? || s > length
+
+        e = e.clamp(s, length)
+        @content.byteslice(bytes[s], bytes[e] - bytes[s])
+      end
+
+      # `@content[index]`, see source_slice.
+      def source_char(index)
+        bytes = char_bytes
+        return @content[index] unless bytes
+
+        index += bytes.length - 1 if index.negative?
+        return unless index >= 0 && index < bytes.length - 1
+
+        @content.byteslice(bytes[index], bytes[index + 1] - bytes[index])
+      end
+
+      # Byte offset of each character, plus the total, for non-ASCII content.
+      def char_bytes
+        return @char_bytes if defined?(@char_bytes)
+
+        @char_bytes = if @content.ascii_only?
+          nil
+        else
+          offset = 0
+          bytes = @content.each_char.map { |char| offset.tap { offset += char.bytesize } }
+          bytes << offset
+        end
       end
 
       # Deliberately bounded grammar. If any statement is not understood,
@@ -197,7 +238,7 @@ module Coplan
       end
 
       def read_node(scanner, source, offset, nodes, declarations)
-        start = offset + source.byteslice(0, scanner.pos).length
+        start = offset + scanner.charpos
         id = scanner.scan(NODE)
         return unless id
         # New shapes use the same stable node ID as classic flowcharts.
@@ -217,7 +258,7 @@ module Coplan
           declarations[id] += 1
         end
         declarations[id] += 1 if attributes
-        finish = offset + source.byteslice(0, scanner.pos).length
+        finish = offset + scanner.charpos
         nodes[id] = target("mermaid_node", start, finish, "Node #{id}").merge("id" => id) if shape || attributes || !nodes.key?(id)
         scanner.scan(/:::[A-Za-z_][A-Za-z0-9_-]*/)
         { id: id, start: start, end: finish }
