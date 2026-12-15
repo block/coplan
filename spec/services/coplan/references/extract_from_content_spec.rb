@@ -236,6 +236,14 @@ RSpec.describe Coplan::References::ExtractFromContent do
         expect(plan.references.reload.map(&:attributes)).to match_array(before)
       end
 
+      it "creates references with distinct timestamps in document order" do
+        urls = Array.new(5) { |index| "https://example.com/#{index}" }
+        extract(urls.map { |url| "See #{url}" }.join("\n\n"))
+
+        expect(plan.references.order(created_at: :desc).pluck(:url)).to eq(urls.reverse)
+        expect(plan.references.distinct.count(:created_at)).to eq(5)
+      end
+
       it "keeps a reference's title when a later mention has none" do
         extract("[Alpha](https://example.com/a)")
         extract("See https://example.com/a")

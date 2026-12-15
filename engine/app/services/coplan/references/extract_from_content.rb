@@ -56,7 +56,11 @@ module Coplan
           }
 
           if ref.nil?
-            created << attributes.merge(id: id, plan_id: @plan.id, url: url, created_at: now, updated_at: now)
+            # Lists order references by created_at with no tiebreak, so new
+            # rows keep distinct timestamps in document order, as one save
+            # per row gave them.
+            created_at = now + Rational(created.size, 1_000_000)
+            created << attributes.merge(id: id, plan_id: @plan.id, url: url, created_at: created_at, updated_at: created_at)
           elsif attributes.any? { |name, value| ref[name] != value }
             changed[ref] = attributes.merge(updated_at: now)
           end
