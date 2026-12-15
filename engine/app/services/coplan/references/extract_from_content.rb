@@ -16,15 +16,6 @@ module Coplan
 
         found_urls = extract_urls(content)
         existing = Reference.where(plan_id: @plan.id).to_a
-        by_url = existing.index_by(&:url)
-        extracted, explicit = existing.partition { |ref| ref.source == "extracted" }
-        removed, kept = extracted.partition { |ref| !found_urls.key?(ref.url) }
-
-        # Release changed keys before assigning new ones, so label swaps do not
-        # collide with another reference's obsolete key. Explicit keys stay put.
-        released, holding = kept.partition { |ref| ref.key && ref.key != found_urls.dig(ref.url, :key) }
-        keys = (explicit + holding).filter_map { |ref| [ ref.key, ref.id ] if ref.key }.to_h
-
         # Once per distinct URL, not once per mention, and as one batch: a
         # document's links share the handle, folder and plan lookups, and
         # only a stale readable address walks the alias table on its own.
@@ -33,6 +24,44 @@ module Coplan
         # ask. A readable address is recognized here by resolving, which is
         # the stronger test anyway.
         links = Reference.resolve_links(found_urls.keys, excluding: @plan.id)
+
+        return if changes_for(existing, found_urls, links).values.all?(&:empty?)
+
+        attempts = 0
+        begin
+          # URL resolution can take time. Re-read ownership under row locks
+          # before writing so a manual edit made meanwhile always wins.
+          Reference.transaction(requires_new: true) do
+            current = Reference.where(plan_id: @plan.id).order(:id).lock.to_a
+            changes = changes_for(current, found_urls, links)
+            Reference.where(id: changes[:removed]).delete_all if changes[:removed].any?
+            Reference.where(id: changes[:released]).update_all(key: nil) if changes[:released].any?
+            Reference.insert_all!(changes[:created]) if changes[:created].any?
+            changes[:changed].each { |ref, attributes| ref.update_columns(attributes) }
+          end
+        rescue ActiveRecord::RecordNotUnique, ActiveRecord::Deadlocked => error
+          # New rows cannot be locked before they exist. Roll back this batch
+          # and rebuild from current rows after a competing insert wins.
+          # MySQL deadlocks invalidate enclosing transactions too; their owner
+          # must retry the whole transaction, not only this savepoint.
+          raise if error.is_a?(ActiveRecord::Deadlocked) && Reference.connection.transaction_open?
+          attempts += 1
+          retry if attempts < 3
+          raise
+        end
+      end
+
+      private
+
+      def changes_for(existing, found_urls, links)
+        by_url = existing.index_by(&:url)
+        extracted, explicit = existing.partition { |ref| ref.source == "extracted" }
+        removed, kept = extracted.partition { |ref| !found_urls.key?(ref.url) }
+
+        # Release changed keys before assigning new ones, so label swaps do not
+        # collide with another reference's obsolete key. Explicit keys stay put.
+        released, holding = kept.partition { |ref| ref.key && ref.key != found_urls.dig(ref.url, :key) }
+        keys = (explicit + holding).filter_map { |ref| [ ref.key, ref.id ] if ref.key }.to_h
 
         now = Time.current
         created = []
@@ -66,19 +95,8 @@ module Coplan
           end
         end
 
-        return if removed.empty? && released.empty? && created.empty? && changed.empty?
-
-        # Write only the differences. The unique url and key indexes stay the
-        # backstop against a concurrent extraction of the same plan.
-        Reference.transaction do
-          Reference.where(id: removed.map(&:id)).delete_all if removed.any?
-          Reference.where(id: released.map(&:id)).update_all(key: nil) if released.any?
-          Reference.insert_all!(created) if created.any?
-          changed.each { |ref, attributes| ref.update_columns(attributes) }
-        end
+        { removed: removed.map(&:id), released: released.map(&:id), created: created, changed: changed }
       end
-
-      private
 
       def remove_all_extracted
         @plan.references.extracted.delete_all

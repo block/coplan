@@ -196,6 +196,72 @@ RSpec.describe Coplan::References::ExtractFromContent do
       expect(plan.references.first.url).to eq(url)
     end
 
+    describe "concurrent manual references" do
+      %w[kept removed released].each do |case_name|
+        it "preserves a #{case_name} reference promoted during URL resolution" do
+          reference = create(:reference, plan: plan, source: "extracted", key: "old", title: "Old", url: "https://example.com/one")
+          content = case case_name
+          when "kept" then '[old]: https://example.com/one "Automatic"'
+          when "removed" then "See https://example.com/two"
+          when "released" then '[new]: https://example.com/one "Automatic"'
+          end
+          allow(Coplan::Reference).to receive(:resolve_links).and_wrap_original do |method, *args, **kwargs|
+            Coplan::Reference.find(reference.id).update!(source: "explicit", key: "manual", title: "Manual")
+            method.call(*args, **kwargs)
+          end
+
+          described_class.call(plan: plan, content: content)
+
+          expect(reference.reload).to have_attributes(source: "explicit", key: "manual", title: "Manual")
+        end
+      end
+
+      it "preserves a manual reference created for a URL during resolution" do
+        plan
+        allow(Coplan::Reference).to receive(:resolve_links).and_wrap_original do |method, *args, **kwargs|
+          create(:reference, plan: plan, source: "explicit", title: "Manual", url: "https://example.com/new")
+          method.call(*args, **kwargs)
+        end
+
+        described_class.call(plan: plan, content: "[Automatic](https://example.com/new)")
+
+        expect(plan.references.reload.sole).to have_attributes(source: "explicit", title: "Manual")
+      end
+
+      it "leaves a newly claimed manual key with its owner" do
+        plan
+        allow(Coplan::Reference).to receive(:resolve_links).and_wrap_original do |method, *args, **kwargs|
+          create(:reference, plan: plan, source: "explicit", key: "shared", url: "https://example.com/manual")
+          method.call(*args, **kwargs)
+        end
+
+        described_class.call(plan: plan, content: "[shared]: https://example.com/extracted")
+
+        expect(plan.references.find_by!(url: "https://example.com/manual")).to have_attributes(source: "explicit", key: "shared")
+        expect(plan.references.find_by!(url: "https://example.com/extracted").key).to be_nil
+      end
+    end
+
+    it "retries a duplicate insert in a savepoint without losing surrounding writes" do
+      plan
+      attempts = 0
+      allow(Coplan::Reference).to receive(:insert_all!).and_wrap_original do |method, rows|
+        attempts += 1
+        # Execute a real unique-index violation so PostgreSQL's aborted
+        # transaction state must be cleared before retrying.
+        method.call(attempts == 1 ? rows + [ rows.first ] : rows)
+      end
+
+      Coplan::Reference.transaction do
+        manual = create(:reference, plan: plan, source: "explicit", title: "Manual", url: "https://example.com/manual")
+        described_class.call(plan: plan, content: "[One](https://example.com/one) [Two](https://example.com/two)")
+        expect(manual.reload.title).to eq("Manual")
+      end
+
+      expect(attempts).to eq(2)
+      expect(plan.references.reload.pluck(:url)).to match_array(%w[https://example.com/manual https://example.com/one https://example.com/two])
+    end
+
     describe "writing only what changed" do
       def statements
         sql = []
