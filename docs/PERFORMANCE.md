@@ -53,10 +53,12 @@ two sizes. They are explicitly diagnostic: the existing source-position CSS
 selector has a separate scaling cost. Fix and establish a passing rendering
 budget before making this a gate; do not increase thresholds to hide it.
 
-History also recomputes diffs for imported revisions without stored diffs.
-That needs its own representative workload and budget. This extractor suite
-does not certify History, SQL, concurrent requests, proxy queues or browser
-responsiveness.
+History and the versions API list versions without their bodies; each
+version's line counts are stored when it is saved. Request specs guard that
+query shape. Versions saved before counts existed are counted once, on their
+plan's first History view, and an imported revision without a stored diff
+still diffs two full documents then. This extractor suite does not certify
+History, SQL, concurrent requests, proxy queues or browser responsiveness.
 
 For the multi-million-character case, run `bin/performance --large`. The report
 includes Linux process peak RSS when available. It includes Rails boot, all

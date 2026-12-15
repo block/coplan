@@ -44,24 +44,64 @@ RSpec.describe Coplan::PlanVersion, type: :model do
   end
 
   describe "#history_line_changes" do
-    it "counts each line in the initial snapshot as an addition" do
-      version = build(:plan_version, revision: 1, content_markdown: "# Plan\n\nFirst draft")
+    let(:plan) { create(:plan) }
 
-      expect(version.history_line_changes).to eq([ 3, 0 ])
+    def add_version(revision, content, diff: nil)
+      create(:plan_version, plan: plan, revision: revision, content_markdown: content, diff_unified: diff)
     end
 
-    it "counts additions and removals in the stored text diff" do
-      version = build(:plan_version, revision: 2, diff_unified: " unchanged\n-old\n+new\n+another\n")
+    it "stores each line in the initial snapshot as an addition" do
+      expect(plan.current_plan_version.content_markdown.lines.size).to eq(3)
+      expect(plan.current_plan_version.reload.history_line_changes).to eq([ 3, 0 ])
+    end
 
-      expect(version.history_line_changes).to eq([ 2, 1 ])
+    it "stores additions and removals in the stored text diff" do
+      version = add_version(2, "# Plan\n\nnew\nanother\n", diff: " unchanged\n-old\n+new\n+another\n")
+
+      expect(version.reload.history_line_changes).to eq([ 2, 1 ])
     end
 
     it "compares imported snapshots without a stored diff" do
-      previous = build(:plan_version, revision: 1, content_markdown: "# Plan\n\nBefore\n")
-      version = build(:plan_version, revision: 2, content_markdown: "# Plan\n\nAfter\n")
-      [ previous, version ].each(&:valid?)
+      set_version_fixture(plan.current_plan_version, content_markdown: "# Plan\n\nBefore\n")
+      version = add_version(2, "# Plan\n\nAfter\n")
 
-      expect(version.history_line_changes(previous_version: previous)).to eq([ 1, 1 ])
+      expect(version.reload.history_line_changes).to eq([ 1, 1 ])
+    end
+
+    it "records no change for a version identical to the previous revision" do
+      version = add_version(2, plan.current_content)
+
+      expect(version.reload.history_line_changes).to eq([ 0, 0 ])
+    end
+
+    it "has no counts when the previous revision is missing" do
+      version = add_version(3, "# Plan\n\nAfter a gap\n")
+
+      expect(version.reload.history_line_changes).to be_nil
+    end
+  end
+
+  describe ".fill_line_counts" do
+    let(:plan) { create(:plan) }
+
+    it "counts versions saved before counts were stored, once, as creation would have" do
+      create(:plan_version, plan: plan, revision: 2, content_markdown: "A\nB\n", diff_unified: " A\n+B\n")
+      create(:plan_version, plan: plan, revision: 3, content_markdown: "A\nC\nD\n")
+      create(:plan_version, plan: plan, revision: 4, content_markdown: "A\nC\nD\n")
+      expected = [ [ 3, 0 ], [ 1, 0 ], [ 2, 1 ], [ 0, 0 ] ]
+      expect(plan.plan_versions.map(&:history_line_changes)).to eq(expected)
+      described_class.where(plan_id: plan.id).update_all(lines_added: nil, lines_removed: nil)
+
+      listed = plan.plan_versions.for_list.to_a
+      described_class.fill_line_counts(listed)
+
+      expect(listed.map(&:history_line_changes)).to eq(expected)
+      expect(plan.plan_versions.reload.map(&:history_line_changes)).to eq(expected)
+      queries = []
+      subscriber = ActiveSupport::Notifications.subscribe("sql.active_record") { |*, payload| queries << payload[:sql] }
+      described_class.fill_line_counts(plan.plan_versions.for_list.to_a.tap { queries.clear })
+      ActiveSupport::Notifications.unsubscribe(subscriber)
+      expect(queries).to be_empty
     end
   end
 end

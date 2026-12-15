@@ -1,5 +1,5 @@
 <% selected = @first_version && @version && version.revision.between?(@first_version.revision, @version.revision) %>
-<% line_changes = version.history_line_changes(previous_version: previous_version) %>
+<% line_changes = version.history_line_changes %>
 <div class="history-split__item<%= ' history-split__item--active' if selected %>"
      data-coplan--history-target="item" data-revision="<%= version.revision %>">
   <%= link_to plan_version_browse_path(plan, version),

@@ -176,4 +176,40 @@ RSpec.describe "Plan versions", type: :request do
       end
     end
   end
+
+  describe "History line counts" do
+    let(:expected) { { "4" => [ "+0", "−0" ], "3" => [ "+2", "−1" ], "2" => [ "+1", "−0" ], "1" => [ "+3", "−0" ] } }
+
+    before do
+      create(:plan_version, plan: plan, revision: 2, content_markdown: "# Plan\n\nB\n", diff_unified: " # Plan\n+B\n")
+      # Imported snapshots have no stored diff; the last is unchanged.
+      create(:plan_version, plan: plan, revision: 3, content_markdown: "# Plan\n\nC\nD\n")
+      v4 = create(:plan_version, plan: plan, revision: 4, content_markdown: "# Plan\n\nC\nD\n")
+      plan.update!(current_plan_version: v4, current_revision: 4)
+    end
+
+    def history_stats
+      get plan_history_page_path(plan)
+      expect(response).to have_http_status(:ok)
+      Nokogiri::HTML(response.body).css(".history-split__item[data-revision]").to_h do |row|
+        [ row["data-revision"], [ row.at_css(".history-split__added").text, row.at_css(".history-split__removed").text ] ]
+      end
+    end
+
+    it "shows lines added and removed for the first, edited, imported and unchanged versions" do
+      expect(history_stats).to eq(expected)
+    end
+
+    it "counts versions saved before line counts were stored, then keeps the counts" do
+      Coplan::PlanVersion.where(plan_id: plan.id).update_all(lines_added: nil, lines_removed: nil)
+
+      expect(history_stats).to eq(expected)
+      expect(plan.plan_versions.reload.map(&:history_line_changes)).to all(be_present)
+    end
+
+    it "reads bodies only for the compared versions, not for every listed version" do
+      expect(multi_row_version_body_reads { get plan_history_page_path(plan) }).to be_empty
+      expect(response).to have_http_status(:ok)
+    end
+  end
 end

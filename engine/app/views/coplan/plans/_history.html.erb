@@ -1,5 +1,4 @@
-<% versions = history_items.select { |item| item.history_kind == :version }.index_by(&:revision) %>
-<% revisions = versions.keys.sort.reverse %>
+<% revisions = history_items.select { |item| item.history_kind == :version }.map(&:revision).sort.reverse %>
 <% revision_options = revisions.map { |revision| ["v#{revision}", revision] } %>
 <% base_revision = @previous_version&.revision || 0 %>
 <div id="plan-history" data-controller="coplan--history"
@@ -10,7 +9,7 @@
       <% history_items.each do |item| %>
         <% case item.history_kind %>
         <% when :version %>
-          <%= render "coplan/plans/version_item", version: item, plan: plan, previous_version: versions[item.revision - 1] %>
+          <%= render "coplan/plans/version_item", version: item, plan: plan %>
         <% when :event %>
           <%= render partial: "coplan/plans/event_item", locals: { event: item, plan: plan } %>
         <% end %>

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_170543) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_15_134304) do
   create_table "active_admin_comments", id: { type: :string, limit: 36 }, charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.bigint "author_id"
     t.string "author_type"
@@ -396,6 +396,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_170543) do
     t.string "content_sha256", null: false
     t.timestamp "created_at", null: false
     t.text "diff_unified", size: :medium
+    t.integer "lines_added"
+    t.integer "lines_removed"
     t.json "operations_json"
     t.string "plan_id", limit: 36, null: false
     t.text "prompt_excerpt"

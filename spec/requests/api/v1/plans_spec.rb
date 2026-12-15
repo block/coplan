@@ -653,6 +653,16 @@ RSpec.describe "Api::V1::Plans", type: :request do
     expect(versions.any? { |v| v["revision"] == 1 }).to be true
   end
 
+  it "versions lists metadata without reading stored bodies" do
+    create(:plan_version, plan: plan, revision: 2, content_markdown: "# Acme Roadmap\n\nNext\n", diff_unified: "+Next\n")
+
+    reads = multi_row_version_body_reads { get versions_api_v1_plan_path(plan), headers: headers }
+
+    expect(response).to have_http_status(:success)
+    expect(reads).to be_empty
+    expect(JSON.parse(response.body).map(&:keys)).to all(eq(%w[id revision content_sha256 actor_type change_summary created_at]))
+  end
+
   it "comments returns thread list with anchor_text" do
     thread = create(:comment_thread, :with_anchor, plan: plan,
       plan_version: plan.current_plan_version, created_by_user: alice)
