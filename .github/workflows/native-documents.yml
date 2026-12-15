@@ -21,14 +21,14 @@ jobs:
       RAILS_ENV: test
       DATABASE_URL: mysql2://root:root@127.0.0.1:3306/coplan_native_test
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@v4.4.0
         with:
           persist-credentials: false
       - name: Install Rust
         run: |
           script/install-rust
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+      - uses: ruby/setup-ruby@v1.349.0
         with:
           ruby-version: .ruby-version
           bundler-cache: true
@@ -49,7 +49,7 @@ jobs:
         run: bin/performance --backend native
       - name: Preserve evidence
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@v4.6.2
         with:
           name: native-document-results
           path: |
@@ -66,10 +66,10 @@ jobs:
         os: [ubuntu-24.04, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@v4.4.0
         with:
           persist-credentials: false
-      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+      - uses: ruby/setup-ruby@v1.349.0
         with:
           ruby-version: .ruby-version
       - name: Set Rust version
@@ -87,7 +87,7 @@ jobs:
       - name: Test engine installation and Git engine bumps
         timeout-minutes: 15
         run: bundle exec ruby script/check-native-install
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@v4.6.2
         with:
           name: native-gems-${{ matrix.os }}
           path: tmp/native-install/coplan-engine.gem
@@ -96,7 +96,7 @@ jobs:
   production-image:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@v4.4.0
         with:
           persist-credentials: false
       - name: Build and check production image
