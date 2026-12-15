@@ -30,19 +30,92 @@ RSpec.describe Coplan::Plans::ReplaceContent do
   describe "broadcasts" do
     let(:new_content) { initial_content.sub("unit tests", "integration tests") }
 
+    def replace(**overrides)
+      described_class.call(plan: plan, new_content: new_content, base_revision: 1,
+        actor_type: "local_agent", actor_id: user.id, **overrides)
+    end
+
     it "broadcasts the new content body so other tabs live-update" do
       expect(Coplan::Broadcaster).to receive(:replace_plan_content)
         .with(plan, changed_sections: kind_of(Coplan::Plans::ChangedSections::Result)).and_call_original
       allow(Turbo::StreamsChannel).to receive(:broadcast_stream_to)
       allow(Turbo::StreamsChannel).to receive(:broadcast_replace_to)
 
-      described_class.call(
-        plan: plan,
-        new_content: new_content,
-        base_revision: 1,
-        actor_type: "local_agent",
-        actor_id: user.id
-      )
+      replace
+    end
+
+    it "renders the header and body only after the transaction commits" do
+      allow(Coplan::Broadcaster).to receive(:replace_plan_content)
+      allow(Turbo::StreamsChannel).to receive(:broadcast_replace_to)
+
+      Coplan::Plan.transaction do
+        replace
+        expect(Coplan::Broadcaster).not_to have_received(:replace_plan_content)
+        expect(Turbo::StreamsChannel).not_to have_received(:broadcast_replace_to).with(plan, hash_including(target: "plan-header"))
+      end
+
+      expect(Coplan::Broadcaster).to have_received(:replace_plan_content).once
+      expect(Turbo::StreamsChannel).to have_received(:broadcast_replace_to).with(plan, hash_including(target: "plan-header")).once
+    end
+
+    it "broadcasts nothing when the write rolls back after the broadcast was queued" do
+      allow(Coplan::AgentEvents::Publish).to receive(:call).and_raise("inbox down")
+      allow(Coplan::Broadcaster).to receive(:replace_plan_content)
+      allow(Coplan::Broadcaster).to receive(:replace_to)
+
+      expect { replace }.to raise_error(RuntimeError, "inbox down")
+
+      expect(plan.reload.current_revision).to eq(1)
+      expect(Coplan::Broadcaster).not_to have_received(:replace_plan_content)
+      expect(Coplan::Broadcaster).not_to have_received(:replace_to)
+    end
+
+    it "broadcasts nothing when an enclosing transaction rolls back" do
+      allow(Coplan::Broadcaster).to receive(:replace_plan_content)
+      allow(Coplan::Broadcaster).to receive(:replace_to)
+
+      Coplan::Plan.transaction do
+        replace
+        raise ActiveRecord::Rollback
+      end
+
+      expect(plan.reload.current_revision).to eq(1)
+      expect(Coplan::Broadcaster).not_to have_received(:replace_plan_content)
+      expect(Coplan::Broadcaster).not_to have_received(:replace_to)
+    end
+
+    it "broadcasts nothing for a stale revision" do
+      allow(Coplan::Broadcaster).to receive(:replace_plan_content)
+
+      expect { replace(base_revision: 0) }.to raise_error(described_class::StaleRevisionError)
+      expect(Coplan::Broadcaster).not_to have_received(:replace_plan_content)
+    end
+
+    it "keeps the committed revision when the broadcast fails" do
+      allow(Coplan::Broadcaster).to receive(:replace_plan_content).and_raise("cable down")
+      allow(Rails.error).to receive(:report)
+
+      result = replace
+
+      expect(plan.reload.current_revision).to eq(2)
+      expect(result[:version].revision).to eq(2)
+      expect(Rails.error).to have_received(:report).with(an_object_having_attributes(message: "cable down"))
+    end
+
+    it "skips a revision a later write committed over before the broadcast ran" do
+      revisions = []
+      allow(Coplan::Broadcaster).to receive(:replace_plan_content) { |p, **| revisions << p.current_revision }
+      allow(Coplan::Broadcaster).to receive(:replace_to)
+
+      # Both callbacks wait for the outer commit, so the first runs after
+      # revision 3 is already current: the order two racing writers can see.
+      Coplan::Plan.transaction do
+        replace
+        replace(new_content: new_content.sub("Q1", "Q2"), base_revision: 2)
+      end
+
+      expect(revisions).to eq([ 3 ])
+      expect(Coplan::Broadcaster).to have_received(:replace_to).with(plan, hash_including(target: "plan-header")).once
     end
   end
 

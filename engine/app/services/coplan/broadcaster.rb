@@ -65,6 +65,29 @@ module Coplan
         Turbo::StreamsChannel.broadcast_stream_to(streamable, content: stream.html_safe)
       end
 
+      # What every content writer sends for its new revision: the header and
+      # the reading body. Writers call this inside their plan-lock
+      # transaction; the broadcast waits for the commit. Rendering a large
+      # document takes seconds and must not hold the plan row lock, and a
+      # revision that rolls back must never reach a browser. Outside any
+      # transaction it runs immediately.
+      def replace_plan_after_commit(plan, changed_sections: nil)
+        revision = plan.current_revision
+        ActiveRecord.after_all_transactions_commit do
+          # The lock is released by now, so a later writer may already have
+          # committed. Its own broadcast carries the newer document, and an
+          # older header must not land on top of it.
+          next unless plan.class.where(id: plan.id).pick(:current_revision) == revision
+
+          replace_to(plan, target: "plan-header", partial: "coplan/plans/header", locals: { plan: plan })
+          replace_plan_content(plan, changed_sections: changed_sections)
+        rescue StandardError => error
+          # The revision is committed. A render or Cable failure must not
+          # turn the write into an error response.
+          Rails.error.report(error)
+        end
+      end
+
       # Convenience wrapper for the most common content-mutation broadcast:
       # push the freshly rendered plan body to every open tab.
       #
