@@ -15,41 +15,62 @@ module Coplan
         return remove_all_extracted if content.blank?
 
         found_urls = extract_urls(content)
-
-        @plan.references.extracted.where.not(url: found_urls.keys).delete_all
+        existing = Reference.where(plan_id: @plan.id).to_a
+        by_url = existing.index_by(&:url)
+        extracted, explicit = existing.partition { |ref| ref.source == "extracted" }
+        removed, kept = extracted.partition { |ref| !found_urls.key?(ref.url) }
 
         # Release changed keys before assigning new ones, so label swaps do not
         # collide with another reference's obsolete key. Explicit keys stay put.
-        @plan.references.extracted.where.not(key: nil).find_each do |ref|
-          ref.update_column(:key, nil) unless ref.key == found_urls.dig(ref.url, :key)
-        end
+        released, holding = kept.partition { |ref| ref.key && ref.key != found_urls.dig(ref.url, :key) }
+        keys = (explicit + holding).filter_map { |ref| [ ref.key, ref.id ] if ref.key }.to_h
 
-        # Once per distinct URL, not once per mention: a readable address
-        # costs a segment walk to turn into an id, so a body full of
-        # cross-links to the same document pays for it once.
+        # Once per distinct URL, not once per mention, and as one batch: a
+        # document's links share the handle, folder and plan lookups, and
+        # only a stale readable address walks the alias table on its own.
         #
         # No `own_host` — this runs from a model callback, with no request to
         # ask. A readable address is recognized here by resolving, which is
         # the stronger test anyway.
-        links = found_urls.keys.index_with { |url| Reference.resolve_link(url, excluding: @plan.id) }
+        links = Reference.resolve_links(found_urls.keys, excluding: @plan.id)
 
+        now = Time.current
+        created = []
+        changed = {}
         found_urls.each do |url, meta|
-          ref_type, target_plan_id = links[url]
-
-          ref = @plan.references.find_or_initialize_by(url: url)
+          ref = by_url[url]
           # Don't overwrite explicit references
-          next if ref.persisted? && ref.source == "explicit"
+          next if ref&.source == "explicit"
 
+          id = ref&.id || SecureRandom.uuid_v7
           key = meta[:key].presence
-          key = nil if key && @plan.references.where(key: key).where.not(id: ref.id).exists?
-          ref.assign_attributes(
+          key = nil if key && keys.fetch(key, id) != id
+          keys[key] = id if key
+          ref_type, target_plan_id = links.fetch(url)
+          attributes = {
             key: key,
-            title: meta[:title].presence&.truncate(Reference::EXTRACTED_TITLE_LIMIT, omission: "…") || ref.title,
+            title: meta[:title].presence&.truncate(Reference::EXTRACTED_TITLE_LIMIT, omission: "…") || ref&.title,
             reference_type: ref_type,
             source: "extracted",
             target_plan_id: target_plan_id
-          )
-          ref.save!
+          }
+
+          if ref.nil?
+            created << attributes.merge(id: id, plan_id: @plan.id, url: url, created_at: now, updated_at: now)
+          elsif attributes.any? { |name, value| ref[name] != value }
+            changed[ref] = attributes.merge(updated_at: now)
+          end
+        end
+
+        return if removed.empty? && released.empty? && created.empty? && changed.empty?
+
+        # Write only the differences. The unique url and key indexes stay the
+        # backstop against a concurrent extraction of the same plan.
+        Reference.transaction do
+          Reference.where(id: removed.map(&:id)).delete_all if removed.any?
+          Reference.where(id: released.map(&:id)).update_all(key: nil) if released.any?
+          Reference.insert_all!(created) if created.any?
+          changed.each { |ref, attributes| ref.update_columns(attributes) }
         end
       end
 

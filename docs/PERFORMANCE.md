@@ -58,6 +58,11 @@ That needs its own representative workload and budget. This extractor suite
 does not certify History, SQL, concurrent requests, proxy queues or browser
 responsiveness.
 
+Query counts are gated by specs instead, since this suite writes no records.
+Reference extraction runs after every new version and once issued about five
+queries per link, even when no link changed. Its spec now requires the same
+query count for 5 and 200 references, and no writes when nothing changed.
+
 For the multi-million-character case, run `bin/performance --large`. The report
 includes Linux process peak RSS when available. It includes Rails boot, all
 workloads and digest validation, so it is not a per-request memory limit.
