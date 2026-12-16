@@ -63,7 +63,9 @@
             <div class="analytics__bar" data-coplan--analytics-target="bar" aria-hidden="true"
                  data-selected="<%= index == points.size - 1 %>" data-recorded="<%= !!point[:recorded] %>">
               <% point[:counts].each_with_index do |count, i| %>
-                <% if count.positive? %><i class="analytics__color-<%= i %>" style="height: <%= 100.0 * count / peak %>%"></i><% end %>
+                <% if count.positive? %>
+                  <svg class="analytics__color-<%= i %>" height="<%= 100.0 * count / peak %>%"></svg>
+                <% end %>
               <% end %>
             </div>
           <% end %>

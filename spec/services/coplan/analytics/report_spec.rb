@@ -58,8 +58,23 @@ RSpec.describe Coplan::Analytics::Report do
     expect(measured.active_users[:active_users]).to eq(today - 2 => 2)
   end
 
+  it "uses the UTC boundary for hosts storing local timestamps" do
+    original_tz = ENV["TZ"]
+    previous = ActiveRecord.default_timezone
+    ENV["TZ"] = "America/Chicago"
+    ActiveRecord.default_timezone = :local
+    revision(2, "human", day: today - 6)
+    plan.update_columns(created_at: today.to_time(:utc))
+    expect(report.editors[:human]).to eq(today - 6 => 1)
+    expect(report.plans).to eq(plan.plan_type.name => { today => 1 })
+  ensure
+    ActiveRecord.default_timezone = previous
+    ENV["TZ"] = original_tz
+  end
+
   it "bounds the window and handles invalid and future periods" do
     expect(described_class.new(days: "99999", ending: "invalid", today: today).dates).to eq(((today - 29)..today).to_a)
+    expect(described_class.new(ending: "9" * 129, today: today).dates.last).to eq(today)
     expect(described_class.new(days: 90, ending: today + 2, today: today).dates.last).to eq(today)
   end
 end

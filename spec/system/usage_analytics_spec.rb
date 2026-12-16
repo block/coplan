@@ -20,10 +20,12 @@ RSpec.describe "Browsing usage analytics", type: :system do
     expect(page).to have_css('[role="slider"][aria-valuemax="7"]')
     expect(page).to have_css(".analytics__readout dd", exact_text: "1")
 
+    expect(page).to have_css(".analytics__bar svg", visible: true)
     find_all(".analytics__bar").first.hover
     expect(find("[role=slider]")["aria-valuenow"]).to eq("1")
     expect(page.evaluate_script(admin_assets)).to include(a_string_matching(%r{/coplan/admin/analytics[^/]*\.js}))
     expect(page).to have_css(".analytics__readout dd", exact_text: "0")
+    expect(page).to have_css('.analytics__bar[data-selected="true"]', count: 1)
     find("[role=slider]").send_keys(:end)
     expect(find("[role=slider]")["aria-valuetext"]).to include("Local agent 1")
 

@@ -7,7 +7,8 @@ module Coplan
       # cross-day user identifier. The unique index deduplicates concurrent visits.
       def self.record(event, user_id:, at:)
         day = at.utc.to_date
-        key = { day: day, visitor_key: Digest::SHA256.hexdigest("#{day}/#{user_id}") }
+        secret = Rails.application.key_generator.generate_key("coplan.analytics.daily_visitor", 32)
+        key = { day: day, visitor_key: OpenSSL::HMAC.hexdigest("SHA256", secret, "#{day}/#{user_id}") }
         transaction(requires_new: true) do
           insert_all([ key.merge(id: SecureRandom.uuid_v7) ])
           where(key).update_counters(page_views: 1) if event == "page_view"

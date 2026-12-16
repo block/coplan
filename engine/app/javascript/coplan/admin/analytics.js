@@ -9,7 +9,8 @@ class AnalyticsController extends Controller {
     this.points = this.pointsValue
     this.labels = this.labelsValue
     this.bars = this.barTargets
-    this.select(this.points.length - 1)
+    const selected = this.bars.findIndex(bar => bar.dataset.selected === "true")
+    this.select(selected < 0 ? this.points.length - 1 : selected)
   }
 
   point(event) {

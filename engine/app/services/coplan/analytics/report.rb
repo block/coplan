@@ -57,7 +57,7 @@ module Coplan
       def period_end(ending, today)
         return today if ending.blank?
         Date.iso8601(ending.to_s).clamp(Date.new(1970), today)
-      rescue Date::Error
+      rescue ArgumentError
         today
       end
 
@@ -69,12 +69,25 @@ module Coplan
         dates.first.to_time(:utc)...(dates.last + 1).to_time(:utc)
       end
 
+      # Rails quotes UTC midnight in the database's storage timezone. Compare
+      # against those same boundaries when a host stores local timestamps.
+      def day_group(scope)
+        timestamp = scope.arel_table[:created_at]
+        return Arel::Nodes::NamedFunction.new("DATE", [ timestamp ]) if scope.with_connection(&:default_timezone) == :utc
+
+        group = Arel::Nodes::Case.new
+        dates.each do |day|
+          group.when(timestamp.lt((day + 1).to_time(:utc))).then(day.iso8601)
+        end
+        group
+      end
+
       def grouped_counts(scope, segment = nil)
         table = scope.table_name
-        groups = [ Arel.sql("DATE(#{table}.created_at)"), segment ].compact
+        groups = [ day_group(scope), segment ].compact
         result = {}
-        scope.where(table => { created_at: range }).group(*groups).count.each do |key, count|
-          day, label = Array(key)
+        scope.where(table => { created_at: range }).group(*groups).pluck(*groups, Arel.sql("COUNT(*)")).each do |*key, count|
+          day, label = key
           (result[label] ||= {})[day.to_date] = count
         end
         result
@@ -84,10 +97,10 @@ module Coplan
         return if defined?(@editors)
         @editors = EDITORS.index_with { Hash.new(0) }
         @tools = {}
+        groups = [ day_group(PlanVersion), :actor_type, :agent_name, Arel.sql("api_token_id IS NOT NULL"), *source_fields ]
         PlanVersion.where(created_at: range, actor_type: %w[human local_agent cloud_persona])
           .where("revision > 1")
-          .group(Arel.sql("DATE(created_at)"), :actor_type, :agent_name, Arel.sql("api_token_id IS NOT NULL"),
-            *source_fields).count.each do |(date, actor, name, token, kind, harness, saved_name), count|
+          .group(*groups).pluck(*groups, Arel.sql("COUNT(*)")).each do |date, actor, name, token, kind, harness, saved_name, count|
           day = date.to_date
           editor = editor_type(day, actor, name, token, kind)
           @editors.fetch(editor)[day] += count

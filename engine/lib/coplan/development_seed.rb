@@ -887,7 +887,7 @@ module Coplan
       return unless plan.current_revision == 1
 
       first = plan.current_plan_version
-      start = first.created_at - 6.days
+      start = first.created_at.utc - 6.days
       plan.update_columns(created_at: start)
       first.update_columns(created_at: start)
       hampton = users.fetch("hampton")
@@ -1218,6 +1218,9 @@ module Coplan
     def seed_catalog(users, plans, plan_types, base_url:)
       author = users.fetch("hampton")
       existing = find_seed_document("demo-library", author)
+      usage_plan = plans.fetch("usage-week")
+      final_edit = usage_plan.plan_versions.where(revision: 7).pick(:created_at)
+      usage_end = (final_edit || usage_plan.created_at).utc.to_date
 
       groups = DOCUMENTS.group_by do |definition|
         if definition[:group]
@@ -1290,7 +1293,7 @@ module Coplan
 
         ## Usage analytics
 
-        [Explore usage analytics](#{URI.parse(base_url).path}/_/analytics?days=7) as Hampton.
+        [Explore usage analytics](#{URI.parse(base_url).path}/_/analytics?days=7&ending=#{usage_end.iso8601}) as Hampton.
         Compare edits by people and agents, inspect Claude and Codex in the editing tool
         breakdown, and select Plans created to explore the seeded document types.
 

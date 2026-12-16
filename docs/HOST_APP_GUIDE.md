@@ -412,7 +412,10 @@ Administrators can open **Usage analytics** from the Coplan menu at
 when upgrading. The dashboard reads saved revisions, plans, and comments for
 historical trends. Traffic collection starts with the first authenticated tracked
 event after installation. It keeps one row per person per UTC day, with a daily
-visitor key and page-view count. The dashboard works without a callback. Hosts keep any event history they collect separately.
+visitor key and page-view count. Coplan derives the daily key from the host’s
+`secret_key_base`. Use the same secret across replicas. Changing it mid-day
+can count returning visitors twice that day. The dashboard works without a
+callback. Hosts keep any event history they collect separately.
 
 Human edit share divides human saves by all eligible revisions in the period,
 including revisions with unknown editors. Initial and system revisions are

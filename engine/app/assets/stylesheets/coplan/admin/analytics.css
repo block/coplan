@@ -28,7 +28,7 @@
 .analytics__bar { flex: 1; display: flex; flex-direction: column-reverse; min-width: 0; align-items: center; }
 .analytics__bar[data-recorded=false] { background: repeating-linear-gradient(135deg, transparent 0 4px, var(--color-border) 4px 5px); }
 .analytics__bar[data-selected=true] { box-shadow: inset 0 0 0 1px var(--color-primary); background-color: var(--color-interaction-hover-bg); }
-.analytics__bar i { width: 78%; max-width: 3rem; }
+.analytics__bar svg { width: 78%; max-width: 3rem; }
 .analytics__color-0 { background: #5685d9; }
 .analytics__color-1 { background: #9370ce; }
 .analytics__color-2 { background: #379b90; }
