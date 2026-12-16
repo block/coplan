@@ -30,15 +30,14 @@
             </ul>
           <% end %>
         </li>
-        <% if @library == current_user.library %>
-          <li class="folder-tree__node">
-            <%= link_to browse_favorites_path(handle: @library.handle), id: "workspace-favorites",
-                  class: "folder-tree__link folder-tree__link--root #{'folder-tree__link--active' if @viewing_favorites}",
-                  aria: { current: ("page" if @viewing_favorites) } do %>
-              <span class="folder-tree__name"><%= t("coplan.favorites.title") %></span>
-            <% end %>
-          </li>
-        <% end %>
+        <li class="folder-tree__node">
+          <%= link_to favorites_path, id: "workspace-favorites", draggable: false,
+                class: "folder-tree__link folder-tree__link--root folder-tree__link--favorites #{'folder-tree__link--active' if @viewing_favorites}",
+                aria: { current: ("page" if @viewing_favorites) } do %>
+            <%= render "coplan/favorites/star", size: 14 %>
+            <span class="folder-tree__name"><%= t("coplan.favorites.title") %></span>
+          <% end %>
+        </li>
       </ul>
     </div>
 

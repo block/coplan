@@ -47,6 +47,26 @@ RSpec.describe "Search (COPLAN-21)", type: :request do
         expect(response.body).to include("Quarterly Sitewide Roadmap")
       end
 
+      it "searches only the viewer's readable favorites when scoped to favorites" do
+        archived = create(:plan, :considering, created_by_user: bob,
+          title: "Archived Coordination Roadmap", archived_at: 1.day.ago)
+        unlisted = create(:plan, :brainstorm, created_by_user: bob, title: "Unlisted Coordination Roadmap")
+        [ archived, unlisted ].each { |plan| alice.plan_favorites.create!(plan: plan, last_viewed_at: Time.current) }
+        bob.plan_favorites.create!(plan: alice_published, last_viewed_at: Time.current)
+
+        get search_path, params: { q: "roadmap", scope: "favorites", frame: "results" }
+        expect(response).to have_http_status(:ok)
+        expect(response.headers["Cache-Control"]).to include("no-store")
+        results = response.parsed_body.css("#search-results-listbox[data-search-scope='favorites'] .search-modal__result--plan")
+        expect(results.map { |result| result["href"] }).to contain_exactly(plan_page_path(archived), plan_page_path(unlisted))
+        expect(results.map(&:text)).to all(include(bob.name))
+
+        allow_any_instance_of(Coplan::PlanPolicy).to receive(:show?).and_return(false)
+        get search_path, params: { q: "roadmap", scope: "favorites" }
+        expect(response.parsed_body.at_css("h1").text).to eq("Search favorites")
+        expect(response.parsed_body.css("#search-page-results .search-modal__result--plan")).to be_empty
+      end
+
       it "returns authorized link choices without recording a search or navigating" do
         expect {
           get search_path, params: { q: "roadmap", frame: "links" }

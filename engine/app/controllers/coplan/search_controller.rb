@@ -17,11 +17,17 @@ module Coplan
 
     def index
       @query = params[:q].to_s.strip
+      @search_scope = "favorites" if params[:scope] == "favorites" && params[:frame] != "links"
+      no_store if @search_scope
       @results = if @query.present?
-        Plan.search(@query, user: current_user)
-          .includes(:created_by_user, :tags, :plan_type)
-          .limit(MAX_RESULTS)
-          .to_a
+        if @search_scope
+          PlanFavorite.plans_for(current_user, query: @query).first(MAX_RESULTS)
+        else
+          Plan.search(@query, user: current_user)
+            .includes(:created_by_user, :tags, :plan_type)
+            .limit(MAX_RESULTS)
+            .to_a
+        end
       else
         []
       end
@@ -29,7 +35,7 @@ module Coplan
       # Search finds people too — landing on a profile is how you get to
       # someone's library. Local-table match; the directory adapter enriches
       # the profile itself, not the search.
-      @people = if @query.present?
+      @people = if @query.present? && !@search_scope
         # LOWER on both sides: bare LIKE is case-insensitive only under
         # MySQL's default collations, and people search must not be
         # case-sensitive on PostgreSQL hosts.
@@ -61,7 +67,8 @@ module Coplan
           query: @query,
           results: @results,
           people: @people,
-          recent_queries: @recent_queries
+          recent_queries: @recent_queries,
+          scope: @search_scope
         }
       end
     end

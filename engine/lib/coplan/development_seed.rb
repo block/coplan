@@ -1339,9 +1339,9 @@ module Coplan
 
         ## Favorites
 
-        Open [Favorites](#{URI.parse(base_url).path}/#{author.library.handle}/_/favorites) from Hampton's library sidebar for the **cross-library-favorites** scenario.
-        The list starts with Mateo's onboarding brief and Hampton's table gallery. Search for `incorporacion`
-        or `hampton`, reopen a document to move it to the top, and use the star to add or remove it.
+        Open [Favorites](#{URI.parse(base_url).path}/_/favorites) from the workspace sidebar for the **cross-library-favorites** scenario.
+        The list starts with Mateo's onboarding brief and Hampton's table gallery. Open Search and type
+        `incorporacion` with Favorites selected, reopen a document to move it to the top, and use the star to add or remove it.
 
         ## Agent access
 

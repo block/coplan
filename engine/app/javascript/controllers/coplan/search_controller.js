@@ -132,6 +132,7 @@ export default class extends Controller {
     const url = new URL(this.urlValue, window.location.origin)
     url.searchParams.set("q", query)
     url.searchParams.set("frame", "results")
+    if (this._scope()) url.searchParams.set("scope", this._scope())
     // Reset selection — the frame is about to be replaced.
     this._selectedIndex = -1
     this._applySelection([])
@@ -141,8 +142,7 @@ export default class extends Controller {
 
   resultsLoaded(event) {
     if (event && event.target.id !== "search-results") return
-    const listbox = this.bodyTarget.querySelector("#search-results-listbox")
-    if (listbox?.dataset.searchQuery !== this.inputTarget.value.trim()) return
+    if (!this._resultsAreCurrent()) return
     const items = this._resultItems()
     this._selectedIndex = items.length > 0 ? 0 : -1
     this._applySelection(items)
@@ -150,9 +150,18 @@ export default class extends Controller {
   }
 
   _resultItems() {
-    const listbox = this.bodyTarget.querySelector("#search-results-listbox")
-    if (listbox?.dataset.searchQuery !== this.inputTarget.value.trim()) return []
+    if (!this._resultsAreCurrent()) return []
     return Array.from(this.bodyTarget.querySelectorAll("[data-search-result]"))
+  }
+
+  _scope() {
+    return this.inputTarget.form.elements.scope?.value || ""
+  }
+
+  _resultsAreCurrent() {
+    const listbox = this.bodyTarget.querySelector("#search-results-listbox")
+    return listbox?.dataset.searchQuery === this.inputTarget.value.trim() &&
+      listbox.dataset.searchScope === this._scope()
   }
 
   _moveSelection(delta, items) {

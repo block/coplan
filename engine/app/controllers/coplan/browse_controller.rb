@@ -62,16 +62,14 @@ module Coplan
     end
 
     def favorites
+      no_store
       @library = current_user.library
-      unless params[:handle] == @library.handle
-        return render_not_found unless resolve(slug_path: nil).library == @library
-
-        return redirect_to browse_favorites_path(handle: @library.handle), status: :moved_permanently
+      if params[:handle]
+        return render_not_found unless params[:handle] == @library.handle || resolve(slug_path: nil).library == @library
+        return redirect_to favorites_path
       end
 
-      no_store
       @viewing_favorites = true
-      @breadcrumbs = []
       load_folder_tree
       load_folder_navigation(library_plans.active)
       @favorite_plans = PlanFavorite.plans_for(current_user)

@@ -2,8 +2,8 @@
     drop targets — drag a plan or folder onto one to move it up. %>
 <nav class="workspace-crumbs" aria-label="<%= t("coplan.library.folder_location") %>">
   <%= link_to workspace_path(folder: nil),
-        class: "workspace-crumbs__crumb #{'workspace-crumbs__crumb--current' if @breadcrumbs.empty? && !@viewing_favorites}",
-        data: @viewing_favorites ? {} : {
+        class: "workspace-crumbs__crumb #{'workspace-crumbs__crumb--current' if @breadcrumbs.empty?}",
+        data: {
           folder_id: "",
           action: "dragover->coplan--folder-dnd#dragOver dragleave->coplan--folder-dnd#dragLeave drop->coplan--folder-dnd#drop",
         } do %>
@@ -21,12 +21,8 @@
             action: "dragover->coplan--folder-dnd#dragOver dragleave->coplan--folder-dnd#dragLeave drop->coplan--folder-dnd#drop",
           } %>
   <% end %>
-  <% if @viewing_favorites %>
-    <svg class="workspace-crumbs__sep" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
-    <span class="workspace-crumbs__crumb workspace-crumbs__crumb--current" aria-current="location"><%= t("coplan.favorites.title") %></span>
-  <% end %>
   <span class="workspace-crumbs__spacer"></span>
-  <% if @can_write && !@viewing_favorites %>
+  <% if @can_write %>
     <span class="workspace-add" data-controller="coplan--menu">
       <button type="button" class="btn btn--sm btn--icon workspace-add__trigger"
               popovertarget="workspace-add-menu" data-coplan--menu-target="trigger"

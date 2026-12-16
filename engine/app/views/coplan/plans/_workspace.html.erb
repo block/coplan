@@ -37,9 +37,10 @@
   <div class="workspace__main"
        <% unless @viewing_favorites %>data-folder-id="<%= @folder&.id %>"
        data-action="dragover->coplan--folder-dnd#dragOver dragleave->coplan--folder-dnd#dragLeave drop->coplan--folder-dnd#drop"<% end %>>
-    <%= render "coplan/plans/library_header" %>
-
-    <%= render "coplan/plans/workspace_crumbs" %>
+    <% unless @viewing_favorites %>
+      <%= render "coplan/plans/library_header" %>
+      <%= render "coplan/plans/workspace_crumbs" %>
+    <% end %>
     <%= yield %>
   </div>
 </div>

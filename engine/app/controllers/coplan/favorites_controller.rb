@@ -2,10 +2,6 @@ module Coplan
   class FavoritesController < ApplicationController
     before_action :load_plan, only: [ :create, :update, :destroy ]
 
-    def index
-      redirect_to browse_favorites_path(handle: current_user.library.handle)
-    end
-
     def create
       current_user.plan_favorites.find_or_create_by!(plan: @plan) do |favorite|
         favorite.last_viewed_at = Time.current
