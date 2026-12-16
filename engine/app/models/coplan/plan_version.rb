@@ -7,9 +7,15 @@ module Coplan
     before_create :enforce_edit_lease
     before_create :pin_component_catalog
     before_create :capture_writing_provenance
+    before_create :store_line_changes
     after_create :cache_writing_provenance_summary
 
     ACTOR_TYPES = %w[human local_agent cloud_persona system].freeze
+    # What version lists (History, the versions API) read. Lists never load
+    # document bodies, diffs or JSON payloads: a long-lived plan stores
+    # hundreds of full copies of itself.
+    LIST_COLUMNS = %i[id plan_id revision actor_type actor_id agent_name change_summary content_sha256 created_at lines_added lines_removed].freeze
+    LINE_COUNT_BATCH_SIZE = 50
 
     belongs_to :plan
     belongs_to :actor_user, class_name: "Coplan::User", foreign_key: "actor_id", optional: true
@@ -23,6 +29,8 @@ module Coplan
     def self.ransackable_associations(_auth_object = nil)
       []
     end
+
+    scope :for_list, -> { select(*LIST_COLUMNS) }
 
     # has_attribute? guard: list pages load lean stubs (id + sha only) via
     # Plan#current_version_stub, which never select this column.
@@ -54,23 +62,46 @@ module Coplan
       :version
     end
 
-    def history_line_changes(previous_version: nil)
-      return [ content_markdown.each_line.count, 0 ] if revision == 1
+    # [added, removed] lines relative to the previous revision; nil when that
+    # revision is missing or the counts have not been filled yet.
+    def history_line_changes
+      [ lines_added, lines_removed ] unless lines_added.nil? || lines_removed.nil?
+    end
 
-      diff = diff_unified
-      if diff.blank?
-        return unless previous_version
-        return [ 0, 0 ] if previous_version.content_sha256 == content_sha256
-
-        diff = Diffy::Diff.new(previous_version.content_markdown, content_markdown).to_s
+    # Versions saved before line counts were stored are counted on the first
+    # list that shows them, then written back so each is counted once. Reads
+    # stored diffs in small batches; only revision 1 and diff-less imports
+    # read document bodies.
+    def self.fill_line_counts(versions)
+      versions.reject(&:history_line_changes).each_slice(LINE_COUNT_BATCH_SIZE) do |batch|
+        sources = where(id: batch.map(&:id)).select(:id, :plan_id, :revision, :content_sha256, :diff_unified).index_by(&:id)
+        batch.each do |version|
+          added, removed = sources[version.id]&.compute_line_changes
+          version.update_columns(lines_added: added, lines_removed: removed) if added
+        end
       end
+    end
 
+    def self.count_diff_lines(diff)
       added = removed = 0
       diff.each_line do |line|
         added += 1 if line.start_with?("+")
         removed += 1 if line.start_with?("-")
       end
       [ added, removed ]
+    end
+
+    # Loads only what each case needs: the stored diff usually suffices.
+    def compute_line_changes
+      return [ markdown_for_line_changes.each_line.count, 0 ] if revision == 1
+      return self.class.count_diff_lines(diff_unified) if diff_unified.present?
+
+      previous = self.class.where(plan_id: plan_id, revision: revision - 1).select(:id, :content_sha256).first
+      return unless previous
+      return [ 0, 0 ] if previous.content_sha256 == content_sha256
+
+      previous_markdown = self.class.where(id: previous.id).pick(:content_markdown)
+      self.class.count_diff_lines(Diffy::Diff.new(previous_markdown, markdown_for_line_changes).to_s)
     end
 
     after_create_commit :extract_references
@@ -125,6 +156,14 @@ module Coplan
       self.writing_provenance = Plans::WritingProvenance.call(version: self, previous: previous)
     end
 
+    def store_line_changes
+      self.lines_added, self.lines_removed = compute_line_changes
+    end
+
+    def markdown_for_line_changes
+      has_attribute?(:content_markdown) ? content_markdown : self.class.where(id: id).pick(:content_markdown)
+    end
+
     def cache_writing_provenance_summary
       updates = { writing_provenance_summary: writing_provenance.fetch("summary") }
       state = plan.writing_provenance_backfill
@@ -155,12 +194,11 @@ module Coplan
     end
 
     def broadcast_history_update
-      previous_version = plan.plan_versions.find_by(revision: revision - 1) if revision > 1 && diff_unified.blank?
       Broadcaster.prepend_to(
         plan,
         target: "plan-history-list",
         partial: "coplan/plans/version_item",
-        locals: { version: self, plan: plan, previous_version: previous_version }
+        locals: { version: self, plan: plan }
       )
     end
 
