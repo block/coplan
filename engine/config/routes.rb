@@ -118,7 +118,7 @@ Coplan::Engine.routes.draw do
     get "libraries", to: "libraries#index", as: :browse_root
     resources :libraries, only: [ :show ]
     get "library", to: "libraries#mine", as: :my_library
-    get "favorites", to: "favorites#index", as: :favorites
+    get "favorites", to: "browse#favorites", as: :favorites
 
     resources :users, only: [] do
       get :search, on: :collection

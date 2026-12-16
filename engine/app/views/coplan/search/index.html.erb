@@ -2,12 +2,21 @@
     (bookmark, link, or modal-closed-while-typing). The modal fetches the
     `frame=results` variant instead. %>
 <% content_for :title, @query.present? ? t("coplan.search.title_with_query", query: @query) : t("coplan.search.title") %>
+<% if @search_scope %>
+  <% content_for :head do %>
+    <meta name="turbo-cache-control" content="no-cache">
+  <% end %>
+<% end %>
 
 <div class="page-header">
-  <h1><%= t("coplan.search.title") %></h1>
+  <h1><%= t(@search_scope ? "coplan.search.in_favorites" : "coplan.search.title") %></h1>
+  <% if @search_scope %>
+    <%= link_to t("coplan.search.search_everywhere"), coplan.search_path(q: @query) %>
+  <% end %>
 </div>
 
 <form action="<%= coplan.search_path %>" method="get" class="search-page__form">
+  <%= hidden_field_tag :scope, @search_scope if @search_scope %>
   <input type="search" name="q" value="<%= @query %>" aria-label="<%= t("coplan.search.label") %>" placeholder="<%= t("coplan.search.placeholder") %>" autofocus class="search-page__input">
 </form>
 
@@ -18,6 +27,7 @@
     results: @results,
     people: @people,
     recent_queries: @recent_queries,
+    scope: @search_scope,
     frame_id: "search-page-results"
   } %>
 </div>

@@ -2,6 +2,10 @@
 es:
   coplan:
     search:
+      everywhere: Todo el sitio
+      in_favorites: Buscar en favoritos
+      scope: Buscar en
+      search_everywhere: Buscar en todo el sitio
       empty: Escribe para buscar planes.
       label: Buscar planes y personas
       links_empty: No hay coincidencias. Prueba con otro nombre o pega un enlace.

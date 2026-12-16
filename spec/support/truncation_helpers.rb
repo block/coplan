@@ -18,6 +18,7 @@ module TruncationHelpers
     coplan_tags
     coplan_plan_placements
     coplan_plan_events
+    coplan_plan_favorites
     coplan_plan_versions
     coplan_plans
     coplan_folders

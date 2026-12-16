@@ -5,7 +5,6 @@ RSpec.describe "Favorites", type: :request do
   let(:author) { create(:coplan_user, name: "Mateo Author") }
   let(:own_document) { create(:plan, :brainstorm, created_by_user: reader, title: "My own draft") }
   let(:shared_document) { create(:plan, :considering, created_by_user: author, title: "Shared roadmap") }
-  let(:favorite_folder_path) { browse_favorites_path(handle: reader.library.handle) }
   let(:stream_headers) { { "Accept" => "text/vnd.turbo-stream.html" } }
 
   def favorite_links
@@ -13,7 +12,7 @@ RSpec.describe "Favorites", type: :request do
   end
 
   it "requires a signed-in account to read or change favorites" do
-    get favorite_folder_path
+    get favorites_path
     expect(response).to redirect_to(sign_in_path)
 
     expect { post plan_favorite_path(shared_document) }.not_to change(Coplan::PlanFavorite, :count)
@@ -23,27 +22,24 @@ RSpec.describe "Favorites", type: :request do
   context "when signed in" do
     before { sign_in_as(reader) }
 
-    it "redirects the old Favorites address to Favorites in the viewer's library" do
-      get favorites_path
-
-      expect(response).to redirect_to(favorite_folder_path)
-    end
-
-    it "follows the owner's library handle aliases" do
-      old_path = favorite_folder_path
-      reader.library.update!(handle: "renamed-reader")
+    it "redirects the old personal address and its handle aliases to the site-wide view" do
+      old_path = browse_favorites_path(handle: reader.library.handle)
 
       get old_path
+      expect(response).to redirect_to(favorites_path)
 
-      expect(response).to have_http_status(:moved_permanently)
-      expect(response).to redirect_to(browse_favorites_path(handle: "renamed-reader"))
+      reader.library.update!(handle: "renamed-reader")
+      get old_path
+      expect(response).to redirect_to(favorites_path)
     end
 
-    it "keeps the search control present when Favorites is empty" do
-      get favorite_folder_path
+    it "uses a standalone heading and the header search when Favorites is empty" do
+      get favorites_path
 
-      expect(response.parsed_body.at_css("#favorite-search[data-turbo-permanent]")).to be_present
-      expect(response.parsed_body.at_css("[role='status'] .empty-state").text).to include("Star any document")
+      expect(response.parsed_body.at_css(".workspace__main h1").text).to eq("Favorites")
+      expect(response.parsed_body.at_css(".workspace__main input[type='search']")).to be_nil
+      expect(response.parsed_body.at_css("#search-modal select[name='scope'] option[selected]").text).to eq("Favorites")
+      expect(response.parsed_body.at_css(".workspace__main [role='status']").text).to include("Star any document")
       expect(favorite_links).to be_empty
     end
 
@@ -73,24 +69,24 @@ RSpec.describe "Favorites", type: :request do
       reader.plan_favorites.create!(plan: shared_document, last_viewed_at: 1.day.ago)
       author.plan_favorites.create!(plan: unlisted, last_viewed_at: Time.current)
 
-      get favorite_folder_path
+      get favorites_path
       expect(response).to have_http_status(:ok)
       expect(response.headers["Cache-Control"]).to include("no-store")
       expect(favorite_links).to eq([ plan_page_path(shared_document), plan_page_path(own_document) ])
 
       get plan_page_path(own_document), headers: { "X-Sec-Purpose" => "prefetch" }
       expect(response.body).to include('data-coplan--presence-prefetched-value="true"')
-      get favorite_folder_path
+      get favorites_path
       expect(favorite_links.first).to eq(plan_page_path(shared_document))
 
       get plan_page_path(own_document)
       expect(response.body).to include('aria-pressed="true"')
-      get favorite_folder_path
+      get favorites_path
       expect(favorite_links.first).to eq(plan_page_path(own_document))
 
       post plan_favorite_path(unlisted)
       expect(response).to redirect_to(plan_page_path(unlisted))
-      get favorite_folder_path
+      get favorites_path
       expect(favorite_links.first).to eq(plan_page_path(unlisted))
     end
 
@@ -100,9 +96,15 @@ RSpec.describe "Favorites", type: :request do
       folder = create(:folder, created_by_user: author, name: "Moved")
       Coplan::Plans::Place.call(plan: shared_document, folder: folder, actor: author)
 
-      get favorite_folder_path
+      get favorites_path
       expect(favorite_links).to eq([ plan_page_path(shared_document.reload) ])
       expect(favorite_links).not_to include(old_path)
+      row = response.parsed_body.at_css("#favorite-documents .plan-row")
+      source = row.at_css(".plan-row__library")
+      expect(source["href"]).to eq(library_page_path(author))
+      expect(source.text.strip).to eq(author.name)
+      expect(row.css(".plan-row__folder, .plan-row__time, .plan-row__avatar")).to be_empty
+      expect(row.text).not_to include(folder.name)
     end
 
     it "refreshes open Favorites after membership and recency changes" do
@@ -149,7 +151,7 @@ RSpec.describe "Favorites", type: :request do
       reader.plan_favorites.create!(plan: shared_document, last_viewed_at: 1.day.ago)
       reader.plan_favorites.create!(plan: create(:plan, created_by_user: author), last_viewed_at: Time.current)
 
-      get favorite_folder_path
+      get favorites_path
 
       streams = response.parsed_body.css("turbo-cable-stream-source").map do |source|
         Turbo.signed_stream_verifier.verified(source["signed-stream-name"])
@@ -167,7 +169,7 @@ RSpec.describe "Favorites", type: :request do
       queries = []
       capture_query = ->(*, payload) { queries << payload.fetch(:sql) }
 
-      ActiveSupport::Notifications.subscribed(capture_query, "sql.active_record") { get favorite_folder_path }
+      ActiveSupport::Notifications.subscribed(capture_query, "sql.active_record") { get favorites_path }
 
       expect(favorite_links).to eq(paths)
       expect(Coplan::Library).not_to have_received(:for).with(author)
@@ -184,24 +186,26 @@ RSpec.describe "Favorites", type: :request do
       expect(response).to have_http_status(:ok)
       sidebar = Nokogiri::HTML(response.body).at_css("#workspace-sidebar")
       root_links = sidebar.css(".folder-tree--rooted > li > .folder-tree__link--root")
-      expect(root_links.map { |link| link["href"] }).to eq([ library_page_path(reader), favorite_folder_path ])
+      expect(root_links.map { |link| link["href"] }).to eq([ library_page_path(reader), favorites_path ])
       expect(sidebar.at_css(".folder-tree--nested a")&.[]("href")).to eq(folder_page_path(folder))
       expect(sidebar.css(".sidebar__heading").map { |heading| heading.text.strip }).not_to include("Folders")
       expect(favorite_links).to be_empty
 
-      get favorite_folder_path
+      get favorites_path
       expect(favorite_links).to match_array(documents.map { |plan| plan_page_path(plan) })
       page = Nokogiri::HTML(response.body)
       expect(page.at_css("#workspace-favorites")["aria-current"]).to eq("page")
-      expect(page.at_css(".workspace-crumbs [aria-current='location']").text).to eq("Favorites")
+      expect(page.at_css("#workspace-favorites svg")).to be_present
+      expect(page.at_css(".workspace__main h1").text).to eq("Favorites")
+      expect(page.at_css(".workspace-crumbs")).to be_nil
       expect(page.at_css(".workspace")["data-controller"]).to include("coplan--folder-dnd")
       expect(page.at_css(".workspace__main")["data-action"]).to be_nil
       expect(page.css(".workspace__main .folder-row, .workspace__main .workspace-add, #favorite-documents [draggable='true']")).to be_empty
     end
 
-    it "keeps bookmarks private to the viewer's library" do
+    it "links to the viewer's site-wide Favorites from other libraries" do
       get library_page_path(author)
-      expect(Nokogiri::HTML(response.body).at_css("#workspace-favorites")).to be_nil
+      expect(response.parsed_body.at_css("#workspace-favorites")["href"]).to eq(favorites_path)
 
       get browse_favorites_path(handle: author.library.handle)
       expect(response).to have_http_status(:not_found)
@@ -211,7 +215,7 @@ RSpec.describe "Favorites", type: :request do
       reader.plan_favorites.create!(plan: shared_document, last_viewed_at: Time.current)
       allow_any_instance_of(Coplan::PlanPolicy).to receive(:show?).and_return(false)
 
-      get favorite_folder_path
+      get favorites_path
       expect(favorite_links).to be_empty
 
       post plan_favorite_path(shared_document), headers: stream_headers

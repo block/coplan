@@ -4,6 +4,10 @@ module Coplan
   # the address bar is already the readable form and no redirect is needed
   # to get there.
   module BrowseHelper
+    def library_display_name(library)
+      library.owner.is_a?(User) ? library.owner.name : library.name
+    end
+
     def library_browse_path(library, **options)
       browse_library_path(handle: library.handle, **options)
     end

@@ -2,6 +2,10 @@
 en:
   coplan:
     search:
+      everywhere: Everywhere
+      in_favorites: Search favorites
+      scope: Search in
+      search_everywhere: Search everywhere
       empty: Type to search plans.
       label: Search plans and people
       links_empty: No matches. Try another name or paste a link.
