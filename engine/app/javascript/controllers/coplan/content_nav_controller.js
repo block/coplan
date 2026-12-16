@@ -50,7 +50,10 @@ export default class extends Controller {
   }
 
   documentCommentCountChanged(event) {
-    if (this.hasCommentsCountTarget) this.commentsCountTarget.textContent = event.detail.count || ""
+    if (!this.hasCommentsCountTarget) return
+    this.commentsCountTarget.textContent = event.detail.count || ""
+    this.commentsCountTarget.toggleAttribute("data-has-resolved-comments", event.detail.hasResolvedComments)
+    this.updateEditorToggle()
   }
 
   buildToc() {
@@ -702,7 +705,7 @@ export default class extends Controller {
   }
 
   hasNavigationEntries() {
-    return Boolean(this._headings?.length || this.sidebarTarget.querySelector(".content-nav__list--footnotes .section-count:not(:empty)"))
+    return Boolean(this._headings?.length || this.sidebarTarget.querySelector(".content-nav__list--footnotes .section-count:is(:not(:empty), [data-has-resolved-comments])"))
   }
 
   updateEditorToggle() {
