@@ -88,7 +88,7 @@ module Coplan
         result = {}
         scope.where(table => { created_at: range }).group(*groups).pluck(*groups, Arel.sql("COUNT(*)")).each do |*key, count|
           day, label = key
-          (result[label] ||= {})[day.to_date] = count
+          (result[label] ||= {})[day.to_date] = count.to_i
         end
         result
       end
@@ -101,6 +101,7 @@ module Coplan
         PlanVersion.where(created_at: range, actor_type: %w[human local_agent cloud_persona])
           .where("revision > 1")
           .group(*groups).pluck(*groups, Arel.sql("COUNT(*)")).each do |date, actor, name, token, kind, harness, saved_name, count|
+          count = count.to_i
           day = date.to_date
           editor = editor_type(day, actor, name, token, kind)
           @editors.fetch(editor)[day] += count
