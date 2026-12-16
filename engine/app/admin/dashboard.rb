@@ -2,6 +2,7 @@ ActiveAdmin.register_page "Dashboard" do
   menu priority: 1
 
   content title: "Coplan administration" do
+    para link_to(I18n.t("coplan.analytics.title"), helpers.coplan.analytics_path)
     since = 7.days.ago
     counts = Coplan::NotificationDelivery.where(created_at: since..).group(:status).count
     slack_messages = Coplan::NotificationDelivery.where(channel: "slack", status: "delivered", sent_at: since..)
