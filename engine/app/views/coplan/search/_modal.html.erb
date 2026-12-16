@@ -36,6 +36,13 @@
            autocomplete="off"
            data-coplan--search-target="input"
            data-action="input->coplan--search#onInput keydown->coplan--search#onKeydown">
+    <% if @viewing_favorites || @search_scope %>
+      <select name="scope" class="search-modal__scope" aria-label="<%= t("coplan.search.scope") %>"
+              data-action="change->coplan--search#onInput">
+        <option value="favorites" selected><%= t("coplan.favorites.title") %></option>
+        <option value=""><%= t("coplan.search.everywhere") %></option>
+      </select>
+    <% end %>
     <kbd class="search-modal__hint"><%= t("coplan.navigation.esc") %></kbd>
   </form>
   <div class="search-modal__body" data-coplan--search-target="body"
@@ -47,7 +54,8 @@
     <%= render partial: "coplan/search/results", locals: {
       query: "",
       results: [],
-      recent_queries: Coplan::SearchQuery.recent_for(current_user).pluck(:query)
+      recent_queries: Coplan::SearchQuery.recent_for(current_user).pluck(:query),
+      scope: ("favorites" if @viewing_favorites || @search_scope)
     } %>
   </div>
 </div>

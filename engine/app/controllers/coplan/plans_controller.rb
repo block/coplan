@@ -664,7 +664,7 @@ module Coplan
       # skipped for pagination frames, which never render the header —
       # Directory.profile_for can reach out to the host's directory.
       @owner = @library.owner
-      @profile = Directory.profile_for(@owner) if @owner.is_a?(User) && !turbo_frame_request?
+      @profile = Directory.profile_for(@owner) if @owner.is_a?(User) && !turbo_frame_request? && !@viewing_favorites
       @folders = @library.folders.order(:name).to_a
       @folders_by_id = @folders.index_by(&:id)
       @folder_children = @folders.group_by(&:parent_id)

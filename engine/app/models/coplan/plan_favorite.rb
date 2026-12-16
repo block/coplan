@@ -23,12 +23,20 @@ module Coplan
       end
     end
 
-    def self.plans_for(user)
-      plans = Plan.joins(:plan_favorites).merge(where(user: user).recently_viewed)
+    def self.plans_for(user, query: nil)
+      saved = where(user: user)
+      plans = if query
+        tokens = Plan.search_tokens(query)
+        return [] if tokens.empty?
+
+        Plan.adapter_search(Plan.where(id: saved.select(:plan_id)), tokens)
+      else
+        Plan.joins(:plan_favorites).merge(saved.recently_viewed)
+      end
+      plans = plans
         .select(:id, :title, :slug, :slug_suffix, :created_by_user_id, :plan_type_id, :metadata, :visibility, :archived_at)
-        .select("coplan_plan_favorites.last_viewed_at AS favorite_viewed_at")
-        .preload(:plan_type, created_by_user: :owned_library,
-          placement: [ :library, folder: { parent: { parent: { parent: :parent } } } ])
+        .preload(:plan_type, created_by_user: { owned_library: :owner },
+          placement: [ { library: :owner }, folder: { parent: { parent: { parent: :parent } } } ])
       plans.select do |plan|
         # An explicit bookmark can reach the same unlisted or archived documents as a direct link.
         PlanPolicy.new(user, plan).show? && plan.url_path.present?

@@ -159,11 +159,6 @@
   line-height: 1.4;
 }
 
-.workspace-favorites__search::placeholder {
-  color: var(--color-text-muted);
-  opacity: 1;
-}
-
 /* Folder tree */
 .folder-tree {
   list-style: none;
@@ -250,6 +245,15 @@
 
 .folder-tree__link--root {
   font-weight: 600;
+}
+
+.folder-tree__link--favorites {
+  justify-content: flex-start;
+}
+
+.folder-tree__link--favorites > svg,
+.plan-row__library > svg {
+  flex-shrink: 0;
 }
 
 /* Live drop target under the cursor — folder links and group headings.
@@ -750,6 +754,22 @@
 .plan-row__folder:hover {
   color: var(--color-primary);
   text-decoration: none;
+}
+
+.plan-row__library {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  margin-top: 2px;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.plan-row__library > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Byline pinned to the card's top-right corner: it must not ride along

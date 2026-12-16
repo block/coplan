@@ -8,11 +8,10 @@
     right spot" bug. %>
 <% favorite = local_assigns.fetch(:favorite, false) %>
 <% path = plan_browse_path(plan) %>
-<% location = "/#{plan.url_path.rpartition('/').first}" if favorite %>
-<% summary = favorite ? location : plan.try(:summary).presence || plan_content_preview(plan) %>
-<% folder_id = plan_folder_id(plan) unless favorite %>
-<% timestamp = favorite ? plan.favorite_viewed_at : plan.updated_at %>
-<% relative_time = relative_ui_time(timestamp) %>
+<% unless favorite %>
+  <% summary = plan.try(:summary).presence || plan_content_preview(plan) %>
+  <% folder_id = plan_folder_id(plan) %>
+<% end %>
 
 <article class="plan-row<%= " plan-row--archived" if plan.archived? %>"
          data-plan-id="<%= plan.id %>"
@@ -20,10 +19,7 @@
          data-visibility="<%= plan.visibility %>"
          data-coplan--workspace-keys-target="item"
          draggable="<%= !favorite %>"
-         <% if favorite %>
-         data-coplan--favorites-target="row"
-         data-search-text="<%= [plan.title, plan.created_by_user&.name, location].compact.join(' ') %>"
-         <% else %>
+         <% unless favorite %>
          data-move-url="<%= move_to_folder_plan_path(plan) %>"
          data-current-folder-id="<%= folder_id %>"
          data-action="dragstart->coplan--folder-dnd#dragStart dragend->coplan--folder-dnd#dragEnd"
@@ -59,12 +55,23 @@
         <span id="<%= plan_unread_badge_id(plan) %>" class="inbox-badge" title="<%= t("coplan.display.unread", count: unread) %>"><%= unread %></span>
       <% end %>
     </div>
-    <% if summary.present? %>
+    <% if favorite %>
+      <% library = plan.library %>
+      <% library_name = library_display_name(library) %>
+      <%= link_to library_browse_path(library), class: "plan-row__library",
+            aria: { label: t("coplan.favorites.source_library", name: library_name) }, draggable: false,
+            data: { turbo_frame: "_top" } do %>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6v14M8 6v14M12 6v14M16 6l4 14"/></svg>
+        <span><%= library_name %></span>
+      <% end %>
+    <% elsif summary.present? %>
       <p class="plan-row__summary text-muted"><%= summary %></p>
     <% end %>
   </div>
-  <div class="plan-row__meta">
-    <span class="plan-row__time text-muted" title="<%= favorite ? t("coplan.favorites.last_opened", time: relative_time) : timestamp %>"><%= relative_time %></span>
-    <span class="plan-row__avatar"><%= link_to user_avatar(plan.created_by_user), profile_path_for(plan.created_by_user), title: plan.created_by_user.name, draggable: false, data: { turbo_frame: "_top" } %></span>
-  </div>
+  <% unless favorite %>
+    <div class="plan-row__meta">
+      <span class="plan-row__time text-muted" title="<%= plan.updated_at %>"><%= relative_ui_time(plan.updated_at) %></span>
+      <span class="plan-row__avatar"><%= link_to user_avatar(plan.created_by_user), profile_path_for(plan.created_by_user), title: plan.created_by_user.name, draggable: false, data: { turbo_frame: "_top" } %></span>
+    </div>
+  <% end %>
 </article>
