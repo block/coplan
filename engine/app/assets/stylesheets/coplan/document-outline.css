@@ -1,6 +1,7 @@
 
 /* Content navigation sidebar */
 .content-nav {
+  --outline-current-bg: light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 10%));
   position: sticky;
   top: calc(var(--nav-height) + var(--space-lg));
   align-self: flex-start;
@@ -32,6 +33,8 @@
 }
 
 .content-nav__header {
+  position: relative;
+  z-index: 1;
   float: right;
   display: flex;
   align-items: center;
@@ -157,13 +160,13 @@
   align-items: center;
   gap: var(--space-xs);
   padding: 3px var(--space-sm);
+  padding-inline-start: calc(var(--space-sm) + 2px);
   font-size: 0.8rem;
   line-height: 1.4;
   color: var(--color-text-muted);
   text-decoration: none;
   border-radius: var(--radius);
-  border-left: 2px solid transparent;
-  transition: color 0.15s, border-color 0.15s, background 0.15s;
+  transition: color 0.15s, background 0.15s;
   word-break: break-word;
 }
 
@@ -173,10 +176,53 @@
   text-decoration: none;
 }
 
+/* Keep the label's line breaks stable as the reading position changes. */
 .content-nav__link--active {
-  color: var(--color-primary);
-  border-left-color: var(--color-primary);
-  font-weight: 600;
+  color: var(--color-text);
+  background: var(--outline-current-bg);
+}
+
+.content-nav__link:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.content-nav__list--lens {
+  position: relative;
+  isolation: isolate;
+}
+
+.content-nav__list--lens .content-nav__link--active {
+  background: transparent;
+}
+
+/* One highlight moves behind the outline text, including wrapped and nested rows. */
+.content-nav__list--lens::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  width: var(--outline-lens-width);
+  height: var(--outline-lens-height);
+  transform: translate(var(--outline-lens-x), var(--outline-lens-y));
+  pointer-events: none;
+  border-radius: calc(var(--radius) * 0.6);
+  background: var(--outline-current-bg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .content-nav__list--lens-moving::before {
+    transition: transform 260ms cubic-bezier(.2, .75, .25, 1),
+                width 260ms cubic-bezier(.2, .75, .25, 1),
+                height 260ms cubic-bezier(.2, .75, .25, 1);
+  }
+}
+
+@media (forced-colors: active) {
+  .content-nav__list--lens::before { display: none; }
+  .content-nav__link--active { outline: 1px solid Highlight; outline-offset: -1px; }
+  .content-nav__link:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
 }
 
 .content-nav__link-text {
