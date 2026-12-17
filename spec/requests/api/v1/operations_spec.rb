@@ -53,6 +53,22 @@ RSpec.describe "Api::V1::Operations", type: :request do
     expect(body["revision"]).to eq(plan.current_revision + 1)
   end
 
+  it "broadcasts the new revision after its transaction commits" do
+    depth = Coplan::Plan.connection.open_transactions
+    seen = []
+    allow(Coplan::Broadcaster).to receive(:replace_plan_content) do |broadcast_plan|
+      seen << [ broadcast_plan.current_revision, Coplan::Plan.connection.open_transactions ]
+    end
+
+    post api_v1_plan_operations_path(plan),
+      params: { lease_token: lease_token, base_revision: 1,
+        operations: [ { op: "replace_exact", old_text: "Some content here.", new_text: "Updated content.", count: 1 } ] },
+      headers: headers, as: :json
+
+    expect(response).to have_http_status(:created)
+    expect(seen).to eq([ [ 2, depth ] ])
+  end
+
   it "applies content containing a URL longer than a database string" do
     url = "https://example.com/?query=#{"x" * 500}"
 

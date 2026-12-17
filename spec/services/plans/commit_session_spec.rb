@@ -408,4 +408,37 @@ RSpec.describe Coplan::Plans::CommitSession do
       }.to raise_error(Coplan::Plans::CommitSession::SessionNotOpenError, /not open/)
     end
   end
+
+  describe "broadcasts" do
+    let(:session) do
+      build_session(plan: plan, draft_content: content.sub("unit tests", "integration tests"),
+        operations_json: [ { "op" => "replace_exact", "old_text" => "unit tests", "new_text" => "integration tests" } ])
+    end
+
+    before do
+      session
+      allow(Coplan::Broadcaster).to receive(:replace_plan_content)
+      allow(Coplan::Broadcaster).to receive(:replace_to)
+    end
+
+    it "renders the committed document only after the transaction commits" do
+      Coplan::Plan.transaction do
+        described_class.call(session: session)
+        expect(Coplan::Broadcaster).not_to have_received(:replace_plan_content)
+      end
+
+      expect(Coplan::Broadcaster).to have_received(:replace_plan_content).with(plan, changed_sections: nil).once
+    end
+
+    it "broadcasts nothing when the commit rolls back" do
+      Coplan::Plan.transaction do
+        described_class.call(session: session)
+        raise ActiveRecord::Rollback
+      end
+
+      expect(plan.reload.current_revision).to eq(1)
+      expect(Coplan::Broadcaster).not_to have_received(:replace_plan_content)
+      expect(Coplan::Broadcaster).not_to have_received(:replace_to).with(plan, hash_including(target: "plan-header"))
+    end
+  end
 end

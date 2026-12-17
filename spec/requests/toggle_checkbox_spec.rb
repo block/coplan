@@ -28,6 +28,21 @@ RSpec.describe "Toggle Checkbox", type: :request do
       expect(plan.current_content).to include("- [x] Buy milk")
     end
 
+    it "broadcasts the new revision after its transaction commits" do
+      depth = Coplan::Plan.connection.open_transactions
+      seen = []
+      allow(Coplan::Broadcaster).to receive(:replace_plan_content) do |broadcast_plan|
+        seen << [ broadcast_plan.current_revision, Coplan::Plan.connection.open_transactions ]
+      end
+
+      patch toggle_checkbox_plan_path(plan), params: {
+        old_text: "- [ ] Buy milk", new_text: "- [x] Buy milk", base_revision: plan.current_revision
+      }, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(seen).to eq([ [ plan.current_revision + 1, depth ] ])
+    end
+
     it "unchecks a checked checkbox" do
       patch toggle_checkbox_plan_path(plan), params: {
         old_text: "- [x] Write tests",

@@ -217,7 +217,7 @@ module Coplan
           # The caller has seen this content — it just wrote it.
           record_plan_read!(@plan, revision: new_revision)
 
-          broadcast_plan_update
+          Broadcaster.replace_plan_after_commit(@plan)
 
           render json: {
             revision: new_revision,
@@ -239,16 +239,6 @@ module Coplan
             reader_id: api_reader_id,
             base_revision: base_revision
           )
-        end
-
-        def broadcast_plan_update
-          Broadcaster.replace_to(
-            @plan,
-            target: "plan-header",
-            partial: "coplan/plans/header",
-            locals: { plan: @plan }
-          )
-          Broadcaster.replace_plan_content(@plan)
         end
       end
     end
