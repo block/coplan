@@ -312,6 +312,22 @@ impl<'s> Source<'s> {
             .get(line.checked_sub(1)?)
             .and_then(|b| b.checked_add(column.checked_sub(1)?))
     }
+    // GFM removes the backslash before parsing cell text. An end column
+    // measured after unescaping can split a UTF-8 character. Only accept
+    // the exact raw spelling and a following delimiter. At EOF Ruby can
+    // decode an open-ended range, so keep the reference fallback there.
+    fn escaped_cell_end(&self, pos: Sourcepos, start: usize, text: &str) -> bool {
+        if pos.start.line != pos.end.line
+            || !text.contains('|')
+            || self.byte(pos.end.line, pos.end.column) != Some(start + text.len() - 1)
+        {
+            return false;
+        }
+        let raw = text.replace('|', "\\|");
+        self.text[start..]
+            .strip_prefix(&raw)
+            .is_some_and(|tail| tail.trim_start_matches([' ', '\t']).starts_with('|'))
+    }
     fn bounds(&self, pos: Sourcepos, inclusive: bool) -> Result<(usize, usize), String> {
         let first = self
             .byte(pos.start.line, pos.start.column)
@@ -548,8 +564,18 @@ impl Extractor<'_, '_> {
                         .char_at_byte(first_byte, self.request.source_spans)
                         .ok_or("source_start")?;
                     if self.request.source_spans {
-                        let (_, last) = self.source.bounds(position, true)?;
-                        self.decoded(text, first, last)?;
+                        match self.source.bounds(position, true) {
+                            Ok((_, last)) => self.decoded(text, first, last)?,
+                            Err(_)
+                                if matches!(parent.data.borrow().value, NodeValue::TableCell)
+                                    && self.source.escaped_cell_end(position, first_byte, text) =>
+                            {
+                                for ch in text.chars() {
+                                    self.result.push(ch, Some(-1), -1);
+                                }
+                            }
+                            Err(error) => return Err(error),
+                        }
                     } else {
                         for (i, ch) in text.chars().enumerate() {
                             self.result.push(ch, Some((first + i) as i64), -1);

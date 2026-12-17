@@ -153,6 +153,13 @@ module Coplan
             end_byte = line_byte_offsets[pos[:end_line]] + pos[:end_column] - 1
             node_char_end = byte_to_char[end_byte]
             text = child.string_content
+            # Escaped pipes in GFM cells can shift the reported closing
+            # tick inside a UTF-8 character. Preserve text without guessing.
+            unless node_char_start && node_char_end
+              stripped << text
+              pos_map.concat([ -1 ] * text.length)
+              next
+            end
             node_char_len = node_char_end - node_char_start + 1
             tick_len = (node_char_len - text.length) / 2
             content_char_start = node_char_start + tick_len

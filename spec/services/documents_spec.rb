@@ -210,6 +210,33 @@ RSpec.describe Coplan::Documents do
       end
     end
 
+    it "keeps escaped pipes ending in multibyte characters local to their table cell" do
+      [ "x\\|y†", "x\\|雪", "x\\|y🌱" ].each do |cell|
+        source = "| a |\n|---|\n| #{cell} |\n\nAfter 雪"
+        reference = Coplan::Plans::MarkdownTextExtractor.new(source, source_spans: true).call
+        index = described_class.index(source, cache: false, source_spans: true)
+        expect(index).to be_a(described_class::NativeIndex)
+        expect([ index.text, index.positions, index.spans ]).to eq(reference)
+        expect(index.positions[2, cell.length - 1]).to all(eq(-1))
+        expect(index.positions.last).to eq(source.length - 1)
+      end
+    end
+
+    it "keeps the Ruby mapping when an escaped cell runs to EOF without a delimiter" do
+      source = "| a |\n|---|\n| x\\|y†"
+      index = described_class.index(source, cache: false, source_spans: true)
+      expect(index).to be_a(described_class::ReferenceIndex)
+      expect(index.spans.last(4)).to eq([ [ 14, 15 ], [ 15, 17 ], [ 17, 18 ], [ 18, 19 ] ])
+    end
+
+    it "preserves inline code when an escaped pipe makes its closing position unmappable" do
+      source = "| a |\n|---|\n| `x\\|y†` |\n\nAfter 雪"
+      reference = Coplan::Plans::MarkdownTextExtractor.new(source).call
+      expect(reference.first).to eq("a\nx|y†\nAfter 雪")
+      expect(reference.last[2, 4]).to eq([ -1 ] * 4)
+      expect(described_class.extract(source)).to eq(reference)
+    end
+
     it "never hides a parity mismatch" do
       expect { described_class.compare!([ "original" ], [ "wrong" ], :extraction) }.to raise_error(described_class::ParityError)
     end
