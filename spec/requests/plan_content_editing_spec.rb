@@ -32,6 +32,23 @@ RSpec.describe "Plan content editing (web UI)", type: :request do
   end
 
   describe "GET content_body" do
+    it "never serves a cached native body after switching a plan back to Ruby" do
+      cache = ActiveSupport::Cache::MemoryStore.new
+      allow_any_instance_of(Coplan::PlansController).to receive(:perform_caching).and_return(true)
+      allow_any_instance_of(Coplan::PlansController).to receive(:cache_store).and_return(cache)
+      processor = :native
+      allow(Coplan.configuration).to receive(:document_processor).and_return(->(*) { processor })
+      allow(cache).to receive(:write).and_wrap_original do |write, key, value, options|
+        value = value.sub("Original body.", "Native cached body.") if Coplan::Documents.native?
+        write.call(key, value, options)
+      end
+      2.times { get content_body_plan_path(plan) }
+      expect(response.body).to include("Native cached body.")
+      processor = :ruby
+      get content_body_plan_path(plan)
+      expect(response.body).to include("Original body.")
+    end
+
     it "refreshes stale rendered fragments after 15 minutes without changing the plan" do
       set_version_fixture(plan.current_plan_version, content_markdown: "# 1 Overview\n\nOpening text.\n")
       cache = ActiveSupport::Cache::MemoryStore.new
