@@ -2,6 +2,8 @@
 // Served by Coplan::ServiceWorkersController#show with Cache-Control: no-cache.
 // Default scope is the engine mount point.
 
+const settings = __COPLAN_PWA_SETTINGS__
+
 self.addEventListener("install", (event) => {
   // Activate immediately on update so notifications use the latest handler.
   self.skipWaiting()
@@ -10,6 +12,35 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim())
 })
+
+// Keep application pages on the network. Only replace failed top-level GET
+// navigations, so redirects, HTTP errors, frames, and writes behave as usual.
+self.addEventListener("fetch", (event) => {
+  const { request } = event
+  if (request.method !== "GET" || request.mode !== "navigate" || request.destination !== "document") return
+  if (!request.url.startsWith(self.registration.scope)) return
+
+  event.respondWith(fetch(request).catch(() => new Response(offlinePage(), {
+    status: 503,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"
+    }
+  })))
+})
+
+function offlinePage() {
+  const pages = settings.offlinePages
+  for (const language of self.navigator.languages) {
+    const tag = language.toLowerCase()
+    const locale = Object.keys(pages).find(key => key.toLowerCase() === tag)
+    if (locale) return pages[locale]
+    const base = tag.split("-")[0]
+    if (Object.hasOwn(pages, base)) return pages[base]
+  }
+  return pages[settings.defaultLocale]
+}
 
 // Push payloads are JSON: { title, body, url, tag }
 // `tag` groups/dedups notifications (e.g., "comment-thread-#{id}").
@@ -37,10 +68,8 @@ self.addEventListener("push", (event) => {
     body: payload.body || "",
     tag: payload.tag,
     data: { url: payload.url },
-    // Substituted by ServiceWorkersController at request time so the SW always
-    // picks up the current digested asset path for the Coplan logo.
-    icon: "__COPLAN_NOTIFICATION_ICON__",
-    badge: "__COPLAN_NOTIFICATION_ICON__"
+    icon: settings.icon,
+    badge: settings.icon
   }
 
   console.log("[coplan-sw] push received, showing notification", { title, options })

@@ -7,7 +7,6 @@ module Coplan
 
     SW_PATH     = Coplan::Engine.root.join("app/javascript/coplan_service_worker.js")
     SW_TEMPLATE = SW_PATH.read.freeze
-    ICON_TOKEN  = "__COPLAN_NOTIFICATION_ICON__"
 
     def show
       # No Service-Worker-Allowed header on purpose: default scope is the
@@ -20,7 +19,15 @@ module Coplan
       # substitute the digested icon URL per request.
       response.headers["Cache-Control"] = "no-cache"
       icon = view_context.asset_path(view_context.coplan_logo_asset(format: :png))
-      render plain: SW_TEMPLATE.gsub(ICON_TOKEN, icon),
+      offline_pages = Coplan.configuration.ui_locales.index_with do |locale|
+        view_context.render(partial: "coplan/service_workers/offline", locals: { locale: locale })
+      end
+      settings = {
+        icon: icon,
+        offlinePages: offline_pages,
+        defaultLocale: Coplan.configuration.ui_default_locale
+      }
+      render plain: SW_TEMPLATE.sub("__COPLAN_PWA_SETTINGS__") { settings.to_json },
              content_type: "application/javascript"
     end
   end

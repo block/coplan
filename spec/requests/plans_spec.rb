@@ -8,6 +8,32 @@ RSpec.describe "Plans", type: :request do
 
   before { sign_in_as(alice) }
 
+  describe "downloading Markdown" do
+    it "lets a reader download the saved Markdown as a file" do
+      sign_in_as(bob)
+
+      get plan_page_path(plan)
+      expect(response.parsed_body.at_css("#plan-menu a[download]")["href"]).to eq(download_markdown_plan_path(plan))
+
+      get download_markdown_plan_path(plan)
+
+      expect(response).to have_http_status(:ok)
+      expect(response.media_type).to eq("text/markdown")
+      expect(response.headers["Content-Disposition"]).to include("attachment", "#{plan.slug}.md")
+      expect(response.headers["Cache-Control"]).to eq("no-store")
+      expect(response.body).to eq(plan.current_content)
+    end
+
+    it "requires sign-in to download an unlisted document" do
+      delete sign_out_path
+
+      get download_markdown_plan_path(brainstorm_plan)
+
+      expect(response).to redirect_to(sign_in_path)
+      expect(response.headers["Content-Disposition"]).to be_nil
+    end
+  end
+
   it "subscribes to localized updates and sends only document client messages" do
     allow(Coplan.configuration).to receive(:ui_locales).and_return(%i[en es])
 

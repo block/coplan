@@ -1,0 +1,7 @@
+en:
+  coplan:
+    pwa:
+      offline_title: Coplan can’t connect
+      offline_description: Try again when you have a connection. You can still read any Markdown copies you’ve downloaded.
+      retry: Try again
+      download_markdown: Download Markdown

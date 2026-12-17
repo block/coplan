@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="<%= locale %>">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title><%= t("coplan.pwa.offline_title", locale: locale) %> · Coplan</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      font: 100%/1.55 system-ui, sans-serif;
+      color: light-dark(#272725, #ecebe8);
+      background: light-dark(#fdfdfc, #1b1a19);
+    }
+    body {
+      min-height: 100dvh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+    }
+    main { max-width: 30rem; padding: 2rem 1.5rem; }
+    h1 { font-size: 1.75rem; line-height: 1.2; margin: 0; }
+    p { margin: .75rem 0 1.5rem; }
+    a {
+      display: inline-block;
+      padding: .55rem 1rem;
+      border-radius: .5rem;
+      background: light-dark(#2458be, #a7c4ff);
+      color: light-dark(white, #162441);
+      font-weight: 600;
+      text-decoration: none;
+    }
+    a:hover { text-decoration: underline; }
+    a:focus-visible { outline: 2px solid light-dark(#2458be, #a7c4ff); outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1><%= t("coplan.pwa.offline_title", locale: locale) %></h1>
+    <p><%= t("coplan.pwa.offline_description", locale: locale) %></p>
+    <a href=""><%= t("coplan.pwa.retry", locale: locale) %></a>
+  </main>
+</body>
+</html>

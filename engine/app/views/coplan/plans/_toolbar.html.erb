@@ -8,7 +8,7 @@
       - can edit  → Edit (the primary action) + ⋯ menu (History, Move to
         folder…, visibility, Archive). Organizing your own library is a
         rare act, so it lives a level down — like Docs' move control.
-      - reading   → ⋯ menu (History). There used to be a Save button here
+      - reading   → ⋯ menu (History, Download Markdown). There used to be a Save button here
         that filed someone else's plan onto your own shelf. A plan lives
         in one place now, so reading one is just reading it; the way back
         to it is the library you found it in. %>
@@ -35,6 +35,11 @@
       <%= link_to plan_history_browse_path(plan), class: "menu__item", role: "menuitem" do %>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
         <span><%= t("coplan.documents.history") %></span>
+      <% end %>
+      <%= link_to download_markdown_plan_path(plan), class: "menu__item", role: "menuitem",
+            download: "", data: { turbo: false, action: "coplan--menu#close" } do %>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
+        <span><%= t("coplan.pwa.download_markdown") %></span>
       <% end %>
       <% if can_edit %>
         <button type="button" class="menu__item" role="menuitem" data-action="coplan--menu#close coplan--plan-details#manageReviews">

@@ -1,5 +1,6 @@
 // Web Push API helpers shared by Stimulus controllers (settings UI, banner).
 // Browser subscriptions and their registration with the signed-in account.
+import { registerServiceWorker, serviceWorkerUrl } from "coplan/service_worker"
 
 export function isSupported() {
   return (
@@ -39,7 +40,9 @@ export async function subscribe() {
   const perm = await Notification.requestPermission()
   if (perm !== "granted") throw new Error(`Notification permission ${perm}`)
 
-  const reg = await registerServiceWorker()
+  if (!await registerServiceWorker()) throw new Error("Service worker is unavailable")
+  // PushManager needs the registration to be active.
+  const reg = await navigator.serviceWorker.ready
   const existing = await reg.pushManager.getSubscription()
   const subscription = existing || await reg.pushManager.subscribe({
     userVisibleOnly: true,
@@ -70,10 +73,6 @@ function vapidPublicKey() {
   return document.head.querySelector("meta[name='coplan-vapid-public-key']")?.content || null
 }
 
-function serviceWorkerUrl() {
-  return document.head.querySelector("meta[name='coplan-service-worker-url']")?.content || null
-}
-
 function subscriptionUrl() {
   return document.head.querySelector("meta[name='coplan-web-push-subscription-url']")?.content || null
 }
@@ -87,16 +86,6 @@ async function getRegistration() {
   if (!url) return null
   return await navigator.serviceWorker.getRegistration(url) ||
          await navigator.serviceWorker.getRegistration()
-}
-
-async function registerServiceWorker() {
-  const url = serviceWorkerUrl()
-  if (!url) throw new Error("Service worker URL meta tag missing")
-  await navigator.serviceWorker.register(url)
-  // register() resolves as soon as the SW is *registered*, but PushManager
-  // needs it to be *active*. ready resolves with the registration once any
-  // SW for the current page's scope reaches active state.
-  return await navigator.serviceWorker.ready
 }
 
 async function postSubscription(subscription) {

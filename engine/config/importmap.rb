@@ -1,6 +1,7 @@
 pin "coplan/ui_messages", to: "coplan/ui_messages.js", preload: true
 pin "@rails/actioncable", to: "actioncable.esm.js"
 pin "coplan/web_push", to: "coplan/web_push.js"
+pin "coplan/service_worker", to: "coplan/service_worker.js", preload: true
 pin "coplan/deck_ink", to: "coplan/deck_ink.js"
 pin "coplan/shortcuts", to: "coplan/shortcuts.js", preload: true
 pin "coplan/reaction_focus", to: "coplan/reaction_focus.js", preload: true

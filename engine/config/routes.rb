@@ -63,6 +63,7 @@ Coplan::Engine.routes.draw do
       get :writing_provenance, on: :member
       get :content_body, on: :member
       get :comments_body, on: :member
+      get :download_markdown, on: :member
       post :editor_lease, on: :member
       delete :editor_lease, on: :member
       patch :publish, on: :member
@@ -254,6 +255,8 @@ Coplan::Engine.routes.draw do
 
   # Convention puts this at the root, like robots.txt.
   get "llms.txt", to: "llms#show", as: :llms_txt
+
+  get "manifest.webmanifest", to: "pwa_manifests#show", as: :pwa_manifest, format: false
 
   # Service worker — served from a route (not the asset pipeline) so it has
   # a stable URL the browser can update in place. This one *has* to stay at

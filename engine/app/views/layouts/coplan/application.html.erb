@@ -6,6 +6,8 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="<%= signed_in? && current_user.theme_preference != 'system' ? current_user.theme_preference : 'light dark' %>">
     <meta name="coplan-root-path" content="<%= coplan.root_path %>">
+    <link rel="manifest" href="<%= coplan.pwa_manifest_path %>">
+    <meta name="coplan-service-worker-url" content="<%= coplan.service_worker_path %>">
     <%= csrf_meta_tags %>
     <%= csp_meta_tag %>
     <%# Restore the browser's reading width before the first paint. %>
@@ -20,7 +22,6 @@
     <% end %>
     <% if Coplan.configuration.web_push_configured? %>
       <meta name="coplan-vapid-public-key" content="<%= Coplan.configuration.vapid_public_key %>">
-      <meta name="coplan-service-worker-url" content="<%= coplan.service_worker_path %>">
       <meta name="coplan-web-push-subscription-url" content="<%= coplan.web_push_subscription_path %>">
     <% end %>
     <%= coplan_favicon_tag %>
@@ -36,7 +37,7 @@
           "data-turbo-track": "reload" %>
     <%= javascript_importmap_tags %>
   </head>
-  <body data-coplan-client-messages="<%= coplan_client_messages.to_json %>" data-controller="coplan--shortcut-dispatcher" data-action="keydown@window->coplan--shortcut-dispatcher#capture:capture keydown@window->coplan--shortcut-dispatcher#keydown">
+  <body data-coplan-client-messages="<%= coplan_client_messages.to_json %>" data-controller="coplan--shortcut-dispatcher coplan--pwa" data-action="keydown@window->coplan--shortcut-dispatcher#capture:capture keydown@window->coplan--shortcut-dispatcher#keydown">
     <script type="application/json" id="coplan-shortcut-catalog"><%= raw json_escape(keyboard_shortcut_catalog.to_json) %></script>
     <nav class="site-nav">
       <div class="site-nav__inner">

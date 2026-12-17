@@ -1,6 +1,6 @@
 module Coplan
   class PlansController < ApplicationController
-    before_action :set_plan, only: [ :show, :content_body, :comments_body, :update, :publish, :hide, :archive, :unarchive, :move_to_folder, :toggle_checkbox, :update_content, :preview, :editor_lease, :editor_state, :writing_provenance ]
+    before_action :set_plan, only: [ :show, :content_body, :comments_body, :download_markdown, :update, :publish, :hide, :archive, :unarchive, :move_to_folder, :toggle_checkbox, :update_content, :preview, :editor_lease, :editor_state, :writing_provenance ]
     # /plans/<uuid> is the legacy address; the readable one is canonical.
     # `only: [ :show ]` matters twice over — it's also why BrowseController,
     # which calls `show` as a method from its own action, doesn't bounce
@@ -172,6 +172,13 @@ module Coplan
       response.headers["Cache-Control"] = "no-store"
       @threads = @plan.comment_threads.with_kept_comments.includes({ comments: [ :agent_harness, { reactions: :user } ] }, :created_by_user).order(:created_at)
       render partial: "coplan/plans/thread_collection", locals: { plan: @plan, threads: @threads }, layout: false
+    end
+
+    def download_markdown
+      authorize!(@plan, :show?)
+      response.headers["Cache-Control"] = "no-store"
+      send_data @plan.current_content.to_s, type: "text/markdown; charset=utf-8",
+        filename: "#{@plan.slug.presence || @plan.id}.md", disposition: "attachment"
     end
 
     # A full page (reached from the header's clock icon), not a tab —
