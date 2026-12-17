@@ -237,6 +237,24 @@ RSpec.describe Coplan::Documents do
       expect(described_class.extract(source)).to eq(reference)
     end
 
+    it "falls back safely when escaped pipes shift a text start inside a character" do
+      source = "| a |\n|---|\n| a\\|a\\|*雪*x\\|x\\|x\\|🌱🌱 |\n"
+      [ true, false ].each do |spans|
+        expected = Coplan::Plans::MarkdownTextExtractor.new(source, source_spans: spans).call
+        expect(expected.first).to eq("a\na|a|雪x|x|x|🌱🌱")
+        expect(expected[1].last(8)).to all(eq(-1))
+        expect(described_class.extract(source, source_spans: spans)).to eq(expected)
+      end
+    end
+
+    it "keeps visible text when the Ruby decoder has no starting offset" do
+      source = "| a |\n|---|\n| a\\|a\\|a\\|*雪*x\\|†† |\n\nAfter 雪"
+      text, positions, spans = described_class.extract(source, source_spans: true)
+      expect(text).to eq("a\na|a|a|雪x|††\nAfter 雪")
+      expect(spans[text.index("x"), 4]).to all(eq([ -1, -1 ]))
+      expect(positions.last).to eq(source.length - 1)
+    end
+
     it "never hides a parity mismatch" do
       expect { described_class.compare!([ "original" ], [ "wrong" ], :extraction) }.to raise_error(described_class::ParityError)
     end

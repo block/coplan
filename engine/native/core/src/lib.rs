@@ -324,8 +324,9 @@ impl<'s> Source<'s> {
             return false;
         }
         let raw = text.replace('|', "\\|");
-        self.text[start..]
-            .strip_prefix(&raw)
+        self.text
+            .get(start..)
+            .and_then(|suffix| suffix.strip_prefix(&raw))
             .is_some_and(|tail| tail.trim_start_matches([' ', '\t']).starts_with('|'))
     }
     fn bounds(&self, pos: Sourcepos, inclusive: bool) -> Result<(usize, usize), String> {
@@ -784,6 +785,20 @@ impl Extractor<'_, '_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shifted_cell_start_inside_utf8_keeps_the_reference_fallback() {
+        let source = "| a |\n|---|\n| a\\|a\\|*雪*x\\|x\\|x\\|🌱🌱 |\n";
+        let request = Request {
+            extract: true,
+            source_spans: true,
+            ..Default::default()
+        };
+        assert!(matches!(
+            compile(source, source, &request),
+            Err(reason) if reason == "unmapped_source_position"
+        ));
+    }
+
     #[test]
     fn unicode_positions_and_rendering_share_a_parse() {
         let r: Request = serde_json::from_str(r#"{"source_spans":true,"html":true}"#).unwrap();

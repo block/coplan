@@ -137,7 +137,7 @@ module Coplan
             else
               child.string_content.each_char.with_index do |char, i|
                 stripped << char
-                pos_map << (char_idx + i)
+                pos_map << (char_idx ? char_idx + i : -1)
               end
             end
           when :code
@@ -215,6 +215,8 @@ module Coplan
       # &amp;). Preserve that entire span so later text cannot drift, and a
       # mixed-origin entity cannot falsely inherit only its leading '&'.
       def append_decoded_text(text, first, last, stripped, pos_map)
+        return append_span_text(text, nil, stripped, pos_map) unless first
+
         decoded, spans = decoded_source(first, last)
         append_span_text(text, decoded == text ? spans : nil, stripped, pos_map)
       end
