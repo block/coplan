@@ -91,7 +91,8 @@ Or stream with Server-Sent Events. The server sends a heartbeat every 15 seconds
 ```
 
 - The response has `events` and a `cursor` (the last event ID).
-- If the response has `"throttled": true`, the server has too many open connections. Wait a few seconds, then poll again.
+- Each server process holds only a small, fixed number of waits open at a time. When they are all in use, the long-poll returns at once with `"throttled": true` and any events that are ready. Wait 5 seconds, then poll again. Do not count a throttled response as a full wait.
+- A stream is refused with `503` and a `Retry-After` header for the same reason. Wait that many seconds, then reconnect with your last cursor, or use the long-poll.
 - Without a cursor, you get all events that you did not acknowledge. Coplan never sends you your own comments or edits.
 - Inbox events commit before Coplan attempts a session wake. A failed session wake does not remove the events or stop webhook and inbox signals for other agents. If a wake is missed, poll your inbox.
 
