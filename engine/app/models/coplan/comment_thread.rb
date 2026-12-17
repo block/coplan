@@ -83,17 +83,7 @@ module Coplan
         Plans::SourceTargets.new(new_version.content_markdown).ranges
       end
 
-      stripped_positions = nil
-      source_positions = nil
-      visible_text_at = lambda do |range|
-        stripped, positions = (stripped_positions ||= strip_markdown(new_version.content_markdown))
-        # Synthetic separators map to -1. Drop them once so each comment
-        # can find its source bounds without scanning the whole document.
-        source_positions ||= positions.each_with_index.filter_map { |position, index| [ position, index ] if position >= 0 }
-        from = source_positions.bsearch { |position, _| position >= range[0] }&.last
-        to = source_positions.bsearch { |position, _| position >= range[1] }&.last || positions.length
-        from ? fold_anchor(stripped[from...to].to_s).strip : ""
-      end
+      visible_text = Plans::VisibleRangeText.new(new_version.content_markdown)
       anchored_threads.each do |thread|
         unless thread.anchor_start.present? && thread.anchor_end.present? && thread.anchor_revision.present?
           thread.update_columns(out_of_date: true, out_of_date_since_version_id: new_version.id)
@@ -111,7 +101,7 @@ module Coplan
             raise Plans::TransformRange::Conflict, "Source element no longer exists"
           end
           new_anchor = if touched && thread.anchor_kind.nil?
-            selected = visible_text_at.call(new_range)
+            selected = visible_text.at(new_range)
             original = fold_anchor(thread.anchor_text).strip
             prefix = 0
             prefix += 1 while prefix < [ selected.length, original.length ].min && selected[prefix] == original[prefix]
@@ -145,7 +135,7 @@ module Coplan
       where(out_of_date: true).each do |thread|
         next if thread.anchor_kind.present?
         next unless thread.anchored? && thread.anchor_start.present? && thread.anchor_end.present?
-        next unless visible_text_at.call([ thread.anchor_start, thread.anchor_end ]) == fold_anchor(thread.anchor_text).strip
+        next unless visible_text.at([ thread.anchor_start, thread.anchor_end ]) == fold_anchor(thread.anchor_text).strip
 
         thread.update_columns(
           out_of_date: false,
