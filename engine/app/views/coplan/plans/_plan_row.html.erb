@@ -14,6 +14,12 @@
 <% end %>
 
 <article class="plan-row<%= " plan-row--archived" if plan.archived? %>"
+         <% if favorite %>
+         id="<%= dom_id(plan, :favorite_row) %>"
+         data-coplan--favorite-list-target="row"
+         data-favorite-order="<%= [ favorite_order.first.utc.iso8601(6), favorite_order.last ].join("/") %>"
+         <% if local_assigns[:restore_favorite_order] %>data-restore-favorite-order<% end %>
+         <% end %>
          data-plan-id="<%= plan.id %>"
          data-plan-url="<%= path %>"
          data-visibility="<%= plan.visibility %>"
@@ -68,7 +74,9 @@
       <p class="plan-row__summary text-muted"><%= summary %></p>
     <% end %>
   </div>
-  <% unless favorite %>
+  <% if favorite %>
+    <%= render "coplan/favorites/remove_button", plan: plan, autofocus: local_assigns[:autofocus] %>
+  <% else %>
     <div class="plan-row__meta">
       <span class="plan-row__time text-muted" title="<%= plan.updated_at %>"><%= relative_ui_time(plan.updated_at) %></span>
       <span class="plan-row__avatar"><%= link_to user_avatar(plan.created_by_user), profile_path_for(plan.created_by_user), title: plan.created_by_user.name, draggable: false, data: { turbo_frame: "_top" } %></span>

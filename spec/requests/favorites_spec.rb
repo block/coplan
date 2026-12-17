@@ -63,6 +63,40 @@ RSpec.describe "Favorites", type: :request do
       expect(Coplan::PlanFavorite.exists?(other_favorite.id)).to be(true)
     end
 
+    it "removes and restores only the requested row and preserves its viewing time" do
+      viewed_at = 2.days.ago.change(usec: 123_456)
+      original = reader.plan_favorites.create!(plan: shared_document, last_viewed_at: viewed_at)
+      reader.plan_favorites.create!(plan: own_document, last_viewed_at: 1.day.ago)
+      path = plan_favorite_path(shared_document)
+
+      patch path, params: { favorited: "false", surface: "favorites" }, headers: stream_headers
+      expect(response).to have_http_status(:ok)
+      streams = Nokogiri::HTML(response.body)
+      row_id = ActionView::RecordIdentifier.dom_id(shared_document, :favorite_row)
+      expect(streams.at_css("turbo-stream[action='remove']")["target"]).to eq(row_id)
+      undo = streams.at_css("input[name='undo']")["value"]
+      expect(reader.plan_favorites.exists?(plan: shared_document)).to be(false)
+
+      params = { favorited: "true", surface: "favorites", undo: undo }
+      patch plan_favorite_path(own_document), params: params, headers: stream_headers
+      expect(response).to have_http_status(:unprocessable_content)
+
+      sign_in_as(author)
+      patch path, params: params, headers: stream_headers
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(author.plan_favorites).to be_empty
+
+      sign_in_as(reader)
+      2.times do
+        patch path, params: params, headers: stream_headers
+        expect(response).to have_http_status(:ok)
+        expect(response.body).to include('action="append" target="favorite-documents"', "Restored to favorites")
+      end
+      restored = reader.plan_favorites.find_by!(plan: shared_document)
+      expect(restored).to have_attributes(id: original.id, last_viewed_at: viewed_at)
+      expect(reader.plan_favorites.recently_viewed.pluck(:plan_id)).to eq([ own_document.id, shared_document.id ])
+    end
+
     it "lists only the viewer's bookmarks and changes their order on a real view" do
       unlisted = create(:plan, :brainstorm, created_by_user: author, title: "Unlisted link")
       reader.plan_favorites.create!(plan: own_document, last_viewed_at: 2.days.ago)

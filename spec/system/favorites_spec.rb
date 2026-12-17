@@ -58,9 +58,51 @@ RSpec.describe "Personal favorites", type: :system do
     within("#favorite-documents") { click_link "Quarterly notes", href: plan_page_path(own_document) }
     find("#plan-favorite-button").click
     expect(page).to have_css(".plan-favorite__button[aria-pressed='false']")
+    expect(page).to have_button("Undo removal of Quarterly notes from favorites", enable_aria_label: true)
     expect(page).to have_current_path(plan_page_path(own_document))
     click_link "Coplan"
     find("#workspace-favorites").click
     within("#favorite-documents") { expect(page).not_to have_link("Quarterly notes") }
+  end
+
+  it "removes and undoes from the list without navigating, including the last favorite" do
+    reader = create(:coplan_user, email: "favorite-undo@example.com")
+    create(:plan, created_by_user: reader)
+    recent = create(:plan, :published, title: "Recent document")
+    earlier = create(:plan, :published, title: "Earlier document")
+    reader.plan_favorites.create!(plan: earlier, last_viewed_at: 2.days.ago)
+    reader.plan_favorites.create!(plan: recent, last_viewed_at: 1.day.ago)
+
+    visit sign_in_path
+    fill_in "Email address", with: reader.email
+    click_button "Sign In"
+    find("#workspace-favorites").click
+    expect(page).to have_current_path(favorites_path)
+    page.execute_script("window.favoritePage = document.querySelector('.workspace__main')")
+
+    find_button("Remove Recent document from favorites", enable_aria_label: true).send_keys(:space)
+    expect(page).to have_no_link("Recent document")
+    expect(page).to have_css(".toasts__toast--action button:focus", text: "Undo")
+    # An update in another tab can morph Favorites while Undo is open.
+    page.execute_script(<<~JS)
+      Turbo.renderStreamMessage('<turbo-stream action="update" method="morph" target="coplan-toasts"><template><span id="test-toast-refresh"></span></template></turbo-stream>')
+    JS
+    expect(page).to have_css("#test-toast-refresh", visible: :all)
+    expect(page).to have_css(".toasts__toast--action button:focus", text: "Undo")
+    click_button "Undo removal of Recent document from favorites", enable_aria_label: true
+    expect(page).to have_css("#favorite-documents .plan-row:first-child", text: "Recent document")
+    expect(page).to have_css(".plan-favorite__button--remove:focus")
+    expect(page).to have_content("Restored to favorites")
+
+    click_button "Remove Recent document from favorites", enable_aria_label: true
+    expect(page).to have_no_link("Recent document")
+    click_button "Remove Earlier document from favorites", enable_aria_label: true
+    expect(page).to have_content("Star any document to find it here.")
+    click_button "Undo removal of Earlier document from favorites", enable_aria_label: true
+    expect(page).to have_link("Earlier document")
+    expect(page).to have_no_content("Star any document to find it here.")
+    expect(page).to have_no_link("Recent document")
+    expect(page).to have_current_path(favorites_path)
+    expect(page.evaluate_script("window.favoritePage === document.querySelector('.workspace__main')")).to be(true)
   end
 end

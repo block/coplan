@@ -8,6 +8,10 @@ es:
       empty: Marca un documento con la estrella para encontrarlo aquí.
       favorite_document: Marcar documento como favorito
       remove: Quitar de favoritos
+      remove_named: "Quitar %{title} de favoritos"
       removed: Se quitó de favoritos
+      restored: Se restauró en favoritos
       source_library: "Biblioteca: %{name}"
       title: Favoritos
+      undo: Deshacer
+      undo_named: "Deshacer la eliminación de %{title} de favoritos"

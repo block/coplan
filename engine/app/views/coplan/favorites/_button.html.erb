@@ -4,13 +4,12 @@
      data-action="coplan:favorite-state->coplan--favorite-toggle#sync submit->coplan--favorite-toggle#rememberFocus turbo:before-fetch-response->coplan--favorite-toggle#beforeResponse turbo:submit-end->coplan--favorite-toggle#finished">
   <%= button_to plan_favorite_path(plan), method: :patch, params: { favorited: (!favorited).to_s },
         form_class: "plan-favorite", id: "plan-favorite-button",
+        autofocus: local_assigns[:autofocus],
         class: "btn btn--ghost btn--sm btn--icon plan-favorite__button",
         aria: { label: t("coplan.favorites.favorite_document"), pressed: favorited.to_s },
         title: t(favorited ? "coplan.favorites.remove" : "coplan.favorites.add"),
         data: { "coplan--favorite-toggle-target": "button" } do %>
     <%= render "coplan/favorites/star", size: 16 %>
   <% end %>
-  <template data-coplan--favorite-toggle-target="error">
-    <div class="flash flash--alert toasts__toast" role="alert" data-controller="coplan--toast"><%= t("coplan.favorites.change_failed") %></div>
-  </template>
+  <%= render "coplan/favorites/error" %>
 </div>

@@ -1,0 +1,12 @@
+<div id="<%= dom_id(plan, :favorite_undo) %>" class="flash flash--notice toasts__toast toasts__toast--action"
+     data-controller="coplan--toast coplan--favorite-toggle"
+     data-coplan--toast-duration-value="12000"
+     data-action="mouseenter->coplan--toast#pause mouseleave->coplan--toast#resume focusin->coplan--toast#pause focusout->coplan--toast#resume submit->coplan--favorite-toggle#rememberFocus turbo:submit-start->coplan--toast#pause turbo:submit-end->coplan--toast#resume turbo:submit-end->coplan--favorite-toggle#finished turbo:before-fetch-response->coplan--favorite-toggle#beforeResponse turbo:before-morph-element->coplan--toast#preserve">
+  <span role="status"><%= t("coplan.favorites.removed") %></span>
+  <%= button_to t("coplan.favorites.undo"), plan_favorite_path(plan), method: :patch,
+        params: { favorited: "true", undo: undo, surface: ("favorites" if from_favorites) }.compact,
+        class: "btn btn--primary btn--sm", autofocus: from_favorites,
+        aria: { label: t("coplan.favorites.undo_named", title: plan.title) },
+        data: { "coplan--favorite-toggle-target": "button" } %>
+  <%= render "coplan/favorites/error" %>
+</div>

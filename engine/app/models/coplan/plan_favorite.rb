@@ -32,6 +32,7 @@ module Coplan
         Plan.adapter_search(Plan.where(id: saved.select(:plan_id)), tokens)
       else
         Plan.joins(:plan_favorites).merge(saved.recently_viewed)
+          .select("coplan_plan_favorites.last_viewed_at AS favorite_viewed_at", "coplan_plan_favorites.id AS favorite_id")
       end
       plans = plans
         .select(:id, :title, :slug, :slug_suffix, :created_by_user_id, :plan_type_id, :metadata, :visibility, :archived_at)

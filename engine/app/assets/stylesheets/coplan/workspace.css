@@ -178,7 +178,7 @@
 }
 
 .folder-tree__node--root > .folder-tree--nested {
-  padding-left: var(--space-sm);
+  padding-inline-start: var(--space-md);
   margin-top: 1px;
 }
 
@@ -245,6 +245,8 @@
 
 .folder-tree__link--root {
   font-weight: 600;
+  padding-block: 4px;
+  padding-inline-start: 1.75rem;
 }
 
 .folder-tree__link--favorites {
@@ -253,7 +255,7 @@
 
 .folder-tree__link--favorites > svg {
   position: absolute;
-  inset-inline-start: 2px;
+  inset-inline-start: var(--space-sm);
   inset-block: 0;
   margin-block: auto;
 }
@@ -808,6 +810,10 @@
   overflow: hidden;
 }
 
+#favorite-documents:has(.plan-row) + .favorites-empty {
+  display: none;
+}
+
 /* Toasts (drag & drop feedback) */
 .toasts {
   position: fixed;
@@ -817,11 +823,23 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
+  max-width: calc(100% - 2 * var(--space-lg));
 }
 
 .toasts__toast {
   margin: 0;
   box-shadow: var(--shadow-lg);
+}
+
+.toasts__toast--action {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.toasts__toast--action form {
+  flex-shrink: 0;
+  margin: 0;
 }
 
 .archive-confirmation {
