@@ -57,7 +57,7 @@ RSpec.describe Coplan::Plans::VisibleRangeText do
     "lettered list" => "a) first\nb) second\n\nA) upper\n",
     "content region" => "# Demo\n\n::: {.component #retry type=\"retry\"}\n\nconst x = 1;\n\n:::\n\nafter\n",
     "line endings" => "line one\r\nline two\r\n\r\n| A |\r\n|---|\r\n| x |\r\n\r\nbare\rcr\n",
-    "non-ASCII" => "🌱 café\n\n| Nom | Note |\n| --- | --- |\n| 同 | **same** |\n\n日本語の段落。\n",
+    "non-ASCII" => "🌱 café\n\n| Nom | Note |\n| --- | --- |\n| 同 | **same** |\n\n日本語の段落。\n"
   }.freeze
 
   PREFIXES = [ "", "> ", "  ", "    ", "- ", "1. ", ">> ", "\t" ].freeze
@@ -171,7 +171,7 @@ RSpec.describe Coplan::Plans::VisibleRangeText do
     {
       "footnotes" => "Note[^1]\n\n[^1]: text\n",
       "content regions" => "::: {.presentation}\n\n# Slide\n\n:::\n",
-      "bare carriage returns" => "the end\r",
+      "bare carriage returns" => "the end\r"
     }.each do |label, extra|
       it "extracts the whole document for #{label}" do
         content = "#{paragraphs}\n#{extra}"
