@@ -70,7 +70,11 @@ module Coplan
           s, e = range
           # Commonmarker reports an empty span for `||`. Include its closing
           # pipe so filling/deleting this cell conflicts with the anchor.
-          if source_text(s, e).to_s.strip.empty?
+          # A short row can give its synthetic cell the final pipe's
+          # position. A delimiter alone never identifies a real cell.
+          text = source_text(s, e).to_s
+          next if text == "|"
+          if text.strip.empty?
             # Both pipes fence the empty cell: inserting content between
             # them must invalidate the thread, not move it onto a neighbor.
             next unless source_character(s - 1) == "|" && source_character(e) == "|"

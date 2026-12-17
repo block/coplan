@@ -126,7 +126,7 @@ module Coplan
 
           case child.type
           when :html_block
-            append_html_block(child, stripped, pos_map) if @source_spans
+            append_html_block(child, stripped, pos_map, nested: node.type != :document) if @source_spans
           when :text
             pos = @source_spans && node.type == :escaped ? node.source_position : child.source_position
             start_byte = line_byte_offsets[pos[:start_line]] + pos[:start_column] - 1
@@ -244,7 +244,7 @@ module Coplan
 
       HTML_TAG = /<!--.*?(?:-->|\z)|<\/?[A-Za-z][\w:-]*(?:[^>"']|"[^"]*"|'[^']*')*>|<![^>]*>|<\?[^>]*\?>/m.freeze
 
-      def append_html_block(node, stripped, positions)
+      def append_html_block(node, stripped, positions, nested:)
         pos = node.source_position
         first = @source_line_offsets.fetch(pos[:start_line] - 1) +
           @source_lines.fetch(pos[:start_line] - 1).byteslice(0, pos[:start_column] - 1).length
@@ -271,7 +271,9 @@ module Coplan
         append_text.call(raw.length)
         # Sanitization can remove or repair markup. Only attribute an exact
         # match; never search past removed text for an identical later word.
-        append_span_text(visible, candidate == visible ? spans : nil, stripped, positions)
+        # Nested HTML may have Markdown container prefixes stripped from
+        # the rendered block. Count its text but never guess its offsets.
+        append_span_text(visible, !nested && candidate == visible ? spans : nil, stripped, positions)
       end
 
       def append_source_span(char, position)
