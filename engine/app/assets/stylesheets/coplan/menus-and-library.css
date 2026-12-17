@@ -42,8 +42,18 @@
   color: var(--color-primary);
 }
 
-.plan-favorite__button[aria-pressed="true"] svg {
+.plan-favorite__button[aria-pressed="true"] svg,
+.plan-favorite__button--remove svg {
   fill: currentColor;
+}
+
+.plan-favorite__button--remove {
+  color: var(--color-text-muted);
+}
+
+.plan-favorite__button--remove:hover,
+.plan-favorite__button--remove:focus-visible {
+  color: var(--color-primary);
 }
 
 .plan-favorite[aria-busy="true"] .plan-favorite__button {

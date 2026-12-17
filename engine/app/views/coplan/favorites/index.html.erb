@@ -1,19 +1,20 @@
 <% content_for :title, t("coplan.favorites.title") %>
 <%= turbo_stream_from Coplan::PlanFavorite.stream_name(current_user.id) %>
-<% (@favorite_plans.map(&:library).uniq - [ @library ]).each do |library| %>
-  <%= turbo_stream_from library %>
-<% end %>
 
 <%= render layout: "coplan/plans/workspace" do %>
   <header class="library-header">
     <h1 class="library-header__name"><%= t("coplan.favorites.title") %></h1>
   </header>
-  <div class="plans-list" id="favorite-documents">
-    <% @favorite_plans.each do |plan| %>
-      <%= render "coplan/plans/plan_row", plan: plan, unread: @plan_unread_counts.fetch(plan.id, 0), favorite: true %>
+  <div id="favorite-library-streams">
+    <% (@favorite_plans.map(&:library).uniq - [ @library ]).each do |library| %>
+      <%= render "coplan/favorites/library_stream", library: library %>
     <% end %>
   </div>
-  <% if @favorite_plans.empty? %>
-    <div class="empty-state card" role="status"><p><%= t("coplan.favorites.empty") %></p></div>
-  <% end %>
+  <div class="plans-list" id="favorite-documents" data-controller="coplan--favorite-list">
+    <% @favorite_plans.each do |plan| %>
+      <%= render "coplan/plans/plan_row", plan: plan, unread: @plan_unread_counts.fetch(plan.id, 0),
+            favorite: true, favorite_order: [ plan.favorite_viewed_at, plan.favorite_id ] %>
+    <% end %>
+  </div>
+  <div class="empty-state card favorites-empty" role="status"><p><%= t("coplan.favorites.empty") %></p></div>
 <% end %>
