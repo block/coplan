@@ -248,10 +248,16 @@
 }
 
 .folder-tree__link--favorites {
-  justify-content: flex-start;
+  position: relative;
 }
 
-.folder-tree__link--favorites > svg,
+.folder-tree__link--favorites > svg {
+  position: absolute;
+  inset-inline-start: 2px;
+  inset-block: 0;
+  margin-block: auto;
+}
+
 .plan-row__library > svg {
   flex-shrink: 0;
 }

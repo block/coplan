@@ -34,7 +34,7 @@
           <%= link_to favorites_path, id: "workspace-favorites", draggable: false,
                 class: "folder-tree__link folder-tree__link--root folder-tree__link--favorites #{'folder-tree__link--active' if @viewing_favorites}",
                 aria: { current: ("page" if @viewing_favorites) } do %>
-            <%= render "coplan/favorites/star", size: 14 %>
+            <%= render "coplan/favorites/star", size: 12 %>
             <span class="folder-tree__name"><%= t("coplan.favorites.title") %></span>
           <% end %>
         </li>
