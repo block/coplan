@@ -23,12 +23,11 @@ module Coplan
 
     # Lambda invoked for every analytics event tracked via
     # `Coplan::Analytics.track`. Receives (event_name, payload_hash).
-    # No-op by default; hosts wire this to write to a destination
-    # (MySQL events table, Snowflake, Datadog, etc.).
+    # Hosts can use this optional callback to send events to their own
+    # database or service. The engine usage dashboard works independently.
     #
-    # The handler is called inline on the request thread and must not
-    # raise — any exception is swallowed and reported via `error_reporter`
-    # so a broken sink never breaks user requests. Hosts that need
+    # The handler runs on the request thread. Coplan reports callback errors
+    # through `error_reporter` and lets the request continue. Hosts that need
     # heavyweight writes should enqueue a job from inside the handler.
     #
     # Payload always includes:

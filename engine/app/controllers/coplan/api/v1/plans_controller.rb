@@ -278,7 +278,7 @@ module Coplan
         end
 
         def versions
-          versions = @plan.plan_versions.order(revision: :desc)
+          versions = @plan.plan_versions.for_list.order(revision: :desc)
           render json: versions.map { |v| version_json(v) }
         end
 

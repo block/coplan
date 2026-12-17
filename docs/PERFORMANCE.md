@@ -69,10 +69,17 @@ Unicode character. Four times the rows must use at most seven times the CPU;
 cell text, character ranges, and signatures must remain exact. This catches
 repeated character slicing across a long UTF-8 document.
 
-History also recomputes diffs for imported revisions without stored diffs.
-That needs its own representative workload and budget. This extractor suite
-does not certify History, SQL, concurrent requests, proxy queues or browser
-responsiveness.
+History and the versions API list versions without their bodies; each
+version's line counts are stored when it is saved. Request specs guard that
+query shape. Versions saved before counts existed are counted once, on their
+plan's first History view, and an imported revision without a stored diff
+still diffs two full documents then. This extractor suite does not certify
+History, SQL, concurrent requests, proxy queues or browser responsiveness.
+
+Query counts are gated by specs instead, since this suite writes no records.
+Reference extraction runs after every new version and once issued about five
+queries per link, even when no link changed. Its spec now requires the same
+query count for 5 and 200 references, and no writes when nothing changed.
 
 For the multi-million-character case, run `bin/performance --large`. The report
 includes Linux process peak RSS when available. It includes Rails boot, all

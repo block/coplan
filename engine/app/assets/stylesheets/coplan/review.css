@@ -492,8 +492,8 @@ body:has(.review-tray[data-completed="true"]:not([data-reconsidering="true"]):no
 .document-support .document-comment:hover { background: var(--color-interaction-hover-bg); }
 .detached-comments .document-comment__footer .document-comment__open { display: inline-flex; gap: 5px; padding: 3px 5px; border: 0; color: var(--color-text-muted); }
 .review-table .review-reopen { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; }
-.content-nav__list--footnotes:not(:has(.section-count:not(:empty))) { display: none; }
-.content-nav__list--footnotes > li:has(.section-count:empty) { display: none; }
+.content-nav__list--footnotes:not(:has(.section-count:is(:not(:empty), [data-has-resolved-comments]))) { display: none; }
+.content-nav__list--footnotes > li:has(.section-count:empty:not([data-has-resolved-comments])) { display: none; }
 .content-nav .content-nav__footnote-link { justify-content: flex-start; gap: 4px; line-height: 1.4; }
 .content-nav__footnote-link .section-count { padding: 0; background: transparent; font: inherit; }
 .content-nav__footnote-link .section-count:not(:empty)::before { content: "("; }

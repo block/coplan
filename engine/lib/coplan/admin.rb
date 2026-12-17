@@ -32,8 +32,8 @@ module Coplan
       active_admin.logout_link_path = false
       active_admin.comments = false
       ActiveAdmin.importmap.pin "@hotwired/stimulus", to: "stimulus.min.js"
-      ActiveAdmin.importmap.pin "coplan/admin_comments", to: "coplan/admin_comments.js"
-      ActiveAdmin.importmap.pin "controllers/coplan/admin_comment_deletion_controller", to: "controllers/coplan/admin_comment_deletion_controller.js"
+      ActiveAdmin.importmap.pin "coplan/admin/comments", to: "coplan/admin/comments.js"
+      ActiveAdmin.importmap.pin "coplan/admin/comment_deletion_controller", to: "coplan/admin/comment_deletion_controller.js"
       active_admin.namespace :admin do |namespace|
         namespace.route_options = { path: path }
         namespace.site_title = "Coplan Admin"

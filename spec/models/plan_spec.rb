@@ -64,6 +64,18 @@ RSpec.describe Coplan::Plan, type: :model do
     end
   end
 
+  it "lists history versions without reading their bodies, diffs or payloads" do
+    plan = create(:plan)
+    create(:plan_version, plan: plan, revision: 2, content_markdown: "# Plan\n\nNext\n", diff_unified: "-old\n+new\n")
+    create(:plan_version, plan: plan, revision: 3, content_markdown: "# Plan\n\nLast\n")
+
+    items = nil
+    expect(multi_row_version_body_reads { items = plan.history_items }).to be_empty
+    versions = items.select { |item| item.history_kind == :version }
+    expect(versions.map(&:history_line_changes)).to eq([ [ 1, 1 ], [ 1, 1 ], [ 3, 0 ] ])
+    expect { versions.first.content_markdown }.to raise_error(ActiveModel::MissingAttributeError)
+  end
+
   describe "where it lives" do
     let(:author) { create(:coplan_user) }
 

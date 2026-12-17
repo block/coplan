@@ -76,13 +76,43 @@ module Coplan
     #
     # Returns [ reference_type, target_plan_id ].
     def self.resolve_link(url, own_host: nil, excluding: nil)
-      type = classify_url(url, own_host: own_host)
-      return [ type, nil ] unless %w[plan link].include?(type)
+      resolve_links([ url ], own_host: own_host, excluding: excluding).fetch(url)
+    end
 
-      id = extract_target_plan_id(url)
-      return [ type, nil ] if id.blank? || id == excluding || !Plan.exists?(id)
+    # .resolve_link for many URLs at once, as { url => [ type, target ] }.
+    # Content extraction resolves every link in a document on each version,
+    # so the handle gate, the segment walks and the plan existence check
+    # are batched rather than run per link. Only a readable address the
+    # batch can't answer directly (a stale path, say) walks on its own.
+    def self.resolve_links(urls, own_host: nil, excluding: nil)
+      types = urls.index_with { |url| classify_url(url, own_host: own_host) }
+      ids = {}
+      readable = {}
+      types.each do |url, type|
+        next unless %w[plan link].include?(type)
 
-      [ "plan", id ]
+        if (match = url.to_s.match(PLAN_ID_PATH))
+          ids[url] = match[1]
+        elsif (match = readable_path(url))
+          readable[url] = match
+        end
+      end
+
+      if readable.any?
+        libraries = Library.where(handle: readable.values.map { |match| match[1] }.uniq).index_by { |library| library.handle.downcase }
+        readable.select! { |_, match| libraries.key?(match[1]) }
+        direct = Urls::Resolve.direct_plan_ids(readable.values.map { |match| [ libraries.fetch(match[1]), match[2] ] })
+        readable.each do |url, match|
+          ids[url] = direct.fetch([ libraries.fetch(match[1]), match[2] ]) { resolve_readable(match[1], match[2]) }
+        end
+      end
+
+      ids.reject! { |_, id| id.blank? || id == excluding }
+      existing = ids.any? ? Plan.where(id: ids.values.uniq).pluck(:id).to_set : Set.new
+      types.to_h do |url, type|
+        id = ids[url]
+        [ url, existing.include?(id) ? [ "plan", id ] : [ type, nil ] ]
+      end
     end
 
     # The id of the document a link points at, so the References section
@@ -114,11 +144,14 @@ module Coplan
     # handle we actually have. Without it, every external link in a document
     # would cost a folder-tree query.
     def self.readable_match(url)
-      uri = URI.parse(url.to_s)
-      match = READABLE_PLAN_PATH.match(uri.path.to_s)
+      match = readable_path(url)
       return nil unless match && Library.find_by_handle(match[1])
 
       match
+    end
+
+    def self.readable_path(url)
+      READABLE_PLAN_PATH.match(URI.parse(url.to_s).path.to_s)
     rescue URI::InvalidURIError
       nil
     end

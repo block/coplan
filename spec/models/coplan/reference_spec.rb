@@ -220,6 +220,55 @@ RSpec.describe Coplan::Reference, type: :model do
     end
   end
 
+  describe ".resolve_links" do
+    let(:author) { create(:coplan_user, username: "hampton") }
+    let(:folder) { create(:folder, name: "LiveOrder", created_by_user: author) }
+    let!(:filed) do
+      create(:plan, :published, created_by_user: author, title: "Cart Roadmap").tap do |p|
+        Coplan::Plans::Place.call(plan: p, folder: folder, actor: author)
+      end
+    end
+    let!(:unfiled) { create(:plan, :published, created_by_user: author, title: "Loose Notes") }
+    let!(:renamed) { create(:plan, :published, created_by_user: author, title: "Old Name") }
+
+    it "answers what .resolve_link answers for each URL" do
+      retitle_plan(renamed, "New Name")
+      urls = [
+        "https://coplan.example.com/hampton/liveorder/cart-roadmap",
+        "https://coplan.example.com/hampton/loose-notes",
+        "https://coplan.example.com/hampton/old-name",
+        "https://coplan.example.com/hampton/liveorder",
+        "https://coplan.example.com/hampton/liveorder/gone",
+        "https://coplan.example.com/plans/#{filed.id}",
+        "https://coplan.example.com/plans/#{SecureRandom.uuid}",
+        "https://wiki.example.com/team/onboarding",
+        "https://github.com/org/repo/pull/1"
+      ]
+
+      expected = urls.index_with { |url| described_class.resolve_link(url, excluding: unfiled.id) }
+      expect(described_class.resolve_links(urls, excluding: unfiled.id)).to eq(expected)
+      expect(expected.values.select { |type, _| type == "plan" }.map(&:last)).to eq([ filed.id, renamed.id, filed.id, nil ])
+    end
+
+    it "resolves many readable links in the same number of queries as one" do
+      count = ->(urls) do
+        queries = 0
+        counter = ->(*, payload) { queries += 1 unless payload[:name] == "SCHEMA" || payload[:cached] }
+        ActiveSupport::Notifications.subscribed(counter, "sql.active_record") { described_class.resolve_links(urls) }
+        queries
+      end
+      targets = Array.new(10) do |index|
+        create(:plan, :published, created_by_user: author, title: "Target #{index}").tap do |p|
+          Coplan::Plans::Place.call(plan: p, folder: folder, actor: author)
+        end
+      end
+      urls = targets.map { |target| "https://coplan.example.com/#{target.reload.url_path}" }
+
+      expect(described_class.resolve_links(urls).values).to eq(targets.map { |target| [ "plan", target.id ] })
+      expect(count.call(urls)).to eq(count.call(urls.first(1)))
+    end
+  end
+
   describe "scopes" do
     let(:plan) { create(:plan) }
 
