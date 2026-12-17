@@ -26,6 +26,7 @@ module TruncationHelpers
     coplan_url_aliases
     coplan_plan_types
     coplan_search_queries
+    coplan_daily_activities
     coplan_users
   ].freeze
 
