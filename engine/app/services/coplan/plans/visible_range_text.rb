@@ -5,16 +5,16 @@ module Coplan
     # range start up to the first mapped character at or after the range end.
     # Whitespace is folded.
     #
-    # Extracting a whole plan takes about 0.2 s per 450 KB, and re-anchoring
-    # runs inside the plan lock. So each range is read from an excerpt first:
-    # the top-level blocks around it, extracted on their own. A table body row
-    # is read with its table's header and delimiter rows, which set its
-    # columns. The excerpt is used only when it parses every block from the
-    # range start to the end of its text exactly as the whole document does,
-    # since the extractor's text for a block depends only on how the block
-    # parsed. This assumes the extractor maps a block's text only to that
-    # block's own source lines. Otherwise the whole document is extracted,
-    # exactly as before.
+    # Extracting a whole plan takes a quarter of a second or more, and
+    # re-anchoring runs inside the plan lock. So each range is read from an
+    # excerpt first: the top-level blocks around it, extracted on their own.
+    # A table body row is read with its table's header and delimiter rows,
+    # which set its columns. The excerpt is used only when it parses every
+    # block from the range start to the end of its text exactly as the whole
+    # document does, since the extractor's text for a block depends only on
+    # how the block parsed. This assumes the extractor maps a block's text
+    # only to that block's own source lines. Otherwise the whole document is
+    # extracted, exactly as before.
     class VisibleRangeText
       OPTIONS = { extension: MarkdownHelper::EXTENSION_OPTIONS }.freeze
 
@@ -58,7 +58,7 @@ module Coplan
       # Synthetic separators map to -1, and the block returns nil for text
       # that is not in the document; dropping both lets each range find its
       # bounds by binary search.
-      def mapped(text, positions)
+      def mapped_pairs(text, positions)
         pairs = positions.each_with_index.filter_map do |position, index|
           source = yield(position) if position >= 0
           [ source, index ] if source
@@ -67,7 +67,7 @@ module Coplan
       end
 
       def whole
-        @whole ||= mapped(*CommentThread.strip_markdown(@content)) { |position| position }
+        @whole ||= mapped_pairs(*CommentThread.strip_markdown(@content)) { |position| position }
       end
 
       def excerpt(start, finish)
@@ -121,7 +121,7 @@ module Coplan
           else start_line + line - skipped - header_lines - 1
           end
         end
-        text, mapped = mapped(*CommentThread.strip_markdown(source)) do |position|
+        text, mapped = mapped_pairs(*CommentThread.strip_markdown(source)) do |position|
           position -= definitions.length
           if position.negative? then nil
           elsif position < head.length then position + line_offset(header.first)
@@ -141,7 +141,10 @@ module Coplan
       # check.
       def definition_copies(source)
         keys = source.scan(BRACKETED).to_set { |(label)| self.class.label_key(label) }
-        copies = @labels.select { |label| keys.include?(self.class.label_key(label)) && !label.match?(/[\r\n]/) }
+        copies = @labels.select do |label|
+          key = self.class.label_key(label)
+          !key.empty? && keys.include?(key) && !label.match?(/[\r\n]/)
+        end
         copies.empty? ? "" : "#{copies.map { |label| "[#{label}]: x\n" }.join}\n"
       end
 
@@ -185,8 +188,8 @@ module Coplan
       # [[start line, header lines or nil, block], ...] in document order,
       # or nil when excerpts are unsafe for this document. A segment is a
       # top-level block or a table row; a table's segment is its header row.
-      # It runs until the next segment starts: comrak's end lines leave out
-      # lazy continuation lines.
+      # It runs until the next segment starts, because a paragraph of only
+      # link definitions leaves no node and blank lines belong to no block.
       def segments
         return @segments if defined?(@segments)
 
