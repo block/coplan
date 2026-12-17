@@ -127,6 +127,30 @@ RSpec.describe "Api::V1::Comments", type: :request do
     expect(thread.anchor_occurrence_index).to eq(0)
   end
 
+  it "anchors to the version saved by a write that commits while the thread is being built" do
+    content = "# Race\n\nThe newer paragraph.\n"
+    # Simulates a concurrent save committing after the request loaded the
+    # plan but before the thread is persisted.
+    allow(Coplan::CommentThread).to receive(:new).and_wrap_original do |original, *args, **kwargs, &block|
+      thread = original.call(*args, **kwargs, &block)
+      unless plan.reload.current_revision == 2
+        version = create(:plan_version, plan: plan, revision: 2, content_markdown: content)
+        Coplan::Plan.where(id: plan.id).update_all(current_plan_version_id: version.id, current_revision: 2)
+      end
+      thread
+    end
+
+    post api_v1_plan_comments_path(plan), params: {
+      anchor_text: "newer paragraph", body_markdown: "Raced."
+    }, headers: headers, as: :json
+
+    expect(response).to have_http_status(:created)
+    thread = plan.comment_threads.last
+    expect(thread.plan_version.revision).to eq(2)
+    expect(thread.anchor_revision).to eq(2)
+    expect(thread.anchor_start).to eq(content.index("newer paragraph"))
+  end
+
   it "reply to thread" do
     expect {
       post reply_api_v1_plan_comment_path(plan, thread_record),

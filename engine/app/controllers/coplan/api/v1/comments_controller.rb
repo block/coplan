@@ -27,7 +27,6 @@ module Coplan
 
         def create
           thread = @plan.comment_threads.new(
-            plan_version: @plan.current_plan_version,
             anchor_text: params[:anchor_text].presence,
             anchor_occurrence: params[:anchor_occurrence]&.to_i,
             start_line: params[:start_line].presence,
@@ -37,9 +36,13 @@ module Coplan
 
           # Atomic, matching the web flow: a thread whose first comment
           # fails validation must not survive as an empty orphan with a
-          # live anchor highlight.
+          # live anchor highlight. The anchor resolves against the version
+          # read under the plan's edit lock so a concurrent save cannot
+          # leave the thread one revision behind.
           comment = nil
           ActiveRecord::Base.transaction do
+            @plan.lock!
+            thread.plan_version = @plan.current_plan_version
             thread.save!
             comment = thread.comments.create!(
               author_type: api_author_type,
