@@ -9,6 +9,9 @@ module Coplan
     class SourceTargets
       COMPONENT_ANCHOR = "Component".freeze
       KINDS = %w[table_cell mermaid_node mermaid_edge mermaid_diagram component].freeze
+      # Outside XML's Char production; libxml2 drops these when parsing HTML.
+      # (comrak writes NUL as U+FFFD, so libxml2 never sees one.)
+      NON_XML_CHARACTER = /[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/
 
       def self.verifier
         Rails.application.message_verifier("coplan-source-target-v1")
@@ -34,6 +37,8 @@ module Coplan
         # Raw HTML may contain data-sourcepos supplied by the author. Only
         # positions produced by the Markdown AST can become signed targets.
         @positions = Hash.new { |hash, key| hash[key] = Set.new }
+        @cell_positions = []
+        @mermaid_fences = []
         @components = {}
         @visible_source = @content
         if @content.include?(ContentRegions::Split::COMPONENT_PREFIX)
@@ -62,19 +67,9 @@ module Coplan
         cell_counts = cells.group_by { |cell| cell["data-sourcepos"] }
         cells.each do |cell|
           next unless @positions[:table_cell].include?(cell["data-sourcepos"]) && cell_counts[cell["data-sourcepos"]].one?
-          range = source_range(cell["data-sourcepos"])
+          range = cell_range(cell["data-sourcepos"])
           next unless range
           s, e = range
-          # Commonmarker reports an empty span for `||`. Include its closing
-          # pipe so filling/deleting this cell conflicts with the anchor.
-          if @content[s...e].to_s.strip.empty?
-            # Both pipes fence the empty cell: inserting content between
-            # them must invalidate the thread, not move it onto a neighbor.
-            next unless @content[s - 1] == "|" && @content[e] == "|"
-            s -= 1
-            e += 1
-          end
-          next unless e > s
 
           row = cell.parent
           label = "Row #{rows.fetch(row)}, column #{row.element_children.index(cell) + 1}"
@@ -87,34 +82,34 @@ module Coplan
         pre_counts = pres.group_by { |pre| pre["data-sourcepos"] }
         pres.each do |pre|
           next unless @positions[:code_block].include?(pre["data-sourcepos"]) && pre_counts[pre["data-sourcepos"]].one?
-          range = source_range(pre["data-sourcepos"])
-          next unless range
-          line = pre["data-sourcepos"].to_i
-          source = pre.at_css("code")&.text
-          offset = @offsets[line]
-          # Nested/indented fences can have prefixes stripped by Commonmark.
-          # Only map a source that is byte-for-byte the fenced body.
-          next unless source && offset && @content[offset, source.length] == source
-
-          targets = flowchart_targets(source, offset) || { nodes: {}, edges: [] }
-          targets[:diagram] = target("mermaid_diagram", *range, "Entire diagram")
-          pre["data-source-targets"] = targets.to_json
+          targets = mermaid_targets(pre["data-sourcepos"], pre.at_css("code")&.text)
+          pre["data-source-targets"] = targets.to_json if targets
         end
         doc
       end
 
       # Used after OT: a surviving range must still describe a selectable
       # element, rather than syntax that an edit elsewhere turned into prose.
+      # Returns the targets annotate offers on the rendered document, read
+      # from the Markdown AST: rendering and parsing the HTML took over a
+      # second on large plans, inside the plan lock.
       def ranges
-        html = Coplan::Markdown.to_html(@visible_source, options: { extension: MarkdownHelper::EXTENSION_OPTIONS,
-          render: { sourcepos: true } }, plugins: { syntax_highlighter: nil })
-        doc = annotate(Nokogiri::HTML.fragment(html))
-        targets = doc.css("[data-source-target]").map { |node| JSON.parse(node["data-source-target"]) }
-        doc.css("[data-source-targets]").each do |node|
-          map = JSON.parse(node["data-source-targets"])
-          targets.concat(map["nodes"].values + map["edges"] + [ map["diagram"] ].compact)
+        targets = @components.values.map { |target| target.values_at("kind", "start", "end") }.to_set
+        @cell_positions.tally.each do |position, count|
+          # annotate skips a position that more than one cell renders with.
+          range = cell_range(position) if count == 1
+          targets << [ "table_cell", *range ] if range
         end
-        (targets + @components.values).map { |target| target.values_at("kind", "start", "end") }.to_set
+        @mermaid_fences.group_by(&:first).each_value do |fences|
+          next unless fences.one?
+          position, literal = fences.first
+          # annotate reads the body back from the HTML: comrak writes NUL as
+          # U+FFFD, and libxml2 drops characters that XML cannot hold.
+          map = mermaid_targets(position, literal.tr("\0", "\uFFFD").gsub(NON_XML_CHARACTER, ""))
+          next unless map
+          (map[:nodes].values + map[:edges] + [ map[:diagram] ]).each { |target| targets << target.values_at("kind", "start", "end") }
+        end
+        targets
       end
 
       private
@@ -122,9 +117,45 @@ module Coplan
       def collect_positions(node)
         if %i[table_cell code_block].include?(node.type)
           p = node.source_position
-          @positions[node.type] << "#{p[:start_line]}:#{p[:start_column]}-#{p[:end_line]}:#{p[:end_column]}"
+          position = "#{p[:start_line]}:#{p[:start_column]}-#{p[:end_line]}:#{p[:end_column]}"
+          @positions[node.type] << position
+          @cell_positions << position if node.type == :table_cell
+          # The `lang` comrak renders: the info string up to a space or tab.
+          @mermaid_fences << [ position, node.string_content ] if node.type == :code_block && node.fence_info[/\A[^ \t]*/] == "mermaid"
         end
         node.each { |child| collect_positions(child) }
+      end
+
+      # [start, end] of the table cell rendered with `position`, or nil.
+      def cell_range(position)
+        range = source_range(position)
+        return unless range
+        s, e = range
+        # Commonmarker reports an empty span for `||`. Include its closing
+        # pipe so filling/deleting this cell conflicts with the anchor.
+        if @content[s...e].to_s.strip.empty?
+          # Both pipes fence the empty cell: inserting content between
+          # them must invalidate the thread, not move it onto a neighbor.
+          return unless @content[s - 1] == "|" && @content[e] == "|"
+          s -= 1
+          e += 1
+        end
+        [ s, e ] if e > s
+      end
+
+      # Node, edge and diagram targets of the mermaid fence rendered with
+      # `position` whose body reads as `source`, or nil.
+      def mermaid_targets(position, source)
+        range = source_range(position)
+        return unless range
+        offset = @offsets[position.to_i]
+        # Nested/indented fences can have prefixes stripped by Commonmark.
+        # Only map a source that is byte-for-byte the fenced body.
+        return unless source && offset && @content[offset, source.length] == source
+
+        targets = flowchart_targets(source, offset) || { nodes: {}, edges: [] }
+        targets[:diagram] = target("mermaid_diagram", *range, "Entire diagram")
+        targets
       end
 
       def source_range(position)

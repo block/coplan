@@ -115,3 +115,70 @@ RSpec.describe Coplan::Plans::SourceTargets, "untrusted HTML" do
     expect(doc.css("[data-source-target]")).to be_empty
   end
 end
+
+RSpec.describe Coplan::Plans::SourceTargets, "#ranges" do
+  # The targets annotate offers on the rendered document, which ranges used
+  # to compute by rendering and parsing the whole plan.
+  def rendered_ranges(content)
+    split = Coplan::ContentRegions::Split.call(content) if content.include?(Coplan::ContentRegions::Split::COMPONENT_PREFIX)
+    html = Coplan::Markdown.to_html(split ? split.component_mask : content,
+      options: { extension: Coplan::MarkdownHelper::EXTENSION_OPTIONS, render: { sourcepos: true } }, plugins: { syntax_highlighter: nil })
+    doc = Nokogiri::HTML.fragment(html)
+    split&.regions&.each do |region|
+      doc.add_child(%(<button data-component-comment-line="#{region.start_line}"></button>)) if region.kind == :component
+    end
+    doc = described_class.new(content).annotate(doc)
+    targets = doc.css("[data-source-target]").map { |node| JSON.parse(node["data-source-target"]) }
+    doc.css("[data-source-targets]").each do |node|
+      map = JSON.parse(node["data-source-targets"])
+      targets.concat(map["nodes"].values + map["edges"] + [ map["diagram"] ])
+    end
+    targets.map { |target| target.values_at("kind", "start", "end") }.to_set
+  end
+
+  let(:edge_cases) do
+    {
+      "short rows" => "| A | B | C |\n|---|---|---|\n| a |\n",
+      "empty cells" => "| A | B | C |\n|---|---|---|\n||| |\n|   |\t| x |\n",
+      "escaped pipes and extra cells" => "| A | B |\n|---|---|\n| a\\|b | `x` | extra |\n",
+      "tables without outer pipes" => "A | B\n--|--\na | b\n",
+      "Unicode cells" => "🌱\n\n| Nom | Note |\n| --- | --- |\n| 同 | **same** |\n| 同 | **same** |\n",
+      "nested tables" => "> | A | B |\n> |---|---|\n> | 1 | 2 |\n\n- item\n\n  | A | B |\n  |---|---|\n  | 1 | 2 |\n",
+      "footnote tables" => "Text[^1] and again[^1].\n\n[^1]: Note\n\n    | A | B |\n    |---|---|\n    | 1 | 2 |\n\n[^2]: Unused\n\n    | C |\n    |---|\n    | 3 |\n",
+      "authored HTML with source positions" => "Secret\n\n<table><tr><td data-sourcepos=\"1:1-1:6\">x</td></tr></table>\n\n| A |\n|---|\n| x |\n\n" \
+        "<td data-sourcepos=\"7:2-7:4\">x</td>\n\n<pre lang=\"mermaid\" data-sourcepos=\"1:1-1:5\"><code>graph TD\nA-->B</code></pre>\n\n" \
+        "<div data-source-target='{\"kind\":\"table_cell\",\"start\":0,\"end\":3}'>x</div>\n",
+      "mermaid info strings" => "```mermaid title\ngraph TD\nA-->B\n```\n\n```mermaid\ttab\ngraph TD\nA-->B\n```\n\n```mermaid\vx\ngraph TD\nA-->B\n```\n\n" \
+        "```mermaid&#32;x\ngraph TD\nA-->B\n```\n\n```&#109;ermaid\ngraph TD\nA-->B\n```\n\n```Mermaid\ngraph TD\nA-->B\n```\n\n~~~mermaid\ngraph TD\nA-->B\n~~~\n",
+      "nested and indented fences" => "  ```mermaid\n  graph TD\n  A-->B\n  ```\n\n   ```mermaid\n graph TD\n   A-->B\n   ```\n\n" \
+        "> ```mermaid\n> graph TD\n> A-->B\n> ```\n\n1. a\n   - b\n\n     ```mermaid\n     graph TD\n     A-->B\n     ```\n\n    graph TD\n    A-->B\n",
+      "unclosed and empty fences" => "```mermaid\n```\n\n```mermaid\ngraph TD\nA-->B",
+      "line endings" => "```mermaid\r\nflowchart LR\r\nA-->B\r\n```\r\n\r\n| A |\r\n|---|\r\n| x |\r\n\r\n```mermaid\rflowchart LR\rA-->B\r```\r",
+      "characters XML cannot hold" => "```mermaid\nflowchart LR\nA-->B\u0001\n```\n\n```mermaid\nA\u007F\f\e\uFFFE\u0085\n```\n\n" \
+        "```mermaid\nflowchart LR\nA-->B\u0000\n```\n\n| A\u0001 | \uFFFF |\n|---|---|\n\n```mermaid\nflowchart LR\nA-->B\u0001",
+      "NUL ending an unclosed fence" => "```mermaid\nflowchart LR\nA-->B\u0000",
+      "lettered lists and summaries" => "a) first\nb) second\n\n   | A | B |\n   |---|---|\n   | 1 | 2 |\n\nA) x\n\n```mermaid\ngraph TD\nA-->B\n```\n\n" \
+        "> [!SUMMARY]\n> | A | B |\n> |---|---|\n> | 1 | 2 |\n",
+      "components" => "Résumé\r\n\r\n::: {.component title=\"Retry flow\"}\r\n\r\n| A |\n|---|\n| x |\n\n```mermaid\ngraph TD\nA-->B\n```\n\n:::\r\n\r\n" \
+        "| A |\r\n|---|\r\n| x |\r\n\r\n::: {.component}\n\nroot.textContent = 'café';\n\n:::\n"
+    }
+  end
+
+  it "equals the targets annotate offers on the rendered document" do
+    corpus = edge_cases.merge(Dir[Coplan::Engine.root.join("db/demo/content/*.md")].to_h { |path| [ File.basename(path), File.read(path) ] })
+    kinds = Set.new
+    corpus.each do |name, content|
+      ranges = described_class.new(content).ranges
+      expect(ranges).to eq(rendered_ranges(content)), name
+      kinds.merge(ranges.map(&:first))
+    end
+    expect(kinds).to eq(described_class::KINDS.to_set)
+  end
+
+  it "does not render the document" do
+    expect(Commonmarker).not_to receive(:to_html)
+    expect(Nokogiri::HTML::DocumentFragment).not_to receive(:parse)
+    content = "| A |\n|---|\n| x |\n\n```mermaid\ngraph TD\nA-->B\n```\n"
+    expect(described_class.new(content).ranges.map(&:first).tally).to eq("table_cell" => 2, "mermaid_node" => 2, "mermaid_edge" => 1, "mermaid_diagram" => 1)
+  end
+end
