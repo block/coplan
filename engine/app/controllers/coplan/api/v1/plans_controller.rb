@@ -6,6 +6,9 @@ module Coplan
 
         before_action :set_plan, only: [ :show, :update, :version, :versions, :comments, :snapshot, :review_evidence, :locations, :writing_provenance ]
         before_action :authorize_plan_access!, only: [ :show, :update, :version, :versions, :comments, :snapshot, :review_evidence, :locations, :writing_provenance ]
+        around_action only: [ :snapshot, :show, :version ] do |_controller, action|
+          Documents.for_plan(@plan, :read, &action)
+        end
 
         def index
           plans = Plan

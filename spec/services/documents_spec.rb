@@ -2,11 +2,45 @@ require "rails_helper"
 
 RSpec.describe Coplan::Documents do
   it "loads Rust as part of the engine, without host configuration" do
+    described_class.load_native!
     expect(Coplan::Native.compile("雪 **bold**", "雪 **bold**", "{}").text).to eq("雪 bold")
     expect(Coplan::Configuration.new).not_to respond_to(:document_backend, :document_write_backend, :prepare_document_writes)
   end
 
+  describe ".for_plan" do
+    let(:plan) { build(:plan) }
+
+    it "keeps unscoped processing on Ruby and restores the caller after nested work" do
+      allow(Coplan.configuration).to receive(:document_processor).and_return(->(_, op) { op == :read ? :native : :ruby })
+      expect(described_class.native?).to be(false)
+      described_class.for_plan(plan, :read) do
+        expect(described_class.index("雪")).to be_a(described_class::NativeIndex)
+        described_class.for_plan(plan, :write) do
+          expect(described_class.index("雪")).to be_a(described_class::ReferenceIndex)
+        end
+        expect(described_class.native?).to be(true)
+      end
+      expect(described_class.native?).to be(false)
+    end
+
+    it "defaults to Ruby on policy failure without retrying a failing action" do
+      allow(Coplan.configuration).to receive(:document_processor).and_return(->(*) { raise "offline" })
+      calls = 0
+      expect do
+        described_class.for_plan(plan, :read) do
+          calls += 1
+          expect(described_class.native?).to be(false)
+          raise "action failed"
+        end
+      end.to raise_error("action failed")
+      expect(calls).to eq(1)
+      expect(Coplan::Current.document_processor).to be_nil
+    end
+  end
+
   context "with the native extension" do
+    before { described_class.load_native! }
+
     CORPUS = [
       "", "plain text", "Café 日本語 👩‍💻 é", "a\nb\n", "a\r\nb\r\n",
       "**bold** _emphasis_ ~~deleted~~ :smile:", "[link](https://example.com) ![alt](image.png)",

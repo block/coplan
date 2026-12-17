@@ -1,5 +1,5 @@
 # Benchmark-only oracle. This file is outside the engine gem and cannot change
-# a host's runtime configuration. Production always uses the Rust pipeline.
+# a host's runtime configuration.
 module DocumentBenchmarkReference
   module_function
 

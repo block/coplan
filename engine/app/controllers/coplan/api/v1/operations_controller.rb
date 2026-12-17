@@ -4,6 +4,9 @@ module Coplan
       class OperationsController < BaseController
         before_action :set_plan
         before_action :authorize_plan_access!
+        around_action do |_controller, action|
+          Documents.for_plan(@plan, :write, &action)
+        end
         # A stale agent write gets rebased through intervening versions
         # below. A stale write over a *human's* hand edit does not — it is
         # refused here, before any of that machinery runs.

@@ -1,6 +1,5 @@
 require "coplan/version"
 require "commonmarker"
-require "coplan/native/coplan_document"
 require "diffy"
 require "openai"
 require "rails-i18n"

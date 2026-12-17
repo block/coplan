@@ -10,7 +10,7 @@ RSpec.describe "Engine native packaging" do
     expect(specification.files).to include("native/Cargo.lock", "native/core/src/lib.rs", "native/ruby/src/lib.rs", "native/rust-toolchain.toml")
     expect(specification.files.grep(/\.(so|bundle|gem)$/)).to be_empty
     dependency = specification.dependencies.find { |item| item.name == "commonmarker" }
-    expect(dependency.requirement).to be_satisfied_by(Gem::Version.new("2.6.3"))
+    expect(dependency.requirement).to be_satisfied_by(Gem::Version.new("2.10.0"))
     expect(dependency.requirement).not_to be_satisfied_by(Gem::Version.new("2.9.0"))
   end
 end

@@ -6,6 +6,8 @@ module Coplan
     # ApplyOperations because a later operation may target earlier new text.
     class AssembleReplacements
       def self.call(content:, operations:)
+        return ApplyOperations.call(content: content, operations: operations) unless Documents.native?
+
         length = content.length
         cursor = delta = 0
         replacements = []

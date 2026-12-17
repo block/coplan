@@ -353,7 +353,7 @@ fn options(value: &serde_json::Value) -> Options<'static> {
     o.extension.autolink = true;
     o.extension.tasklist = true;
     o.extension.shortcodes = true;
-    o.extension.header_ids = Some(String::new());
+    o.extension.header_id_prefix = Some(String::new());
     o.render.hardbreaks = true;
     o.render.github_pre_lang = true;
     o.render.width = 80;
@@ -415,7 +415,7 @@ fn options(value: &serde_json::Value) -> Options<'static> {
         o.render.width = v as usize;
     }
     if let Some(v) = value["extension"].get("header_ids") {
-        o.extension.header_ids = v.as_str().map(String::from);
+        o.extension.header_id_prefix = v.as_str().map(String::from);
     }
     if let Some(v) = value["extension"]["front_matter_delimiter"]
         .as_str()

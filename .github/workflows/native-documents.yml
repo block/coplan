@@ -32,16 +32,20 @@ jobs:
         with:
           ruby-version: .ruby-version
           bundler-cache: true
+      - name: Boot and save without the Coplan extension
+        env:
+          COPLAN_DOCUMENTS_RUBY_ONLY: "1"
+        run: |
+          sudo systemctl start mysql
+          bin/rails db:create db:schema:load
+          bin/rails runner 'Rails.application.eager_load!; abort if defined?(Coplan::Native)'
+          bundle exec rspec spec/requests/api/v1/{content,operations}_spec.rb spec/services/plans/replace_content_spec.rb
       - name: Check native library
         run: |
           cargo fmt --manifest-path engine/native/Cargo.toml --check
           cargo clippy --locked --manifest-path engine/native/Cargo.toml -p coplan-document-core --all-targets -- -D warnings
           cargo test --locked --manifest-path engine/native/Cargo.toml -p coplan-document-core
           bin/build-native
-      - name: Create isolated database
-        run: |
-          sudo systemctl start mysql
-          bin/rails db:create db:schema:load
       - name: Compare native reads and prepared writes with reference behavior
         run: bundle exec rspec --exclude-pattern 'spec/system/**/*_spec.rb' --format progress --format json --out tmp/native-results.json
       - name: Enforce performance budgets

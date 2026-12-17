@@ -1,5 +1,5 @@
 {
-  "reference": "986d70a34437a61102065a1f028e8259a1e4f3ef",
+  "reference": "42a002e5cd9acc5af7704c768c0fd58607a74ab3",
   "cases": [
     {
       "source": "# Heading\n\nCafé **雪** and 👩‍💻 é.\n",
@@ -8,7 +8,7 @@
         "footnotes": "inline",
         "footnote_prefix": "fixture"
       },
-      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><h1>\n<a href=\"#heading\" class=\"anchor\" id=\"heading\"></a>Heading</h1>\n<p>Café <strong>雪</strong> and 👩‍💻 é.</p>\n</div>"
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><h1 id=\"heading\">Heading<a href=\"#heading\" aria-label=\"Link to heading 'Heading'\" class=\"anchor\"></a>\n</h1>\n<p>Café <strong>雪</strong> and 👩‍💻 é.</p>\n</div>"
     },
     {
       "source": "# Heading\n\nCafé **雪** and 👩‍💻 é.\n",
@@ -17,7 +17,7 @@
         "footnotes": "exclude",
         "footnote_prefix": "fixture"
       },
-      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><h1>\n<a href=\"#heading\" class=\"anchor\" id=\"heading\"></a>Heading</h1>\n<p>Café <strong>雪</strong> and 👩‍💻 é.</p>\n</div>"
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><h1 id=\"heading\">Heading<a href=\"#heading\" aria-label=\"Link to heading 'Heading'\" class=\"anchor\"></a>\n</h1>\n<p>Café <strong>雪</strong> and 👩‍💻 é.</p>\n</div>"
     },
     {
       "source": "# Heading\n\nCafé **雪** and 👩‍💻 é.\n",
@@ -35,7 +35,7 @@
         "footnotes": "inline",
         "footnote_prefix": "fixture"
       },
-      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><h1>\n<a href=\"#heading\" class=\"anchor\" id=\"heading\"></a>Heading</h1>\n<p>Café <strong>雪</strong> and 👩‍💻 é.</p>\n</div>"
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><h1 id=\"heading\">Heading<a href=\"#heading\" aria-label=\"Link to heading 'Heading'\" class=\"anchor\"></a>\n</h1>\n<p>Café <strong>雪</strong> and 👩‍💻 é.</p>\n</div>"
     },
     {
       "source": "# Heading\n\nCafé **雪** and 👩‍💻 é.\n",
@@ -44,7 +44,7 @@
         "footnotes": "exclude",
         "footnote_prefix": "fixture"
       },
-      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><h1>\n<a href=\"#heading\" class=\"anchor\" id=\"heading\"></a>Heading</h1>\n<p>Café <strong>雪</strong> and 👩‍💻 é.</p>\n</div>"
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><h1 id=\"heading\">Heading<a href=\"#heading\" aria-label=\"Link to heading 'Heading'\" class=\"anchor\"></a>\n</h1>\n<p>Café <strong>雪</strong> and 👩‍💻 é.</p>\n</div>"
     },
     {
       "source": "# Heading\n\nCafé **雪** and 👩‍💻 é.\n",
@@ -170,7 +170,7 @@
         "footnotes": "inline",
         "footnote_prefix": "fixture"
       },
-      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><ol type=\"A\">\n<li>first</li>\n<li>next</li>\n</ol>\n<h2>\n<a href=\"#21-heading\" class=\"anchor\" id=\"21-heading\"></a>2.1 Heading</h2>\n<p><a href=\"#section-2-1\">section</a></p>\n</div>"
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><ol type=\"A\">\n<li>first</li>\n<li>next</li>\n</ol>\n<h2 id=\"21-heading\">2.1 Heading<a href=\"#21-heading\" aria-label=\"Link to heading '2.1 Heading'\" class=\"anchor\"></a>\n</h2>\n<p><a href=\"#section-2-1\">section</a></p>\n</div>"
     },
     {
       "source": "A) first\nB) next\n\n## 2.1 Heading\n[section](#section-2-1)",
@@ -179,7 +179,7 @@
         "footnotes": "exclude",
         "footnote_prefix": "fixture"
       },
-      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><ol type=\"A\">\n<li>first</li>\n<li>next</li>\n</ol>\n<h2>\n<a href=\"#21-heading\" class=\"anchor\" id=\"21-heading\"></a>2.1 Heading</h2>\n<p><a href=\"#section-2-1\">section</a></p>\n</div>"
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><ol type=\"A\">\n<li>first</li>\n<li>next</li>\n</ol>\n<h2 id=\"21-heading\">2.1 Heading<a href=\"#21-heading\" aria-label=\"Link to heading '2.1 Heading'\" class=\"anchor\"></a>\n</h2>\n<p><a href=\"#section-2-1\">section</a></p>\n</div>"
     },
     {
       "source": "A) first\nB) next\n\n## 2.1 Heading\n[section](#section-2-1)",
@@ -197,7 +197,7 @@
         "footnotes": "inline",
         "footnote_prefix": "fixture"
       },
-      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><ol type=\"A\">\n<li>first</li>\n<li>next</li>\n</ol>\n<h2>\n<a href=\"#21-heading\" class=\"anchor\" id=\"21-heading\"></a>2.1 Heading</h2>\n<p><a href=\"#section-2-1\">section</a></p>\n</div>"
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><ol type=\"A\">\n<li>first</li>\n<li>next</li>\n</ol>\n<h2 id=\"21-heading\">2.1 Heading<a href=\"#21-heading\" aria-label=\"Link to heading '2.1 Heading'\" class=\"anchor\"></a>\n</h2>\n<p><a href=\"#section-2-1\">section</a></p>\n</div>"
     },
     {
       "source": "A) first\nB) next\n\n## 2.1 Heading\n[section](#section-2-1)",
@@ -206,7 +206,7 @@
         "footnotes": "exclude",
         "footnote_prefix": "fixture"
       },
-      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><ol type=\"A\">\n<li>first</li>\n<li>next</li>\n</ol>\n<h2>\n<a href=\"#21-heading\" class=\"anchor\" id=\"21-heading\"></a>2.1 Heading</h2>\n<p><a href=\"#section-2-1\">section</a></p>\n</div>"
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><ol type=\"A\">\n<li>first</li>\n<li>next</li>\n</ol>\n<h2 id=\"21-heading\">2.1 Heading<a href=\"#21-heading\" aria-label=\"Link to heading '2.1 Heading'\" class=\"anchor\"></a>\n</h2>\n<p><a href=\"#section-2-1\">section</a></p>\n</div>"
     },
     {
       "source": "A) first\nB) next\n\n## 2.1 Heading\n[section](#section-2-1)",
@@ -757,5 +757,6 @@
       },
       "html": ""
     }
-  ]
+  ],
+  "commonmarker": "2.10.0"
 }

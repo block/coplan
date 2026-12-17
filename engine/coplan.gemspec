@@ -20,7 +20,7 @@ Gem::Specification.new do |spec|
 
   spec.add_dependency "rails", ">= 8.0"
   spec.add_dependency "rails-i18n", "~> 8.0"
-  spec.add_dependency "commonmarker", "= 2.6.3"
+  spec.add_dependency "commonmarker", "= 2.10.0"
   spec.add_dependency "rb_sys", "~> 0.9.130"
   spec.add_dependency "diff-lcs"
   spec.add_dependency "diffy"

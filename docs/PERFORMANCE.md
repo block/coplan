@@ -122,8 +122,8 @@ and prints median request times. `--reports-only` rechecks the saved reports.
 On macOS and Linux, `memory-*.txt` records each backend process's peak resident
 memory, including boot and all document sizes. This is not per-request memory;
 verification holds both implementations and should be evaluated separately.
-These modes are benchmark-only oracles outside the engine gem. Hosts always use
-Rust and have no backend setting. To measure one mode separately:
+The benchmark compares pure computations outside the engine gem. Run it
+without a host rollout policy or emergency override. To measure one mode separately:
 
 ```sh
 DATABASE_URL=mysql2://root@localhost/coplan_document_pipeline_test bin/performance-requests --backend ruby

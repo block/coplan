@@ -30,6 +30,20 @@ RSpec.describe "Api::V1::Content", type: :request do
     put api_v1_plan_content_path(plan), params: payload, headers: headers, as: :json
   end
 
+  it "selects the document processor once for the write, and never repeats the commit" do
+    policy = double("policy")
+    allow(Coplan.configuration).to receive(:document_processor).and_return(policy)
+    if ENV["COPLAN_DOCUMENTS_RUBY_ONLY"] == "1"
+      expect(policy).not_to receive(:call)
+    else
+      expect(policy).to receive(:call).with(plan, :write).once.and_return(:ruby)
+    end
+    expect(Coplan::Documents).not_to receive(:load_native!)
+    expect { put_content(initial_content.sub("one", "雪")) }.to change { plan.plan_versions.count }.by(1)
+    expect(response).to be_successful
+    expect(plan.reload.current_content).to include("雪")
+  end
+
   describe "happy path" do
     it "creates a new version with the supplied content" do
       new_body = initial_content.sub("Section one.", "Section ONE rewritten.")

@@ -5,9 +5,33 @@ module Coplan
   # compatibility mapping for document constructs not represented by Comrak.
   module Documents
     class ParityError < StandardError; end
-    COMMONMARKER_VERSION = "2.6.3".freeze
+    COMMONMARKER_VERSION = "2.10.0".freeze
 
     module_function
+
+    def native?
+      return false if ENV["COPLAN_DOCUMENTS_RUBY_ONLY"] == "1"
+
+      return Current.document_processor == :native if Current.document_processor
+
+      Coplan.configuration.document_processor.nil?
+    end
+
+    def for_plan(plan, operation)
+      policy = Coplan.configuration.document_processor
+      return yield unless policy
+      return Current.set(document_processor: :ruby) { yield } if ENV["COPLAN_DOCUMENTS_RUBY_ONLY"] == "1"
+
+      processor = begin
+        policy.call(plan, operation) == :native ? :native : :ruby
+      rescue StandardError => error
+        ActiveSupport::Notifications.instrument("policy_error.documents.coplan", error: error.class.name)
+        :ruby
+      end
+      ActiveSupport::Notifications.instrument("process.documents.coplan", processor:, operation:) do
+        Current.set(document_processor: processor) { yield }
+      end
+    end
 
     def load_native!
       unless Commonmarker::VERSION == COMMONMARKER_VERSION
@@ -73,11 +97,13 @@ module Coplan
       options = { exclude_nonprose:, source_spans:, exclude_images: }
       reference = -> { Plans::MarkdownTextExtractor.new(content, **options).call }
 
+      return ReferenceIndex.new(reference.call) unless native?
+
       load_native!
       # Derived data only: no user permissions, unread state, or component
       # runtime state. Changing the parser or mapping rules invalidates it.
       persist = cache && !Rails.cache.is_a?(ActiveSupport::Cache::NullStore)
-      key = [ "coplan/documents/index-v4", Coplan::VERSION, COMMONMARKER_VERSION, Digest::SHA256.hexdigest(JSON.generate(render_configuration)), Digest::SHA256.hexdigest(content), options.values ]
+      key = [ "coplan/documents/index-v5", Coplan::VERSION, COMMONMARKER_VERSION, Digest::SHA256.hexdigest(JSON.generate(render_configuration)), Digest::SHA256.hexdigest(content), options.values ]
       cached = Rails.cache.read(key) if persist
       document = begin
         Native.restore(cached) if cached.is_a?(String)
@@ -110,7 +136,7 @@ module Coplan
     def to_html(source, **options)
       reference = -> { Commonmarker.to_html(source, **options) }
       plugins = Commonmarker::Config.process_plugins(options.fetch(:plugins, Commonmarker::Config::PLUGINS))
-      return reference.call if plugins[:syntax_highlighter]
+      return reference.call if plugins[:syntax_highlighter] || !native?
 
       load_native!
       markdown = Commonmarker::Config.process_options(options[:options] || {})

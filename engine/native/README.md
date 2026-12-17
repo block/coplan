@@ -3,7 +3,7 @@
 Coplan requires Ruby 4+ and uses a Rust extension for Markdown parsing, source
 indexes, and document replacements. The extension ships in `coplan-engine`.
 
-Comrak 0.49.0 matches the pinned Commonmarker 2.6.3. Ruby still normalizes Coplan
+Comrak 0.54.0 matches the pinned Commonmarker 2.10.0. Ruby still normalizes Coplan
 extensions, sanitizes HTML, resolves semantic edits, and selects diffs. Raw HTML
 and a few source constructs retain the existing Ruby mapping logic so comments
 keep their exact character offsets. Those cases emit `fallback.documents.coplan`.
@@ -73,6 +73,23 @@ fails the test. Linux and macOS CI run this check.
 
 Benchmark scripts compare the Rust implementation with the reference. See
 [performance checks](../../docs/PERFORMANCE.md) for budgets and request trials.
+
+## Rolling out on a host
+
+By default the engine loads its extension on first use. Set
+`COPLAN_DOCUMENTS_RUBY_ONLY=1` and restart web and job processes to run
+without loading the Coplan extension. Keep building and checking the binary
+at installation time. Commonmarker itself also uses native code.
+
+To try individual plans, set `config.document_processor` in `Coplan.configure`
+to a callable taking a plan and `:read` or `:write`. Return `:native` to opt
+in. The decision covers the reader, body fragments, API snapshots and
+document saves for that request. With a policy installed, missing context,
+policy errors and other return values select Ruby. Jobs without a plan scope
+stay on Ruby. The process override takes precedence over the policy.
+
+Select by stable plan ID so collaborators agree. Compare immutable inputs
+outside the request. Never retry a write after a processor error.
 
 ## Save behavior
 
