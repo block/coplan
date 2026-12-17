@@ -9,11 +9,31 @@ module LargeDocumentPerformance
   SAMPLES = 3
   SMALL = 4_000
   LARGE = 16_000
+  TABLE_COLUMNS = 4
+  TABLE_SMALL = 2_000
+  TABLE_LARGE = 8_000
 
   def self.source(paragraphs, unicode: false)
     text = PARAGRAPH * paragraphs
     text[0] = "é" if unicode
     text
+  end
+
+  def self.table_source(rows, unicode: false)
+    text = "| Name | Owner | State | Notes |\n|---|---|---|---|\n" + ("| item | team | open | **some** `code` |\n" * rows)
+    text[2] = "é" if unicode
+    text
+  end
+
+  def self.source_target_html(text)
+    Coplan::Markdown.to_html(text, options: { extension: Coplan::MarkdownHelper::EXTENSION_OPTIONS, render: { sourcepos: true } },
+      plugins: { syntax_highlighter: nil })
+  end
+
+  # Builds and signs a comment target for every cell, as page rendering does.
+  def self.annotate_targets(text, html)
+    doc = Coplan::Plans::SourceTargets.new(text).annotate(Nokogiri::HTML.fragment(html))
+    doc.css("[data-source-target]").map { |node| JSON.parse(node["data-source-target"]) }
   end
 
   def self.median(values)
@@ -39,7 +59,7 @@ module LargeDocumentPerformance
   end
 
   def self.run(large: false, &on_progress)
-    report = { status: "running", ruby: RUBY_DESCRIPTION, samples: SAMPLES, extraction: {}, rendering: {}, failures: [] }
+    report = { status: "running", ruby: RUBY_DESCRIPTION, samples: SAMPLES, extraction: {}, source_targets: {}, rendering: {}, failures: [] }
     checkpoint = lambda do |workload|
       report[:current_workload] = workload
       on_progress&.call(report)
@@ -104,6 +124,52 @@ module LargeDocumentPerformance
       per_character = sample.fetch(:median_allocated_objects).to_f / sample.fetch(:characters)
       report[:failures] << "#{name}: #{per_character.round(2)} objects per character (budget 20)" if per_character > 20
     end
+
+    # Comment targets for every table cell. One accented character once made
+    # each cell's character slice scan the document from the start.
+    table_cases = { ascii_small: table_source(TABLE_SMALL), ascii_large: table_source(TABLE_LARGE),
+                    unicode_small: table_source(TABLE_SMALL, unicode: true), unicode_large: table_source(TABLE_LARGE, unicode: true) }
+    table_html = table_cases.transform_values { |text| source_target_html(text) }
+    checkpoint.call("source target warmup")
+    annotate_targets(table_source(100, unicode: true), source_target_html(table_source(100, unicode: true)))
+    target_measurements = Hash.new { |hash, key| hash[key] = [] }
+    target_digests = {}
+    SAMPLES.times do |iteration|
+      table_cases.keys.rotate(iteration).each do |name|
+        workload = "source targets #{name} sample #{iteration + 1}/#{SAMPLES}"
+        checkpoint.call(workload)
+        result, metrics = measure { annotate_targets(table_cases.fetch(name), table_html.fetch(name)) }
+        target_measurements[name] << metrics
+        # Ranges, labels and text, with the one substituted character normalized.
+        normalized = result.map { |target| target.values_at("kind", "start", "end", "label") + [ target.fetch("text").tr("é", "N") ] }
+        expected = ((name.end_with?("large") ? TABLE_LARGE : TABLE_SMALL) + 1) * TABLE_COLUMNS
+        report[:failures] << "source targets #{name}: #{normalized.length} targets, expected #{expected}" unless normalized.length == expected
+        digest = Digest::SHA256.hexdigest(Marshal.dump(normalized))
+        report[:failures] << "source targets #{name}: targets changed between samples" if target_digests[name] && target_digests[name] != digest
+        target_digests[name] = digest
+        result = normalized = nil
+        checkpoint.call(workload)
+      end
+    end
+    target_measurements.each do |name, samples|
+      report[:source_targets][name] = { characters: table_cases.fetch(name).length, measurements: samples,
+        median_cpu_seconds: median(samples.map { |sample| sample.fetch(:cpu_seconds) }),
+        median_allocated_objects: median(samples.map { |sample| sample.fetch(:allocated_objects) }),
+        targets_sha256: target_digests.fetch(name) }
+    end
+    %i[small large].each do |size|
+      unless target_digests.fetch(:"ascii_#{size}") == target_digests.fetch(:"unicode_#{size}")
+        report[:failures] << "source targets #{size}: Unicode changed target ranges, labels or text"
+      end
+    end
+    targets = report.fetch(:source_targets)
+    %i[ascii unicode].each do |kind|
+      small, big = targets.values_at(:"#{kind}_small", :"#{kind}_large")
+      ratio = big.fetch(:median_cpu_seconds) / small.fetch(:median_cpu_seconds)
+      report[:failures] << "source targets #{kind}: 4x input used #{ratio.round(2)}x CPU (budget 7x)" if ratio > 7
+    end
+    penalty = targets.fetch(:unicode_large).fetch(:median_cpu_seconds) / targets.fetch(:ascii_large).fetch(:median_cpu_seconds)
+    report[:failures] << "source targets: one Unicode character used #{penalty.round(2)}x ASCII CPU (budget 3x)" if penalty > 3
 
     # Existing uncached rendering has a known source-position selector cost.
     # Characterize it honestly; do not loosen a passing budget to bless it.
