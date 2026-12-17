@@ -15,8 +15,8 @@ module Coplan
       #
       # Render inline rather than send_file: the JS lives inside the gem,
       # so any reverse proxy that intercepts X-Sendfile (NGINX et al) won't
-      # reach it. The file is small and cached in memory at boot, then we
-      # substitute the digested icon URL per request.
+      # reach it. The script is cached at boot, and each response embeds
+      # the digested icon URL and the host's localized offline pages.
       response.headers["Cache-Control"] = "no-cache"
       icon = view_context.asset_path(view_context.coplan_logo_asset(format: :png))
       offline_pages = Coplan.configuration.ui_locales.index_with do |locale|

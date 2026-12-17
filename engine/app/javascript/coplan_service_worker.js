@@ -20,15 +20,20 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || request.mode !== "navigate" || request.destination !== "document") return
   if (!request.url.startsWith(self.registration.scope)) return
 
-  event.respondWith(fetch(request).catch(() => new Response(offlinePage(), {
+  event.respondWith(fetch(request).catch(offlineResponse))
+})
+
+function offlineResponse() {
+  const nonce = self.crypto.randomUUID()
+  return new Response(offlinePage().replace("__COPLAN_RETRY_NONCE__", nonce), {
     status: 503,
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "no-store",
-      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"
+      "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; base-uri 'none'; frame-ancestors 'none'`
     }
-  })))
-})
+  })
+}
 
 function offlinePage() {
   const pages = settings.offlinePages

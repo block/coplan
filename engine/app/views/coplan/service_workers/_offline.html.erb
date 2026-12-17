@@ -21,24 +21,29 @@
     main { max-width: 30rem; padding: 2rem 1.5rem; }
     h1 { font-size: 1.75rem; line-height: 1.2; margin: 0; }
     p { margin: .75rem 0 1.5rem; }
-    a {
+    button {
       display: inline-block;
       padding: .55rem 1rem;
+      border: 0;
       border-radius: .5rem;
       background: light-dark(#2458be, #a7c4ff);
       color: light-dark(white, #162441);
+      font: inherit;
       font-weight: 600;
-      text-decoration: none;
+      cursor: pointer;
     }
-    a:hover { text-decoration: underline; }
-    a:focus-visible { outline: 2px solid light-dark(#2458be, #a7c4ff); outline-offset: 3px; }
+    button:hover { text-decoration: underline; }
+    button:focus-visible { outline: 2px solid light-dark(#2458be, #a7c4ff); outline-offset: 3px; }
   </style>
 </head>
 <body>
   <main>
     <h1><%= t("coplan.pwa.offline_title", locale: locale) %></h1>
     <p><%= t("coplan.pwa.offline_description", locale: locale) %></p>
-    <a href=""><%= t("coplan.pwa.retry", locale: locale) %></a>
+    <button id="retry" type="button"><%= t("coplan.pwa.retry", locale: locale) %></button>
   </main>
+  <script nonce="__COPLAN_RETRY_NONCE__">
+    document.getElementById("retry").addEventListener("click", () => location.reload())
+  </script>
 </body>
 </html>
