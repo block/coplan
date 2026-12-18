@@ -1008,14 +1008,18 @@ RSpec.describe "Large editor draft backups", type: :system do
           const stale = storage.writeDraft(key, raw);
           storage.checkpointDraft(key, newer);
           await Promise.allSettled([stale]);
-          return {saved, retired, removed, preserved: localStorage.getItem(key) === newer};
+          const preserved = localStorage.getItem(key) === newer;
+          const latest = JSON.stringify({content: "雪".repeat(140000), backupOrder: {writer: key, sequence: 3}});
+          const writing = storage.writeDraft(key, latest);
+          await Promise.allSettled([writing, storage.removeDraft(key, newer)]);
+          return {saved, retired, removed, preserved, latest: localStorage.getItem(key) === latest};
         } finally {
           IDBDatabase.prototype.transaction = original;
           localStorage.removeItem(key);
         }
       })().then(done, error => done({error: error.message}));
     JS
-    expect(result).to eq("saved" => true, "retired" => true, "removed" => true, "preserved" => true)
+    expect(result).to eq("saved" => true, "retired" => true, "removed" => true, "preserved" => true, "latest" => true)
   end
 
   it "explains backup failures without preventing a server save" do

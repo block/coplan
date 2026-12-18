@@ -261,7 +261,10 @@ module Coplan
           @source_lines.fetch(pos[:end_line] - 1).byteslice(0, pos[:end_column]).length
         raw = source_chars(first, last - 1)
         safe = ApplicationController.helpers.sanitize(raw, tags: MarkdownHelper::ALLOWED_TAGS, attributes: MarkdownHelper::ALLOWED_ATTRIBUTES)
-        visible = Nokogiri::HTML5.fragment(safe.to_s).text
+        fragment = Nokogiri::HTML5.fragment(safe.to_s)
+        # The reader renders footnotes separately from the selectable body.
+        fragment.css("section[data-footnotes]").remove if safe.to_s.include?("data-footnotes")
+        visible = fragment.text
         return if visible.empty?
 
         candidate, spans, cursor = +"", [], 0

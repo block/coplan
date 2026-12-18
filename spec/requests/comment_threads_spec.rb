@@ -216,15 +216,17 @@ RSpec.describe "CommentThreads", type: :request do
     end
   end
 
-  it "maps a nested selection to the visible occurrence after a hidden comment" do
-    content = "<!-- Hello -->\n\nBefore.\n\n> <div>Hello</div>\n\nAfter."
-    version = create(:plan_version, plan: plan, revision: 3, actor_id: alice.id, content_markdown: content)
-    plan.update!(current_plan_version: version, current_revision: 3)
-    post plan_comment_threads_path(plan), params: {
-      comment_thread: { anchor_text: "Hello", anchor_occurrence_source: "rendered", body_markdown: "Visible text." }
-    }, headers: { "Accept" => "text/vnd.turbo-stream.html" }
-    expect(response).to have_http_status(:ok)
-    expect(plan.comment_threads.last.anchor_start).to eq(content.rindex("Hello"))
+  [ "<!-- Hello -->\n\nBefore.\n\n> <div>Hello</div>\n\nAfter.",
+    "> <section data-footnotes=\"\">Hello</section>\n\nHello" ].each do |content|
+    it "targets the visible occurrence in #{content.inspect}" do
+      version = create(:plan_version, plan: plan, revision: 3, actor_id: alice.id, content_markdown: content)
+      plan.update!(current_plan_version: version, current_revision: 3)
+      post plan_comment_threads_path(plan), params: {
+        comment_thread: { anchor_text: "Hello", anchor_occurrence_source: "rendered", body_markdown: "Visible text." }
+      }, headers: { "Accept" => "text/vnd.turbo-stream.html" }
+      expect(response).to have_http_status(:ok)
+      expect(plan.comment_threads.last.anchor_start).to eq(content.rindex("Hello"))
+    end
   end
 
   it "refuses an ambiguous unmapped selection instead of moving it to neighboring text" do
