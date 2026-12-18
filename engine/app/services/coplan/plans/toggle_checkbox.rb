@@ -39,6 +39,11 @@ module Coplan
       end
 
       def call
+        snapshot = @plan.class.includes(:current_plan_version).find(@plan.id)
+        prepared = if snapshot.current_revision == @base_revision
+          operation = checkbox_operation(snapshot.current_content.to_s)
+          PrepareOperations.call(plan: snapshot, operations: [ operation ]) if operation
+        end
         ActiveRecord::Base.transaction do
           @plan.lock!
           @plan.reload
@@ -52,22 +57,19 @@ module Coplan
           end
 
           current_content = @plan.current_content || ""
-          operation = { "op" => "replace_exact", "old_text" => @old_text, "new_text" => @new_text }
-          if @line
-            occurrence = occurrence_at_line(current_content, @old_text, @line)
-            if occurrence.nil?
-              raise LineMismatchError.new(
-                "old_text does not match line #{@line}",
-                current_revision: @plan.current_revision
-              )
+          prepared = nil unless prepared&.matches?(@plan)
+          result = if prepared
+            prepared.checked_result
+          else
+            operation = checkbox_operation(current_content)
+            unless operation
+              raise LineMismatchError.new("old_text does not match line #{@line}", current_revision: @plan.current_revision)
             end
-            operation["occurrence"] = occurrence
+            Plans::ApplyOperations.call(content: current_content, operations: [ operation ])
           end
 
-          result = Plans::ApplyOperations.call(content: current_content, operations: [ operation ])
-
           new_revision = @plan.current_revision + 1
-          diff = Diffy::Diff.new(current_content, result[:content]).to_s
+          diff = prepared&.diff || Diffy::Diff.new(current_content, result[:content]).to_s
 
           version = PlanVersion.create_for_commit!(
             plan: @plan,
@@ -85,19 +87,23 @@ module Coplan
           AdvanceVersion.call(plan: @plan, version: version)
           @plan.comment_threads.mark_out_of_date_for_new_version!(version)
 
-          Broadcaster.replace_to(
-            @plan,
-            target: "plan-header",
-            partial: "coplan/plans/header",
-            locals: { plan: @plan }
-          )
-          Broadcaster.replace_plan_content(@plan)
+          Broadcaster.replace_plan_after_commit(@plan)
 
           { version: version, plan: @plan }
         end
       end
 
       private
+
+      def checkbox_operation(content)
+        operation = { "op" => "replace_exact", "old_text" => @old_text, "new_text" => @new_text }
+        if @line
+          occurrence = occurrence_at_line(content, @old_text, @line)
+          return unless occurrence
+          operation["occurrence"] = occurrence
+        end
+        operation
+      end
 
       def checkbox_input_sources(content)
         match = @old_text.match(/\A\s*[*+-]\s+\[([ xX])\]\s/)

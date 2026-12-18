@@ -8,6 +8,6 @@
     on write paths; expiry picks up renderer changes within 15 minutes. -%>
 <% content = plan.current_content.to_s %>
 <% locale = markdown_cache_locale(content, presentations: true) %>
-<% cache [Coplan::EmbedDomain.order(:hostname).pluck(:hostname), request&.host, "coplan/plan-content-body-shared-component-bundles", locale, plan.id, plan.current_plan_version_id, Coplan.configuration.components_enabled], expires_in: 15.minutes, skip_digest: true do %>
+<% cache [Coplan::EmbedDomain.order(:hostname).pluck(:hostname), request&.host, "coplan/plan-content-body-shared-component-bundles", Coplan::Documents.renderer_cache_key, locale, plan.id, plan.current_plan_version_id, Coplan.configuration.components_enabled], expires_in: 15.minutes, skip_digest: true do %>
   <%= render_plan_document(content, version: plan.current_plan_version) %>
 <% end %>

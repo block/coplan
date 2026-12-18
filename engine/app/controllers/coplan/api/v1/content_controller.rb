@@ -19,6 +19,9 @@ module Coplan
       class ContentController < BaseController
         before_action :set_plan
         before_action :authorize_plan_access!
+        around_action do |_controller, action|
+          Documents.for_plan(@plan, :write, &action)
+        end
         before_action :guard_human_edits!
 
         def update

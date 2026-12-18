@@ -1,12 +1,13 @@
 import { t } from "coplan/ui_messages"
 import { Controller } from "@hotwired/stimulus"
 import { commandFor } from "coplan/shortcuts"
+import { writeDraft, removeDraft, draftEntries, checkpointDraft, draftDigest, draftOrder, compareDrafts } from "coplan/draft_storage"
 
 // One network operation at a time. Every response is reconciled with both the
 // sent snapshot and edits typed while it was in flight. Nothing clears a draft
 // until the server has acknowledged that exact content.
 export default class extends Controller {
-  static targets = ["textarea", "surface", "status", "statusText", "statusAnnouncement", "back", "rawSurface", "toolbar", "formatControls", "moreTools", "newLanguage", "codePicker", "contentPicker", "componentChoiceButton", "componentChoices", "componentGuide", "codeOption", "draftNotice", "legacyDraftNotice", "conflict", "error", "retry", "review", "replace", "latest", "style", "subscription", "citationDialog", "citationBody", "citationTitle", "citationError", "citationSave", "uploadNotice", "uploadMessage", "uploadDismiss"]
+  static targets = ["textarea", "surface", "status", "statusText", "statusAnnouncement", "back", "rawSurface", "toolbar", "formatControls", "moreTools", "newLanguage", "codePicker", "contentPicker", "componentChoiceButton", "componentChoices", "componentGuide", "codeOption", "draftNotice", "backupNotice", "legacyDraftNotice", "conflict", "error", "retry", "review", "replace", "latest", "style", "subscription", "citationDialog", "citationBody", "citationTitle", "citationError", "citationSave", "uploadNotice", "uploadMessage", "uploadDismiss"]
   static values = { planId: String, userId: String, draftScope: String, revision: Number, stateUrl: String, tokenUrl: String, previewUrl: String, leaseUrl: String, attachmentsUrl: String, inline: Boolean, embedDomains: Array, componentCatalog: Object }
 
   revisionValueChanged(revision) {
@@ -19,7 +20,8 @@ export default class extends Controller {
     this.base = { ...this.snapshot(), revision: this.revisionValue }
     this.token = crypto.randomUUID()
     this.creationKey = crypto.randomUUID()
-    this.restoreDraft(this.discardDraftOnReload())
+    await this.restoreDraft(await this.discardDraftOnReload())
+    if (!this.active) return
     // Turbo owns subscribing/unsubscribing as its element enters/leaves the DOM.
     // Catch up on connection, including revisions committed while disconnected.
     this.subscriptionObserver = new MutationObserver(records => {
@@ -80,6 +82,7 @@ export default class extends Controller {
 
   disconnect() {
     this.active = false
+    this.legacyReview = null
     this.subscriptionObserver?.disconnect()
     this.commentsObserver?.disconnect()
     this.toolResizeObserver?.disconnect()
@@ -244,11 +247,12 @@ export default class extends Controller {
   }
   scheduleSave(delay = 900) {
     clearTimeout(this.saveTimer)
-    if (!this.blocked && !this.retryable) this.saveTimer = setTimeout(() => this.flush(false), delay)
+    if (!this.discarding && !this.blocked && !this.retryable) this.saveTimer = setTimeout(() => this.flush(false), delay)
   }
   submit(event) { event.preventDefault(); this.flush(true) }
   async flush(manual = false, overwriteRevision = null, finalize = false) {
     clearTimeout(this.saveTimer)
+    if (this.discarding) return false
     if (this.editor && !this.isNew && !this.dirty() && !overwriteRevision && !finalize) return true
     // A selected type may prefill a template. Choosing it is still a local
     // draft; the first content edit, including a title edit, creates the plan.
@@ -443,24 +447,33 @@ export default class extends Controller {
   }
   async discardChanges(event) {
     event?.preventDefault()
+    if (this.discarding) return
+    this.discarding = true
+    this.legacyReview = null
+    clearTimeout(this.saveTimer)
     this.setStatus(t("coplan.client.editor.reverting"), "saving")
-    await this.whenIdle()
-    if (!this.active) return
-    // A connection error has no pendingRemote; the last acknowledged
-    // snapshot still gives us a useful, immediate way out.
-    const latest = this.pendingRemote || this.base
-    this.base = { content: latest.content, title: latest.title, tags: latest.tags, revision: latest.revision }
-    this.applyBase()
-    this.revisionValue = latest.revision
-    if (latest.url) this.backTarget.href = latest.url
-    this.blocked = false
-    this.retryable = false
-    this.pendingRemote = null
-    this.conflictTarget.hidden = true
-    this.draftNoticeTarget.hidden = true
-    this.clearDraft()
-    this.setStatus(t("coplan.client.editor.reverted", { revision: latest.revision }), "saved")
-    this.refresh()
+    this.element.inert = true
+    try {
+      await this.whenIdle()
+      if (!this.active) return
+      await this.clearDraft({ discard: true })
+      if (!this.active) return
+      this.token = crypto.randomUUID()
+      // A connection error has no pendingRemote; the last acknowledged
+      // snapshot still gives us a useful, immediate way out.
+      const latest = this.pendingRemote || this.base
+      this.base = { content: latest.content, title: latest.title, tags: latest.tags, revision: latest.revision }
+      this.applyBase()
+      this.revisionValue = latest.revision
+      if (latest.url) this.backTarget.href = latest.url
+      this.blocked = false
+      this.retryable = false
+      this.pendingRemote = null
+      this.conflictTarget.hidden = true
+      this.draftNoticeTarget.hidden = true
+      this.setStatus(t("coplan.client.editor.reverted", { revision: latest.revision }), "saved")
+      this.refresh()
+    } finally { this.element.inert = false; this.discarding = false }
   }
   applyBase() {
     this.inputOrigins?.record(this.base.content, "unknown")
@@ -542,12 +555,16 @@ export default class extends Controller {
   }
   beforeUnload(event) {
     if (!this.active || (!this.dirty() && !this.richEditor?.uploading)) return
-    this.persistDraft()
+    if (!this.discarding) this.persistDraft()
+    // A queued IndexedDB write is not durable yet. Try a final synchronous
+    // copy; the unsaved-changes prompt remains when storage cannot fit it.
+    if (!this.discarding && this.base && this.dirty()) checkpointDraft(this.draftKey(), this.draftSnapshot())
     event.preventDefault()
     event.returnValue = ""
   }
   back(event) {
     event.preventDefault()
+    if (this.inlineValue && this.backupError) this.backupNoticeTarget.hidden = false
     if (this.inlineValue && this.blocked) window.location.reload()
     // A recovered snapshot clears retryable before its scheduled save starts.
     // Keep the action consistent with the Retry sync control still on screen.
@@ -602,11 +619,30 @@ export default class extends Controller {
     }))
   }
   beforeVisit(event) {
-    // A failed sync should not block unrelated navigation. disconnect()
-    // retains the draft if the author chooses to return to it.
-    if (this.leaving || ((this.retryable || this.blocked) && !this.richEditor?.uploading && !this.uploadErrors?.size)) return
+    if (this.leaving) return
     event.preventDefault()
-    this.navigate(() => event.detail.url)
+    if ((this.retryable || this.blocked) && !this.richEditor?.uploading && !this.uploadErrors?.size) this.leaveWithDraft(event.detail.url)
+    else this.navigate(() => event.detail.url)
+  }
+  async leaveWithDraft(url) {
+    if (this.navigating || this.discarding) return
+    this.navigating = true
+    this.element.inert = true
+    try {
+      while (this.active) {
+        const backup = this.persistDraft()
+        const generation = this.backupGeneration
+        const backedUp = await backup
+        if (!this.active) return
+        // Remote reconciliation can change the draft while storage is busy.
+        if (generation !== this.backupGeneration) continue
+        if (this.discarding) return
+        if (!backedUp && !checkpointDraft(this.draftKey(), this.draftSnapshot())) return
+        this.leaving = true
+        window.Turbo.visit(url)
+        return
+      }
+    } finally { this.element.inert = false; this.navigating = false }
   }
   whenIdle() { return this.busy ? new Promise(resolve => (this.idleWaiters ||= []).push(resolve)) : Promise.resolve() }
   releaseIdle() { for (const resolve of this.idleWaiters || []) resolve(); this.idleWaiters = [] }
@@ -1045,47 +1081,189 @@ export default class extends Controller {
     try { return JSON.parse(sessionStorage.getItem(this.tabDraftKey()) || "[]").filter(key => typeof key === "string" && key.startsWith(this.draftPrefix())) }
     catch { return [] }
   }
-  discardDraftOnReload() {
+  async discardDraftOnReload() {
     if (this.isNew) return false
     if (window.__coplanEditorReloadHandled === this.draftPrefix()) return false
     const navigation = performance.getEntriesByType("navigation")[0]
     if (navigation?.type !== "reload" || navigation.name.split("#")[0] !== location.href.split("#")[0]) return false
     window.__coplanEditorReloadHandled = this.draftPrefix()
-    try {
-      for (const key of this.tabDraftKeys()) localStorage.removeItem(key)
-      sessionStorage.removeItem(this.tabDraftKey())
-    } catch {}
+    await this.discardTrackedDrafts(this.tabDraftKeys())
     return true
   }
-  persistDraft() {
-    if (!this.base) return
+  discardedDrafts() {
+    const drafts = new Map(this.pendingDiscards || [])
+    const allowed = key => typeof key === "string" && (key.startsWith(this.draftPrefix()) || key === `coplan-editor-draft-${this.planIdValue}`)
+    try {
+      for (const item of JSON.parse(sessionStorage.getItem(this.tabDraftKey() + "-discarded") || "[]")) {
+        const [key, digest] = Array.isArray(item) ? item : [item, "1"]
+        if (allowed(key)) drafts.set(key, this.mergeDraftRetirements(drafts.get(key), digest))
+      }
+    } catch {}
+    try {
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith("coplan-discarded-") && allowed(key.slice("coplan-discarded-".length))) {
+          const draftKey = key.slice("coplan-discarded-".length)
+          const marker = localStorage.getItem(key)
+          if (marker) drafts.set(draftKey, this.mergeDraftRetirements(marker, drafts.get(draftKey)))
+        }
+      }
+    } catch {}
+    return drafts
+  }
+  discardedDraftKeys() { return [...this.discardedDrafts().keys()] }
+  mergeDraftRetirements(...values) {
+    const expand = value => {
+      if (!value) return []
+      if (!value.startsWith("{")) return [value]
+      const { also = [], ...primary } = JSON.parse(value)
+      return [JSON.stringify(primary), ...also.flatMap(expand)]
+    }
+    const markers = [...new Set(values.flatMap(expand))]
+    if (markers.includes("1")) return "1"
+    const order = marker => marker.startsWith("{") ? JSON.parse(marker).order : null
+    const stronger = (left, right) => {
+      const a = order(left), b = order(right)
+      return typeof a?.writer === "string" && a.writer === b?.writer &&
+        Number.isSafeInteger(a.sequence) && Number.isSafeInteger(b.sequence) && a.sequence > b.sequence
+    }
+    // Later sequences retire earlier copies from that writer. Incomparable
+    // legacy snapshots retain their own digests; wall clocks cannot order them.
+    const retained = markers.filter(marker => !markers.some(other => stronger(other, marker)))
+    if (retained.length <= 1) return retained[0]
+    // Keep the primary digest/order readable by already-open older tabs.
+    const primary = retained[0].startsWith("{") ? JSON.parse(retained[0]) : {digest: retained[0], savedAt: 0}
+    return JSON.stringify({...primary, also: retained.slice(1)})
+  }
+  async isDiscardedDraft(raw, marker) {
+    if (!marker) return false
+    if (marker === "1") return true
+    const expected = marker.startsWith("{") ? JSON.parse(marker) : { digest: marker, savedAt: 0 }
+    if ((expected.order && compareDrafts(raw, JSON.stringify({backupOrder: expected.order})) === -1) || await draftDigest(raw) === expected.digest) return true
+    for (const item of expected.also || []) if (await this.isDiscardedDraft(raw, item)) return true
+    return false
+  }
+  async draftRetirement(raw) {
+    return JSON.stringify({ digest: await draftDigest(raw), order: draftOrder(raw) })
+  }
+  async discardTrackedDrafts(requested = []) {
+    const discarded = this.discardedDrafts()
+    const snapshots = new Map()
+    for (const item of requested) {
+      const {key, raw, retirement} = typeof item === "string" ? {key: item} : item
+      const marker = raw === undefined ? "1" : retirement || await this.draftRetirement(raw)
+      discarded.set(key, this.mergeDraftRetirements(discarded.get(key), marker))
+      if (raw !== undefined) snapshots.set(key, raw)
+    }
+    if (!discarded.size) return
+    this.pendingDiscards = discarded
+    // Remember intent before async deletion so failed/aborted cleanup cannot
+    // restore a deliberately discarded draft on the next visit.
+    const remember = pending => {
+      // Local markers survive closing the tab; session tracking remains a
+      // fallback when localStorage rejects a write.
+      for (const key of discarded.keys()) {
+        try {
+          if (pending.has(key)) {
+            // Another tab may retire more snapshots while a digest is computed.
+            pending.set(key, this.mergeDraftRetirements(localStorage.getItem("coplan-discarded-" + key), pending.get(key)))
+            localStorage.setItem("coplan-discarded-" + key, pending.get(key))
+          } else if (localStorage.getItem("coplan-discarded-" + key) === discarded.get(key)) localStorage.removeItem("coplan-discarded-" + key)
+        } catch {}
+      }
+      try {
+        if (pending.size) sessionStorage.setItem(this.tabDraftKey() + "-discarded", JSON.stringify([...pending]))
+        else sessionStorage.removeItem(this.tabDraftKey() + "-discarded")
+      } catch {}
+    }
+    remember(discarded)
+    const entries = [...discarded]
+    const results = await Promise.allSettled(entries.map(async ([key, digest]) => {
+      if (digest === "1") return removeDraft(key)
+      // Clear known checkpoints even when IndexedDB is unavailable. Retain
+      // the merged marker on failure so the remaining copies stay retired.
+      if (snapshots.has(key)) await removeDraft(key, snapshots.get(key))
+      const stored = (await draftEntries(key, { strict: true, includeShadowed: true })).filter(item => item.key === key)
+      for (const item of stored) {
+        if (await this.isDiscardedDraft(item.raw, digest)) await removeDraft(key, item.raw)
+      }
+    }))
+    this.pendingDiscards = new Map(entries.filter((_, index) => results[index].status === "rejected"))
+    remember(this.pendingDiscards)
+    try {
+      const retained = this.tabDraftKeys().filter(key => !discarded.has(key) || this.pendingDiscards.has(key))
+      if (retained.length) sessionStorage.setItem(this.tabDraftKey(), JSON.stringify(retained))
+      else sessionStorage.removeItem(this.tabDraftKey())
+    } catch {}
+  }
+  draftSnapshot() {
+    this.backupSequence = (this.backupSequence || 0) + 1
+    return JSON.stringify({ ...this.snapshot(), backupOrder: {writer: this.token, sequence: this.backupSequence}, inputOrigins: this.inputOrigins?.draft(), creationInputSources: this.creationInputSources, revision: this.base.revision, base: this.base, creationKey: this.creationKey, creationSnapshot: this.creationSnapshot, reviewRequired: !!this.blocked, legacySource: this.legacySource, savedAt: Date.now() })
+  }
+  async persistDraft() {
+    if (!this.base || this.discarding) return false
+    const generation = this.backupGeneration = (this.backupGeneration || 0) + 1
     try {
       if (this.dirty() || this.blocked) {
-        localStorage.setItem(this.draftKey(), JSON.stringify({ ...this.snapshot(), inputOrigins: this.inputOrigins?.draft(), creationInputSources: this.creationInputSources, revision: this.base.revision, base: this.base, creationKey: this.creationKey, creationSnapshot: this.creationSnapshot, reviewRequired: !!this.blocked, legacySource: this.legacySource, savedAt: Date.now() }))
-        sessionStorage.setItem(this.tabDraftKey(), JSON.stringify([...new Set([...this.tabDraftKeys(), this.draftKey()])]))
+        try { sessionStorage.setItem(this.tabDraftKey(), JSON.stringify([...new Set([...this.tabDraftKeys(), this.draftKey()])])) } catch {}
+        this.ownedDraftWritten = true
+        await writeDraft(this.draftKey(), this.draftSnapshot())
       }
-      else this.clearDraft()
-    } catch { this.setStatus(t("coplan.client.editor.storage_unavailable"), "error") }
+      else await this.clearDraft()
+      if (generation === this.backupGeneration) {
+        const recovered = this.backupError
+        this.backupError = false
+        if (this.active) {
+          this.backupNoticeTarget.hidden = true
+          if (recovered && this.statusTextTarget.textContent === t("coplan.client.editor.storage_unavailable")) {
+            this.setStatus(this.busy ? t("coplan.client.editor.saving") : t("coplan.client.editor.ready_to_save"), this.busy ? "saving" : "queued")
+          }
+        }
+      }
+      return true
+    } catch {
+      if (!this.active || generation !== this.backupGeneration) return false
+      this.backupError = true
+      this.backupNoticeTarget.hidden = false
+      if (!this.blocked && !this.retryable) this.setStatus(t("coplan.client.editor.storage_unavailable"), "error")
+      return false
+    }
   }
-  restoreDraft(skipScopedDrafts = false) {
+  async restoreDraft(skipScopedDrafts = false) {
     try {
+      await this.discardTrackedDrafts()
+      const discarded = this.discardedDrafts()
       if (!this.isNew) {
-        const key = `coplan-editor-draft-${this.planIdValue}`, raw = localStorage.getItem(key)
-        let data
+        const key = `coplan-editor-draft-${this.planIdValue}`
+        let raw, data
+        try { raw = localStorage.getItem(key) } catch {}
         try { data = JSON.parse(raw) } catch {}
-        if (typeof data?.content === "string" && Number.isInteger(data.revision)) {
-          this.legacyDraft = { key, raw, data }
+        if (!await this.isDiscardedDraft(raw, discarded.get(key)) && typeof data?.content === "string" && Number.isInteger(data.revision)) {
+          this.legacyDraft = { key, raw, data, retirement: await this.draftRetirement(raw) }
           this.legacyDraftNoticeTarget.hidden = false
         }
       }
       if (skipScopedDrafts) return
-      const candidates = Object.keys(localStorage).filter(key => key.startsWith(this.draftPrefix())).map(key => ({ key, raw: localStorage.getItem(key) }))
-        .map(item => { try { return { ...item, data: JSON.parse(item.raw) } } catch { return null } }).filter(item => item?.data)
+      const recoverable = await Promise.all((await draftEntries(this.draftPrefix())).map(async item =>
+        await this.isDiscardedDraft(item.raw, discarded.get(item.key)) ? null : item))
+      const candidates = recoverable.filter(Boolean)
+        .map(item => {
+          try {
+            const data = JSON.parse(item.raw)
+            return typeof data?.content === "string" ? { ...item, data: { ...data, ...(item.ambiguous ? {reviewRequired: true} : {}) } } : null
+          } catch { return null }
+        }).filter(Boolean)
         .sort((a, b) => (b.data.savedAt || 0) - (a.data.savedAt || 0))
+      if (!this.active) return
       const saved = candidates.find(item => item.key === this.draftKey()) || candidates.find(({ data }) => data.reviewRequired || data.content !== this.base.content || data.title !== this.base.title || data.tags !== this.base.tags)
       if (!saved) return
-      this.recoveredDraft = saved
+      saved.retirement = await this.draftRetirement(saved.raw)
       const draft = saved.data
+      // Finish asynchronous preparation before exposing any recovered content.
+      // Lifecycle backups must never see that content without its consent flag.
+      const legacySource = draft.legacySource?.key === `coplan-editor-draft-${this.planIdValue}` ?
+        { ...draft.legacySource, retirement: await this.draftRetirement(draft.legacySource.raw) } : null
+      if (!this.active) return
+      this.recoveredDraft = saved
       this.creationKey = draft.creationKey ?? this.creationKey
       this.creationSnapshot = draft.creationSnapshot
       this.creationInputSources = draft.creationInputSources
@@ -1094,8 +1272,8 @@ export default class extends Controller {
       this.textareaTarget.value = draft.content
       this.element.querySelector('[name="plan[tag_names]"]').value = draft.tags ?? this.base.tags
       this.draftNoticeTarget.hidden = false
-      if (draft.legacySource?.key === `coplan-editor-draft-${this.planIdValue}`) {
-        this.legacySource = draft.legacySource
+      if (legacySource) {
+        this.legacySource = legacySource
         this.legacyDraftNoticeTarget.hidden = true
       }
       if (draft.reviewRequired) { this.blocked = true; this.fail(t("coplan.client.editor.recovered_draft_review")) }
@@ -1135,21 +1313,39 @@ export default class extends Controller {
   }
 
   async reviewLegacyDraft(event) {
-    if (!this.legacyDraft || !this.richEditor) return
+    if (!this.legacyDraft || !this.richEditor || this.discarding) return
+    const review = this.legacyReview = Symbol()
+    const cancelled = () => this.legacyReview !== review || !this.active || this.discarding
     const button = event.currentTarget
     button.disabled = true
     button.setAttribute("aria-busy", "true")
     try {
-      // A response already in flight must finish before installing a draft
-      // that requires consent; accept() clears the previous conflict state.
-      while (this.busy || this.composing) { await this.whenIdle(); await this.whenCompositionEnds(); if (!this.active) return }
-      // Keep any newer draft in its own slot before opening this unowned copy.
-      this.persistDraft()
+      // Keep the current draft durably before replacing the editor. Saves,
+      // remote reconciliation and composition can start while storage waits.
+      // Recheck all of them after every backup: a late accept() would otherwise
+      // clear the legacy draft's confirmation block.
+      while (!cancelled()) {
+        while (this.busy || this.composing) {
+          await this.whenIdle()
+          if (cancelled()) return
+          await this.whenCompositionEnds()
+          if (cancelled()) return
+        }
+        const backup = this.persistDraft(), generation = this.backupGeneration
+        const backedUp = await backup
+        if (cancelled()) return
+        if (this.busy || this.composing || generation !== this.backupGeneration) continue
+        if (!backedUp && !checkpointDraft(this.draftKey(), this.draftSnapshot())) return
+        break
+      }
+      // Discard wins even if its cleanup finished while this backup waited.
+      if (cancelled()) return
       this.token = crypto.randomUUID()
+      this.ownedDraftWritten = false
       const latest = this.pendingRemote || this.base
       this.base = { ...latest }
       this.applyBase()
-      this.legacySource = { key: this.legacyDraft.key, raw: this.legacyDraft.raw }
+      this.legacySource = { key: this.legacyDraft.key, raw: this.legacyDraft.raw, retirement: this.legacyDraft.retirement }
       this.recoveredDraft = null
       this.updateEditors(this.legacyDraft.data.content)
       this.inputOrigins?.record(this.legacyDraft.data.content, "unknown")
@@ -1158,21 +1354,56 @@ export default class extends Controller {
       this.showConflict(latest, t("coplan.client.editor.review_before_replacing"))
       this.editor.view.focus()
     } finally {
+      if (this.legacyReview === review) this.legacyReview = null
       button.disabled = false
       button.removeAttribute("aria-busy")
     }
   }
-  clearDraft() {
+  async clearDraft({ discard = false } = {}) {
+    const key = this.draftKey(), recovered = this.recoveredDraft, legacy = this.legacySource
+    const tabKey = this.tabDraftKey()
+    const generation = this.backupGeneration = (this.backupGeneration || 0) + 1
+    this.backupError = false
+    if (this.active) this.backupNoticeTarget.hidden = true
+    const drafts = [...(this.ownedDraftWritten ? [{ key }] : []), ...[recovered, legacy].filter(Boolean)]
+    // Retire the owned slot synchronously and give later edits a fresh slot.
+    // Recovered copies already carry their digest, computed when read, so
+    // acknowledgement records retirement before any asynchronous deletion.
+    if (this.ownedDraftWritten) this.token = crypto.randomUUID()
+    this.ownedDraftWritten = false
+    await this.discardTrackedDrafts(drafts)
+    const results = drafts.map(draft => ({status: this.discardedDraftKeys().includes(draft.key) ? "rejected" : "fulfilled"}))
+    // A newer backup owns its session tracking. Failed save cleanups retain
+    // recovery references; explicit discards retry from their persisted digests.
+    if (generation !== this.backupGeneration) return
+    const cleared = drafts.filter((_, index) => results[index].status === "fulfilled")
+    if ((discard || cleared.includes(recovered)) && this.recoveredDraft === recovered) this.recoveredDraft = null
+    if ((discard || cleared.includes(legacy)) && this.legacySource === legacy) this.legacySource = null
+    if (discard && legacy && this.legacyDraft?.key === legacy.key && this.legacyDraft.raw === legacy.raw) this.legacyDraft = null
     try {
-      const ownedDrafts = this.tabDraftKeys().filter(key => key !== this.draftKey() && key !== this.recoveredDraft?.key)
-      if (ownedDrafts.length) sessionStorage.setItem(this.tabDraftKey(), JSON.stringify(ownedDrafts))
-      else sessionStorage.removeItem(this.tabDraftKey())
-      localStorage.removeItem(this.draftKey())
-      if (this.recoveredDraft && localStorage.getItem(this.recoveredDraft.key) === this.recoveredDraft.raw) localStorage.removeItem(this.recoveredDraft.key)
-      if (this.legacySource && localStorage.getItem(this.legacySource.key) === this.legacySource.raw) localStorage.removeItem(this.legacySource.key)
-      this.legacySource = null
-      this.recoveredDraft = null
+      const ownedDrafts = JSON.parse(sessionStorage.getItem(tabKey) || "[]").filter(key => !cleared.some(draft => draft.key === key))
+      if (ownedDrafts.length) sessionStorage.setItem(tabKey, JSON.stringify(ownedDrafts))
+      else sessionStorage.removeItem(tabKey)
     } catch {}
   }
-  discardDraft() { this.clearDraft(); this.applyBase(); this.blocked = false; this.draftNoticeTarget.hidden = true; this.refresh() }
+  async discardDraft() {
+    if (this.discarding) return
+    this.discarding = true
+    this.legacyReview = null
+    clearTimeout(this.saveTimer)
+    this.setStatus(t("coplan.client.editor.reverting"), "saving")
+    this.element.inert = true
+    try {
+      await this.whenIdle()
+      if (!this.active) return
+      await this.clearDraft({ discard: true })
+      if (!this.active) return
+      this.token = crypto.randomUUID()
+      this.applyBase()
+      this.blocked = false
+      this.draftNoticeTarget.hidden = true
+      this.setStatus(t("coplan.client.editor.reverted", { revision: this.base.revision }), "saved")
+      this.refresh()
+    } finally { this.element.inert = false; this.discarding = false }
+  }
 }

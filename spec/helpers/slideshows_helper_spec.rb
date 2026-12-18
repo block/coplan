@@ -355,7 +355,7 @@ RSpec.describe Coplan::SlideshowsHelper, type: :helper do
       content = "# Intro\n\none\n\n---\n\n# Intro\n\ntwo"
       doc = deck(content)
 
-      anchors = doc.css("a.anchor").map { |a| [ a["id"], a["href"] ] }
+      anchors = doc.css("a.anchor").map { |a| [ a.parent["id"], a["href"] ] }
       expect(anchors).to eq([ [ "intro", "#intro" ], [ "intro-1", "#intro-1" ] ])
     end
 
@@ -363,17 +363,17 @@ RSpec.describe Coplan::SlideshowsHelper, type: :helper do
       content = "# Intro\n\n# Intro\n\n---\n\n# Intro"
       doc = deck(content)
 
-      expect(doc.css("a.anchor").map { |a| a["id"] }).to eq(%w[intro intro-1 intro-2])
+      expect(doc.css("a.anchor").map { |a| a.parent["id"] }).to eq(%w[intro intro-1 intro-2])
     end
 
     it "gives repeated numbered headings their document-mode section ids" do
       content = "# 1. Goals\n\ngoals\n\n---\n\n# 1. Goals\n\nrevisited, see [above](#section-1)"
       doc = deck(content)
 
-      expect(doc.css("h1").map { |h| h["id"] }).to eq(%w[section-1 section-1-2])
+      expect(doc.css("h1 > [data-heading-alias]").map { |a| a["id"] }).to eq(%w[section-1 section-1-2])
     end
 
-    it "aligns numbered aliases across slides while keeping their heading ids", :heading_slug_ids do
+    it "aligns numbered aliases across slides while keeping their heading ids" do
       doc = deck(<<~MARKDOWN)
         See [the second section](#section-4-1-2).
 
@@ -395,7 +395,7 @@ RSpec.describe Coplan::SlideshowsHelper, type: :helper do
       content = "Ref[^a]\n\n[^a]: note\n\n    # Intro\n\n---\n\n# Intro\n\nslide two"
       doc = deck(content)
 
-      expect(doc.css("a.anchor").map { |a| a["id"] }).to eq(%w[intro])
+      expect(doc.css("a.anchor").map { |a| a.parent["id"] }).to eq(%w[intro])
     end
 
     it "enhances section links whose target heading lives on another slide" do
@@ -415,8 +415,8 @@ RSpec.describe Coplan::SlideshowsHelper, type: :helper do
       content = "<table><tr><td>\n\n# 1. Alpha\n\n</td></tr>\n\n---\n\n# 2. Xray\n\n</table>\n\n# 3. Beta"
       doc = deck(content)
 
-      expect(doc.at_css("#section-1").text).to include("Alpha")
-      expect(doc.at_css("#section-2").text).to include("Xray")
+      expect(doc.at_css("#section-1[data-heading-alias]").parent.text).to include("Alpha")
+      expect(doc.at_css("#section-2[data-heading-alias]").parent.text).to include("Xray")
     end
 
     it "keeps deck ids unique when an author footnote-section fake spans a slide break" do
@@ -483,7 +483,7 @@ RSpec.describe Coplan::SlideshowsHelper, type: :helper do
       content = "# 1. Alpha\n\n<section data-footnotes>\n\n---\n\n# 1. Beta\n\n# 1. Gamma\n\n</section>"
       doc = deck(content)
 
-      expect(doc.at_css("#section-1").text).to include("Alpha")
+      expect(doc.at_css("#section-1[data-heading-alias]").parent.text).to include("Alpha")
       expect(doc.at_css("#section-1-2")).to be_nil
     end
 
@@ -497,10 +497,10 @@ RSpec.describe Coplan::SlideshowsHelper, type: :helper do
       # Document mode's #foo-bar-1 marks "Foo-Bar"; the deck's surviving
       # anchors must not offer that id on a "Foo Bar" heading.
       expect(doc.at_css("#foo-bar-1")).to be_nil
-      expect(doc.at_css("#foo-bar").parent.text.squish).to eq("Foo Bar")
+      expect(doc.at_css("h1#foo-bar").text.squish).to eq("Foo Bar")
     end
 
-    it "drops a numbered alias from the wrong heading when alignment is skipped", :heading_slug_ids do
+    it "drops a numbered alias from the wrong heading when alignment is skipped" do
       # The fallback still has to protect links when the heading sequences cannot be aligned.
       allow(helper).to receive(:align_heading_ids)
       doc = deck(<<~MARKDOWN)
@@ -524,14 +524,14 @@ RSpec.describe Coplan::SlideshowsHelper, type: :helper do
       content = "<table><tr><td>\n\n# 1. <a data-footnote-ref href=\"https://one.example\">go</a>\n\n</td></tr>\n\n---\n\n# 1. <a data-footnote-ref href=\"https://two.example\">go</a>\n\n</table>\n\n# 2. Beta"
       doc = deck(content)
 
-      expect(doc.at_css("#section-1").at_css("a[data-footnote-ref]")["href"]).to eq("https://one.example")
+      expect(doc.at_css("#section-1[data-heading-alias]").parent.at_css("a[data-footnote-ref]")["href"]).to eq("https://one.example")
     end
 
     it "does not swap ids between same-text headings whose images differ" do
       content = "<table><tr><td>\n\n# 1. ![chart A](https://img.example/a.png)\n\n</td></tr>\n\n---\n\n# 1. ![chart B](https://img.example/b.png)\n\n</table>\n\n# 2. Beta"
       doc = deck(content)
 
-      expect(doc.at_css("#section-1").at_css("img")["src"]).to eq("https://img.example/a.png")
+      expect(doc.at_css("#section-1[data-heading-alias]").parent.at_css("img")["src"]).to eq("https://img.example/a.png")
     end
 
     it "matches document mode when an author id claims a heading's number under an alignment skip" do

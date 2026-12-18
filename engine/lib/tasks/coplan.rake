@@ -17,7 +17,7 @@ namespace :coplan do
     desc "Install the shared demo library (development/test only; preserves local edits)"
     task seed: :environment do
       require "coplan/development_seed"
-      Coplan::DevelopmentSeed.call
+      Coplan::DevelopmentSeed.call(performance: ENV["COPLAN_DEMO_PERFORMANCE"] == "1")
     end
   end
 end

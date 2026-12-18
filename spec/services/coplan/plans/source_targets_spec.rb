@@ -30,6 +30,21 @@ RSpec.describe Coplan::Plans::SourceTargets do
     end
   end
 
+  it "maps Unicode targets without character-indexing the full document for each cell" do
+    content = "🌱 é\n\n| Nom | Note |\n| --- | --- |\n| 同 | **same** |\n| |👩‍💻|\n"
+    expected_source = content.dup
+    html = Commonmarker.to_html(content, options: { render: { sourcepos: true } }, plugins: { syntax_highlighter: nil })
+    mapper = described_class.new(content)
+    expect(content).not_to receive(:[])
+    targets = mapper.annotate(Nokogiri::HTML.fragment(html)).css("[data-source-target]").map { |cell| JSON.parse(cell["data-source-target"]) }
+
+    expect(targets.size).to eq(6)
+    targets.each do |target|
+      expect(target["text"]).to eq(expected_source[target["start"]...target["end"]])
+      expect(described_class.resolve(target["token"], content)).to include("start" => target["start"], "end" => target["end"])
+    end
+  end
+
   it "fences empty cells, including adjacent empty cells, with real source delimiters" do
     content = "| A | B | C |\n|---|---|---|\n||| |\n"
     empty = cells(content).last(3)

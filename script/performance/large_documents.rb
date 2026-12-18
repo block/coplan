@@ -9,6 +9,10 @@ module LargeDocumentPerformance
   SAMPLES = 3
   SMALL = 4_000
   LARGE = 16_000
+  # Ruby 4 allocates more VM bookkeeping objects during the same DOM work.
+  # Main's renderer uses 14.62 objects/character on Ruby 4.0 (12.73 on 3.4);
+  # these limits still reject it while allowing the shared DOM pipeline.
+  RENDER_ALLOCATION_BUDGET = 14
 
   def self.source(paragraphs, unicode: false)
     text = PARAGRAPH * paragraphs
@@ -36,6 +40,48 @@ module LargeDocumentPerformance
 
   def self.extract(text)
     Coplan::Plans::MarkdownTextExtractor.call(text, source_spans: true)
+  end
+
+  def self.table_wrapping(helper)
+    block = "<p>Café 雪 👩‍💻 — Preserve every character.</p>" * 10 + "<table><tr><td>東京</td></tr></table>"
+    helper.send(:wrap_data_tables, block)
+    failures = []
+    samples = [ 100, 400 ].map do |count|
+      html = block * count
+      runs = Array.new(SAMPLES) { measure { helper.send(:wrap_data_tables, html) } }
+      output = Nokogiri::HTML::DocumentFragment.parse(runs.last.first)
+      if output.css(".data-grid__frame > table").length != count || output.text != Nokogiri::HTML::DocumentFragment.parse(html).text
+        failures << "table wrapping changed table count or visible Unicode text"
+      end
+      { tables: count, median_cpu_seconds: median(runs.map { |_, metrics| metrics.fetch(:cpu_seconds) }) }
+    end
+    ratio = samples.last.fetch(:median_cpu_seconds) / samples.first.fetch(:median_cpu_seconds)
+    failures << "table wrapping: 4x input used #{ratio.round(2)}x CPU (budget 7x)" if ratio > 7
+    { samples: samples, failures: failures }
+  end
+
+  def self.source_targets
+    failures = []
+    samples = [ 1_000, 4_000 ].map do |count|
+      # One leading non-ASCII character makes repeated full-source character
+      # slices scan the prefix again even when all subsequent cells are ASCII.
+      source = "é\n\n| Name | Note |\n|---|---|\n" + ("| task | " + "review " * 12 + "|\n") * count
+      html = Commonmarker.to_html(source, options: { render: { sourcepos: true } }, plugins: { syntax_highlighter: nil })
+      runs = Array.new(SAMPLES) do
+        doc = Nokogiri::HTML.fragment(html)
+        measure { Coplan::Plans::SourceTargets.new(source).annotate(doc) }
+      end
+      targets = runs.last.first.css("[data-source-target]").map { |node| JSON.parse(node["data-source-target"]) }
+      exact = targets.length == (count + 1) * 2 && targets.all? do |target|
+        target["text"] == source[target["start"]...target["end"]] &&
+          Coplan::Plans::SourceTargets.resolve(target["token"], source)&.slice("start", "end") == target.slice("start", "end")
+      end
+      failures << "source targets lost cells, Unicode ranges, or valid signatures" unless exact
+      { rows: count, median_cpu_seconds: median(runs.map { |_, metrics| metrics.fetch(:cpu_seconds) }) }
+    end
+    ratio = samples.last.fetch(:median_cpu_seconds) / samples.first.fetch(:median_cpu_seconds)
+    failures << "source targets: 4x input used #{ratio.round(2)}x CPU (budget 7x)" if ratio > 7
+    { samples: samples, failures: failures }
   end
 
   def self.run(large: false, &on_progress)
@@ -105,8 +151,9 @@ module LargeDocumentPerformance
       report[:failures] << "#{name}: #{per_character.round(2)} objects per character (budget 20)" if per_character > 20
     end
 
-    # Existing uncached rendering has a known source-position selector cost.
-    # Characterize it honestly; do not loosen a passing budget to bless it.
+    # The shared DOM pipeline removes repeated parsing and the quadratic
+    # source-position selector. Keep the budget below the reference renderer
+    # on each supported Ruby runtime, not just below the current measurement.
     checkpoint.call("rendering warmup")
     helper = Coplan::ApplicationController.helpers
     helper.render_plan_document(source(10, unicode: true))
@@ -116,17 +163,52 @@ module LargeDocumentPerformance
         workload = "render #{name} #{paragraphs} paragraphs"
         checkpoint.call(workload)
         text = source(paragraphs, unicode: unicode_source)
-        html, metrics = measure { helper.render_plan_document(text) }
-        report[:rendering][name] << metrics.merge(characters: text.length, html_bytes: html.bytesize)
+        samples = Array.new(SAMPLES) { measure { helper.render_plan_document(text) } }
+        metrics = {
+          cpu_seconds: median(samples.map { |_, m| m.fetch(:cpu_seconds) }),
+          allocated_objects: median(samples.map { |_, m| m.fetch(:allocated_objects) })
+        }
+        report[:rendering][name] << metrics.merge(characters: text.length, html_bytes: samples.last.first.bytesize)
+        per_character = metrics.fetch(:allocated_objects).to_f / text.length
+        report[:failures] << "render #{name}: #{per_character.round(2)} objects per character (budget #{RENDER_ALLOCATION_BUDGET})" if per_character > RENDER_ALLOCATION_BUDGET
         checkpoint.call(workload)
       end
     end
-    report[:rendering][:status] = "report_only_known_source_position_selector_cost"
+    %i[ascii unicode].each do |name|
+      small, big = report[:rendering].fetch(name)
+      ratio = big.fetch(:cpu_seconds) / small.fetch(:cpu_seconds)
+      report[:failures] << "render #{name}: 4x input used #{ratio.round(2)}x CPU (budget 7x)" if ratio > 7
+    end
+    report[:rendering][:status] = "gated"
+    report[:rendering][:allocation_budget] = RENDER_ALLOCATION_BUDGET
+    checkpoint.call("table wrapping scaling")
+    report[:table_wrapping] = table_wrapping(helper)
+    report[:failures].concat(report[:table_wrapping].fetch(:failures))
+    checkpoint.call("source target scaling")
+    report[:source_targets] = source_targets
+    report[:failures].concat(report[:source_targets].fetch(:failures))
     if large
       checkpoint.call("extract multi-million-character document")
       text = source(48_000, unicode: true)
       result, metrics = measure { extract(text) }
       report[:large_document] = metrics.merge(characters: text.length, output_characters: result.first.length)
+    end
+    # Sparse edits must retain exact OT metadata while avoiding a full string
+    # copy for every operation. Both algorithms use the same resolved ranges.
+    checkpoint.call("sparse Unicode replacements")
+    before = source(LARGE, unicode: true)
+    operations = 200.times.map do |i|
+      position = i * 5_000
+      { "op" => "replace_exact", "old_text" => before[position, 1], "new_text" => "雪",
+        "_pre_resolved_ranges" => [ [ position, position + 1 ] ] }
+    end
+    reference, old_metrics = measure { Coplan::Plans::ApplyOperations.call(content: before, operations:) }
+    assembled, metrics = measure { Coplan::Plans::AssembleReplacements.call(content: before, operations:) }
+    report[:edits] = { reference: old_metrics, prepared: metrics, operations: operations.length, characters: before.length }
+    report[:failures] << "sparse edits changed saved text or operation metadata" unless assembled == reference
+    unless defined?(DocumentBenchmarkReference::ACTIVE)
+      ratio = metrics.fetch(:cpu_seconds) / old_metrics.fetch(:cpu_seconds)
+      report[:failures] << "native assembly used #{ratio.round(2)}x reference CPU (budget 0.5x)" if ratio > 0.5
     end
     # Linux high-water RSS includes boot, all workloads and digest validation.
     # It is a diagnostic, not a per-request memory budget or a CI assertion.

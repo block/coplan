@@ -174,7 +174,7 @@ RSpec.describe Coplan::MarkdownHelper, type: :helper do
       expect(doc.at_css("#section-3-1")).to satisfy { |target| target == heading || target&.parent == heading }
     end
 
-    it "keeps heading ids and assigns unique numbered aliases", :heading_slug_ids do
+    it "keeps heading ids and assigns unique numbered aliases" do
       doc = Nokogiri::HTML.fragment(helper.render_markdown(<<~MARKDOWN))
         ## 3.1 Existing target
 

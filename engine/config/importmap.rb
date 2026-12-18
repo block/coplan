@@ -43,3 +43,5 @@ pin "coplan/input_origins", to: "coplan/input_origins.js", preload: false
 pin "coplan/syntax_highlight", to: "coplan/syntax_highlight.js", preload: false
 pin "coplan/code_highlight", to: "coplan/code_highlight.js", preload: false
 pin "coplan/microphone", to: "coplan/microphone.js", preload: true
+
+pin "coplan/draft_storage", to: "coplan/draft_storage.js", preload: true
