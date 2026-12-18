@@ -192,6 +192,7 @@ RSpec.describe "CommentThreads", type: :request do
   end
 
   [
+    [ "> <div>Hel<b>lo</b><section data-footnotes=\"\">Hello</section></div>", "Hello", "Hel<b>lo" ],
     [ "> <div>repeat</div>\n\nrepeat", "repeat", "repeat" ],
     [ "<div>Hello world</div>\n", "Hello world", "Hello world" ],
     [ "Tom &amp; Jerry walk home.\n", "Jerry", "Jerry" ],

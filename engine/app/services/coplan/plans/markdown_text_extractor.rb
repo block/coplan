@@ -262,8 +262,6 @@ module Coplan
         raw = source_chars(first, last - 1)
         safe = ApplicationController.helpers.sanitize(raw, tags: MarkdownHelper::ALLOWED_TAGS, attributes: MarkdownHelper::ALLOWED_ATTRIBUTES)
         fragment = Nokogiri::HTML5.fragment(safe.to_s)
-        # The reader renders footnotes separately from the selectable body.
-        fragment.css("section[data-footnotes]").remove if safe.to_s.include?("data-footnotes")
         visible = fragment.text
         return if visible.empty?
 
@@ -286,7 +284,21 @@ module Coplan
         # A single line starts after its container prefix. Continuation
         # lines can include skipped quote markers, so keep those unmapped.
         contiguous = !nested || pos[:start_line] == pos[:end_line]
-        append_span_text(visible, contiguous && candidate == visible ? spans : nil, stripped, positions)
+        verified = contiguous && candidate == visible
+        unless safe.to_s.include?("data-footnotes")
+          return append_span_text(visible, verified ? spans : nil, stripped, positions)
+        end
+
+        # The reader renders footnotes separately. Advance over their source
+        # spans without including them in the selectable body.
+        offset = 0
+        fragment.xpath(".//text()").each do |node|
+          value = node.content
+          unless node.ancestors("section[data-footnotes]").any?
+            append_span_text(value, verified ? spans.slice(offset, value.length) : nil, stripped, positions)
+          end
+          offset += value.length
+        end
       end
 
       def append_source_span(char, position)
