@@ -192,6 +192,7 @@ RSpec.describe "CommentThreads", type: :request do
   end
 
   [
+    [ "> <div>repeat</div>\n\nrepeat", "repeat", "repeat" ],
     [ "<div>Hello world</div>\n", "Hello world", "Hello world" ],
     [ "Tom &amp; Jerry walk home.\n", "Jerry", "Jerry" ],
     [ "Tom &amp; Jerry walk home.\n", "Tom &", "Tom &amp;" ],
@@ -215,8 +216,19 @@ RSpec.describe "CommentThreads", type: :request do
     end
   end
 
-  it "refuses an ambiguous unmapped selection instead of moving it to neighboring text" do
+  it "maps a nested selection to the visible occurrence after a hidden comment" do
     content = "<!-- Hello -->\n\nBefore.\n\n> <div>Hello</div>\n\nAfter."
+    version = create(:plan_version, plan: plan, revision: 3, actor_id: alice.id, content_markdown: content)
+    plan.update!(current_plan_version: version, current_revision: 3)
+    post plan_comment_threads_path(plan), params: {
+      comment_thread: { anchor_text: "Hello", anchor_occurrence_source: "rendered", body_markdown: "Visible text." }
+    }, headers: { "Accept" => "text/vnd.turbo-stream.html" }
+    expect(response).to have_http_status(:ok)
+    expect(plan.comment_threads.last.anchor_start).to eq(content.rindex("Hello"))
+  end
+
+  it "refuses an ambiguous unmapped selection instead of moving it to neighboring text" do
+    content = "<!-- Hello -->\n\nBefore.\n\n> <div>Hello\n> </div>\n\nAfter."
     version = create(:plan_version, plan: plan, revision: 3, actor_id: alice.id, content_markdown: content)
     plan.update!(current_plan_version: version, current_revision: 3)
     expect {

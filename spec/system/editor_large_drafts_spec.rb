@@ -977,11 +977,57 @@ RSpec.describe "Large editor draft backups", type: :system do
     expect(result).to eq("retryRetained" => true, "cleared" => true, "forgotten" => true)
   end
 
+  it "backs up large drafts locally when IndexedDB fails without reviving retired drafts" do
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[0];
+      (async () => {
+        const storage = await import("coplan/draft_storage");
+        const key = "fallback-" + crypto.randomUUID();
+        const raw = JSON.stringify({content: "雪".repeat(140000), backupOrder: {writer: key, sequence: 1}});
+        const original = IDBDatabase.prototype.transaction;
+        try {
+          IDBDatabase.prototype.transaction = () => { throw new DOMException("Storage full", "QuotaExceededError") };
+          await storage.writeDraft(key, raw);
+          const saved = localStorage.getItem(key) === raw;
+          let remove;
+          const started = new Promise(resolve => { remove = resolve });
+          IDBDatabase.prototype.transaction = () => {
+            remove();
+            throw new DOMException("Storage full", "QuotaExceededError");
+          };
+          const retiring = storage.writeDraft(key, raw);
+          await started;
+          const removal = storage.removeDraft(key);
+          await Promise.allSettled([retiring, removal]);
+          const retired = localStorage.getItem(key) === null;
+          const pending = storage.writeDraft(key, raw);
+          const conditional = storage.removeDraft(key, raw);
+          await Promise.allSettled([pending, conditional]);
+          const removed = localStorage.getItem(key) === null;
+          const newer = JSON.stringify({content: "newer", backupOrder: {writer: key, sequence: 2}});
+          const stale = storage.writeDraft(key, raw);
+          storage.checkpointDraft(key, newer);
+          await Promise.allSettled([stale]);
+          return {saved, retired, removed, preserved: localStorage.getItem(key) === newer};
+        } finally {
+          IDBDatabase.prototype.transaction = original;
+          localStorage.removeItem(key);
+        }
+      })().then(done, error => done({error: error.message}));
+    JS
+    expect(result).to eq("saved" => true, "retired" => true, "removed" => true, "preserved" => true)
+  end
+
   it "explains backup failures without preventing a server save" do
     page.execute_script(<<~JS)
       const controller = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("form.document-editor"), "coplan--editor");
       controller.scheduleSave = () => {};
       IDBDatabase.prototype.transaction = () => { throw new DOMException("Storage full", "QuotaExceededError") };
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(key, value) {
+        if (this === localStorage && key === controller.draftKey()) throw new DOMException("Storage full", "QuotaExceededError");
+        return set.call(this, key, value);
+      };
     JS
     find('[aria-label="Document body"]').click
     page.send_keys(:end, " Local change")
@@ -1006,6 +1052,11 @@ RSpec.describe "Large editor draft backups", type: :system do
         controller.blocked = true;
         controller.fail("Review the overlapping edits");
         IDBDatabase.prototype.transaction = () => { throw new DOMException("Storage full", "QuotaExceededError") };
+        const set = Storage.prototype.setItem;
+        Storage.prototype.setItem = function(key, value) {
+          if (this === localStorage && key === controller.draftKey()) throw new DOMException("Storage full", "QuotaExceededError");
+          return set.call(this, key, value);
+        };
         await controller.persistDraft();
         done({conflict: controller.errorTarget.textContent, state: controller.statusTarget.dataset.state});
       })().catch(error => done({error: error.stack}));

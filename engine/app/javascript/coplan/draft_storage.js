@@ -95,7 +95,7 @@ function enqueue(key, action, coalesce = false) {
     entry.started = true
     const run = entry.action
     entry.action = null
-    return run()
+    return run(entry)
   })
   entry.promise = operation
   writes.set(key, entry)
@@ -105,14 +105,22 @@ function enqueue(key, action, coalesce = false) {
 }
 
 export function writeDraft(key, raw) {
-  if (raw.length <= CHECKPOINT_LIMIT) checkpointDraft(key, raw)
-  return enqueue(key, async () => {
+  const checkpointed = raw.length <= CHECKPOINT_LIMIT && checkpointDraft(key, raw)
+  return enqueue(key, async entry => {
     const controller = new AbortController()
     const active = activeWrites.get(key) || new Set()
     active.add(controller)
     activeWrites.set(key, active)
     try { await transact("readwrite", store => store.put(raw, key), controller.signal) }
-    finally {
+    catch (error) {
+      // A delete or a newer write may have taken this slot while IndexedDB
+      // was opening. Never recreate the checkpoint it just cleared.
+      if (controller.signal.aborted || writes.get(key) !== entry) throw error
+      if (checkpointed) return
+      const current = localStorage.getItem(key)
+      if (!canRemove(current, raw) || !checkpointDraft(key, raw)) throw error
+      return
+    } finally {
       active.delete(controller)
       if (!active.size) activeWrites.delete(key)
     }

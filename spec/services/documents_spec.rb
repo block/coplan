@@ -259,6 +259,14 @@ RSpec.describe Coplan::Documents do
       expect { described_class.compare!([ "original" ], [ "wrong" ], :extraction) }.to raise_error(described_class::ParityError)
     end
 
+    it "renders unsupported HTML without materializing an unused Ruby index" do
+      source = "<div>Raw HTML</div>\n\n" + ("Unicode 雪 " * 600)
+      options = { extension: Coplan::MarkdownHelper::EXTENSION_OPTIONS, render: { unsafe: true, sourcepos: true } }
+      plugins = { syntax_highlighter: nil }
+      expect(Coplan::Plans::MarkdownTextExtractor).not_to receive(:new)
+      expect(described_class.to_html(source, options:, plugins:)).to eq(Commonmarker.to_html(source, options:, plugins:))
+    end
+
     it "reports unsupported sanitizer work instead of silently treating it as native" do
       events = []
       callback = ->(*args) { events << args.last.fetch(:reason) }

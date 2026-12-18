@@ -14,7 +14,7 @@ Gem::Specification.new do |spec|
 
   spec.files = Dir.chdir(File.expand_path(__dir__)) do
     Dir["{agent_tools,app,config,db,lib,prompts,exe}/**/*", "Rakefile",
-      "native/{Cargo.toml,Cargo.lock,rust-toolchain.toml}", "native/{core,ruby}/Cargo.toml",
+      "native/{Cargo.toml,Cargo.lock,rust-toolchain.toml,LICENSE}", "native/{core,ruby}/Cargo.toml",
       "native/{core,ruby}/src/**/*.rs", "native/ruby/extconf.rb"].select { |path| File.file?(path) && !path.end_with?(".bundle", ".so") }
   end
 

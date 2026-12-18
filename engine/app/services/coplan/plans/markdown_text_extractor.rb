@@ -280,9 +280,10 @@ module Coplan
         append_text.call(raw.length)
         # Sanitization can remove or repair markup. Only attribute an exact
         # match; never search past removed text for an identical later word.
-        # Nested HTML may have Markdown container prefixes stripped from
-        # the rendered block. Count its text but never guess its offsets.
-        append_span_text(visible, !nested && candidate == visible ? spans : nil, stripped, positions)
+        # A single line starts after its container prefix. Continuation
+        # lines can include skipped quote markers, so keep those unmapped.
+        contiguous = !nested || pos[:start_line] == pos[:end_line]
+        append_span_text(visible, contiguous && candidate == visible ? spans : nil, stripped, positions)
       end
 
       def append_source_span(char, position)

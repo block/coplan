@@ -17,6 +17,10 @@ module Coplan
       Coplan.configuration.document_processor.nil?
     end
 
+    def renderer_cache_key
+      [ native? ? "native" : "ruby", COMMONMARKER_VERSION ]
+    end
+
     def for_plan(plan, operation)
       policy = Coplan.configuration.document_processor
       return yield unless policy
@@ -130,6 +134,8 @@ module Coplan
       # Only explicit unsupported document features use the reference. Parser
       # defects and parity failures must never be hidden behind a fallback.
       ActiveSupport::Notifications.instrument("fallback.documents.coplan", reason: error.message)
+      return yield if block_given?
+
       ReferenceIndex.new(reference.call)
     end
 
@@ -143,8 +149,9 @@ module Coplan
       if source.bytesize >= 4.kilobytes && markdown == render_configuration && !ContentRegions::Split.region_source?(source)
         # Normal document reads and snapshots share one prepared artifact:
         # Comrak renders and indexes the same tree before it is discarded.
-        document = index(source, source_spans: true, exclude_images: true)
-        result = document.respond_to?(:html) ? document.html : reference.call
+        # Rendering alone needs no character map on the reference path.
+        document = index(source, source_spans: true, exclude_images: true) { return reference.call }
+        result = document.html
       else
         request = { extract: false, html: true, markdown: markdown }
         result = Native.compile(source, source, JSON.generate(request)).html
