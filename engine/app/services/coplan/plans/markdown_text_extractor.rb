@@ -291,10 +291,14 @@ module Coplan
 
         # The reader renders footnotes separately. Advance over their source
         # spans without including them in the selectable body.
+        # HTML5 can move nodes during table repair even when the concatenated
+        # text is identical. Sanitized markup no longer shows that repair.
+        verified &&= Nokogiri::HTML5.fragment(raw, max_errors: 1).errors.empty?
+        hidden = fragment.xpath(".//text()[ancestor::section[@data-footnotes]]").to_set
         offset = 0
         fragment.xpath(".//text()").each do |node|
           value = node.content
-          unless node.ancestors("section[data-footnotes]").any?
+          unless hidden.include?(node)
             append_span_text(value, verified ? spans.slice(offset, value.length) : nil, stripped, positions)
           end
           offset += value.length

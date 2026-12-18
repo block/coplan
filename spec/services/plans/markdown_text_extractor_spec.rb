@@ -19,6 +19,21 @@ RSpec.describe Coplan::Plans::MarkdownTextExtractor do
     MD
   end
 
+  it "does not map a visible quote to a hidden source after HTML5 table repair" do
+    content = '<div><table><tr><td><section data-footnotes="">Hello</section></td></tr><b>Hello</b></table></div>'
+    text, positions = described_class.call(content, source_spans: true)
+    expect(text.strip).to eq("Hello")
+    expect(positions.first(5)).to eq([ -1 ] * 5)
+  end
+
+  it "extracts many visible nodes without searching the fragment for each one" do
+    content = "<div>#{'<b>雪</b>' * 1000}<section data-footnotes>Hidden</section></div>"
+    expect_any_instance_of(Nokogiri::XML::Node).not_to receive(:ancestors).with("section[data-footnotes]")
+    text, positions = described_class.call(content, source_spans: true)
+    expect(text.strip).to eq("雪" * 1000)
+    expect(positions[999]).to eq(content.rindex("雪"))
+  end
+
   it "maps every stripped character of a non-ASCII source to the source character it came from" do
     stripped, positions, spans = described_class.call(source, source_spans: true)
 
