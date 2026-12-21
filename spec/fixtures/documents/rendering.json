@@ -1,5 +1,5 @@
 {
-  "reference": "42a002e5cd9acc5af7704c768c0fd58607a74ab3",
+  "reference": "d6dbdddf4ac8bedb64bd8f07a46c7c59e18e87c6",
   "cases": [
     {
       "source": "# Heading\n\nCafé **雪** and 👩‍💻 é.\n",
@@ -116,7 +116,7 @@
         "footnotes": "inline",
         "footnote_prefix": "fixture"
       },
-      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><div class=\"data-grid\" data-controller=\"coplan--data-grid\" data-action=\"dblclick-&gt;coplan--data-grid#expandFromDoubleClick\"><div class=\"data-grid__frame\" data-coplan--data-grid-target=\"frame\"><table><tbody><tr><td><p>bad nesting</p></td></tr></tbody></table></div></div>&lt;script&gt;alert(1)&lt;/script&gt;\n</div>"
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><div class=\"data-grid\" data-controller=\"coplan--data-grid\" data-action=\"dblclick-&gt;coplan--data-grid#expandFromDoubleClick\"><div class=\"data-grid__frame\" data-coplan--data-grid-target=\"frame\"><table><tbody><tr><td><p>bad nesting</p></td></tr></tbody></table></div></div>alert(1)\n</div>"
     },
     {
       "source": "<table><tr><td><p>bad nesting</table><script>alert(1)</script>",
@@ -125,7 +125,7 @@
         "footnotes": "exclude",
         "footnote_prefix": "fixture"
       },
-      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><div class=\"data-grid\" data-controller=\"coplan--data-grid\" data-action=\"dblclick-&gt;coplan--data-grid#expandFromDoubleClick\"><div class=\"data-grid__frame\" data-coplan--data-grid-target=\"frame\"><table><tbody><tr><td><p>bad nesting</p></td></tr></tbody></table></div></div>&lt;script&gt;alert(1)&lt;/script&gt;\n</div>"
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><div class=\"data-grid\" data-controller=\"coplan--data-grid\" data-action=\"dblclick-&gt;coplan--data-grid#expandFromDoubleClick\"><div class=\"data-grid__frame\" data-coplan--data-grid-target=\"frame\"><table><tbody><tr><td><p>bad nesting</p></td></tr></tbody></table></div></div>alert(1)\n</div>"
     },
     {
       "source": "<table><tr><td><p>bad nesting</table><script>alert(1)</script>",
@@ -143,7 +143,7 @@
         "footnotes": "inline",
         "footnote_prefix": "fixture"
       },
-      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><div class=\"data-grid\" data-controller=\"coplan--data-grid\" data-action=\"dblclick-&gt;coplan--data-grid#expandFromDoubleClick\"><div class=\"data-grid__frame\" data-coplan--data-grid-target=\"frame\"><table><tbody><tr><td><p>bad nesting</p></td></tr></tbody></table></div></div>&lt;script&gt;alert(1)&lt;/script&gt;\n</div>"
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><div class=\"data-grid\" data-controller=\"coplan--data-grid\" data-action=\"dblclick-&gt;coplan--data-grid#expandFromDoubleClick\"><div class=\"data-grid__frame\" data-coplan--data-grid-target=\"frame\"><table><tbody><tr><td><p>bad nesting</p></td></tr></tbody></table></div></div>alert(1)\n</div>"
     },
     {
       "source": "<table><tr><td><p>bad nesting</table><script>alert(1)</script>",
@@ -152,7 +152,7 @@
         "footnotes": "exclude",
         "footnote_prefix": "fixture"
       },
-      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><div class=\"data-grid\" data-controller=\"coplan--data-grid\" data-action=\"dblclick-&gt;coplan--data-grid#expandFromDoubleClick\"><div class=\"data-grid__frame\" data-coplan--data-grid-target=\"frame\"><table><tbody><tr><td><p>bad nesting</p></td></tr></tbody></table></div></div>&lt;script&gt;alert(1)&lt;/script&gt;\n</div>"
+      "html": "<div class=\"markdown-rendered\" data-controller=\"coplan--mermaid coplan--syntax-highlight\"><div class=\"data-grid\" data-controller=\"coplan--data-grid\" data-action=\"dblclick-&gt;coplan--data-grid#expandFromDoubleClick\"><div class=\"data-grid__frame\" data-coplan--data-grid-target=\"frame\"><table><tbody><tr><td><p>bad nesting</p></td></tr></tbody></table></div></div>alert(1)\n</div>"
     },
     {
       "source": "<table><tr><td><p>bad nesting</table><script>alert(1)</script>",
@@ -758,5 +758,5 @@
       "html": ""
     }
   ],
-  "commonmarker": "2.10.0"
+  "commonmarker": "2.10.1"
 }

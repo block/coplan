@@ -5,7 +5,7 @@ module Coplan
   # compatibility mapping for document constructs not represented by Comrak.
   module Documents
     class ParityError < StandardError; end
-    COMMONMARKER_VERSION = "2.10.0".freeze
+    COMMONMARKER_VERSION = "2.10.1".freeze
 
     module_function
 

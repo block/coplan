@@ -365,7 +365,6 @@ fn options(value: &serde_json::Value) -> Options<'static> {
     let mut o = Options::default();
     // Commonmarker defaults (Comrak's defaults differ).
     o.extension.strikethrough = true;
-    o.extension.tagfilter = true;
     o.extension.table = true;
     o.extension.autolink = true;
     o.extension.tasklist = true;
@@ -381,7 +380,6 @@ fn options(value: &serde_json::Value) -> Options<'static> {
     flags!(
         extension,
         strikethrough,
-        tagfilter,
         table,
         autolink,
         tasklist,

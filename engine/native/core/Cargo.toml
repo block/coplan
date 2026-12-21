@@ -5,8 +5,8 @@ edition = "2021"
 publish = false
 
 [dependencies]
-# Match Commonmarker 2.10.0. Parser upgrades must pass the differential suite.
-comrak = { version = "=0.54.0", default-features = false, features = ["shortcodes"] }
+# Match Commonmarker 2.10.1. Parser upgrades must pass the differential suite.
+comrak = { version = "=0.56.0", default-features = false, features = ["shortcodes"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 regex = "1"

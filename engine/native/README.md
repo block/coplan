@@ -3,7 +3,7 @@
 Coplan requires Ruby 4+ and uses a Rust extension for Markdown parsing, source
 indexes, and document replacements. The extension ships in `coplan-engine`.
 
-Comrak 0.54.0 matches the pinned Commonmarker 2.10.0. Ruby still normalizes Coplan
+Comrak 0.56.0 matches the pinned Commonmarker 2.10.1. Ruby still normalizes Coplan
 extensions, sanitizes HTML, resolves semantic edits, and selects diffs. Raw HTML
 and a few source constructs retain the existing Ruby mapping logic so comments
 keep their exact character offsets. Those cases emit `fallback.documents.coplan`.
@@ -30,9 +30,9 @@ bundle exec coplan-check-native
 This checks loading, Unicode text, source positions, serialized indexes, and
 replacement assembly without Rails or a database. Run it on cache hits too,
 and again in the final runtime artifact. A missing or incompatible extension
-must fail the build. Loading the engine also requires the extension, so a broken
-installation fails at boot instead of silently using a slower implementation.
-The runtime needs the compiled library, not Cargo, libclang, or source caches.
+must fail the build. The host can boot in Ruby
+mode without loading the extension. Native processing requires the compiled
+library at runtime. Cargo and libclang stay on the builder.
 
 The example Dockerfile compiles in its build stage and checks the final image.
 Hosts with a separate artifact builder must compile in that builder before their
