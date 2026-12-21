@@ -235,7 +235,7 @@ RSpec.describe "Large editor draft backups", type: :system do
         const key = controller.draftKey();
         const recoveredKey = controller.draftPrefix() + "recovered-acknowledged";
         await storage.writeDraft(key, raw);
-        controller.ownedDraftWritten = true;
+        controller.ownedDraft = {key, indexed: true};
         await storage.writeDraft(recoveredKey, raw);
         controller.recoveredDraft = {key: recoveredKey, raw,
           retirement: JSON.stringify({digest: await storage.draftDigest(raw), savedAt: 1})};
@@ -975,6 +975,37 @@ RSpec.describe "Large editor draft backups", type: :system do
       })().catch(error => done({failure: error.message}));
     JS
     expect(result).to eq("retryRetained" => true, "cleared" => true, "forgotten" => true)
+  end
+
+  it "releases local-only retirement markers but remembers an earlier IndexedDB write" do
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[0];
+      (async () => {
+        const controller = window.Stimulus.getControllerForElementAndIdentifier(document.querySelector("form.document-editor"), "coplan--editor");
+        controller.snapshot = () => ({...controller.base, content: "Local edit"});
+        const original = IDBDatabase.prototype.transaction;
+        const indexed = controller.draftKey();
+        await controller.persistDraft();
+        try {
+          IDBDatabase.prototype.transaction = () => { throw new DOMException("Unavailable", "QuotaExceededError") };
+          await controller.persistDraft();
+          await controller.clearDraft();
+          const keys = [];
+          for (let i = 0; i < 5; i++) {
+            keys.push(controller.draftKey());
+            if (!await controller.persistDraft()) throw new Error("Local backup failed");
+            await controller.clearDraft();
+          }
+          const pending = controller.discardedDraftKeys();
+          return {retained: pending.includes(indexed), leaked: keys.filter(key =>
+            pending.includes(key) || controller.tabDraftKeys().includes(key) || localStorage.getItem(key)).length};
+        } finally {
+          IDBDatabase.prototype.transaction = original;
+          await controller.discardTrackedDrafts();
+        }
+      })().then(done, error => done({failure: error.message}));
+    JS
+    expect(result).to eq("retained" => true, "leaked" => 0)
   end
 
   it "backs up large drafts locally when IndexedDB fails without reviving retired drafts" do

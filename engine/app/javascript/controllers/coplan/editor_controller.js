@@ -1145,7 +1145,7 @@ export default class extends Controller {
   async draftRetirement(raw) {
     return JSON.stringify({ digest: await draftDigest(raw), order: draftOrder(raw) })
   }
-  async discardTrackedDrafts(requested = []) {
+  async discardTrackedDrafts(requested = [], owner) {
     const discarded = this.discardedDrafts()
     const snapshots = new Map()
     for (const item of requested) {
@@ -1178,7 +1178,7 @@ export default class extends Controller {
     remember(discarded)
     const entries = [...discarded]
     const results = await Promise.allSettled(entries.map(async ([key, digest]) => {
-      if (digest === "1") return removeDraft(key)
+      if (digest === "1") return removeDraft(key, undefined, owner)
       // Clear known checkpoints even when IndexedDB is unavailable. Retain
       // the merged marker on failure so the remaining copies stay retired.
       if (snapshots.has(key)) await removeDraft(key, snapshots.get(key))
@@ -1205,8 +1205,9 @@ export default class extends Controller {
     try {
       if (this.dirty() || this.blocked) {
         try { sessionStorage.setItem(this.tabDraftKey(), JSON.stringify([...new Set([...this.tabDraftKeys(), this.draftKey()])])) } catch {}
-        this.ownedDraftWritten = true
-        await writeDraft(this.draftKey(), this.draftSnapshot())
+        const key = this.draftKey()
+        if (this.ownedDraft?.key !== key) this.ownedDraft = { key, indexed: false }
+        await writeDraft(key, this.draftSnapshot(), this.ownedDraft)
       }
       else await this.clearDraft()
       if (generation === this.backupGeneration) {
@@ -1341,7 +1342,7 @@ export default class extends Controller {
       // Discard wins even if its cleanup finished while this backup waited.
       if (cancelled()) return
       this.token = crypto.randomUUID()
-      this.ownedDraftWritten = false
+      this.ownedDraft = null
       const latest = this.pendingRemote || this.base
       this.base = { ...latest }
       this.applyBase()
@@ -1360,18 +1361,18 @@ export default class extends Controller {
     }
   }
   async clearDraft({ discard = false } = {}) {
-    const key = this.draftKey(), recovered = this.recoveredDraft, legacy = this.legacySource
+    const owner = this.ownedDraft, recovered = this.recoveredDraft, legacy = this.legacySource
     const tabKey = this.tabDraftKey()
     const generation = this.backupGeneration = (this.backupGeneration || 0) + 1
     this.backupError = false
     if (this.active) this.backupNoticeTarget.hidden = true
-    const drafts = [...(this.ownedDraftWritten ? [{ key }] : []), ...[recovered, legacy].filter(Boolean)]
+    const drafts = [owner, recovered, legacy].filter(Boolean)
     // Retire the owned slot synchronously and give later edits a fresh slot.
     // Recovered copies already carry their digest, computed when read, so
     // acknowledgement records retirement before any asynchronous deletion.
-    if (this.ownedDraftWritten) this.token = crypto.randomUUID()
-    this.ownedDraftWritten = false
-    await this.discardTrackedDrafts(drafts)
+    if (owner) this.token = crypto.randomUUID()
+    this.ownedDraft = null
+    await this.discardTrackedDrafts(drafts, owner)
     const results = drafts.map(draft => ({status: this.discardedDraftKeys().includes(draft.key) ? "rejected" : "fulfilled"}))
     // A newer backup owns its session tracking. Failed save cleanups retain
     // recovery references; explicit discards retry from their persisted digests.

@@ -106,7 +106,7 @@ function enqueue(key, action, coalesce = false) {
   return operation
 }
 
-export function writeDraft(key, raw) {
+export function writeDraft(key, raw, owner) {
   const checkpointed = raw.length <= CHECKPOINT_LIMIT && checkpointDraft(key, raw)
   const backup = { raw }
   pendingBackups.set(key, backup)
@@ -129,6 +129,7 @@ export function writeDraft(key, raw) {
       active.delete(controller)
       if (!active.size) activeWrites.delete(key)
     }
+    if (owner) owner.indexed = true
     // The committed IndexedDB copy is durable even if redundant-checkpoint
     // cleanup fails. Explicit retirement, below, must report that failure.
     try { removeCheckpoint(key, raw) } catch {}
@@ -140,7 +141,7 @@ export async function draftDigest(raw) {
   return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("")
 }
 
-export function removeDraft(key, expectedRaw) {
+export function removeDraft(key, expectedRaw, owner) {
   const backup = pendingBackups.get(key)
   if (backup && canRemove(backup.raw, expectedRaw)) pendingBackups.delete(key)
   if (expectedRaw === undefined) {
@@ -154,6 +155,12 @@ export function removeDraft(key, expectedRaw) {
   let checkpointError
   try { removeCheckpoint(key, expectedRaw) } catch (error) { checkpointError = error }
   return enqueue(key, async () => {
+    // Only a fresh, writer-owned slot can prove no IndexedDB copy exists.
+    // Inspect it inside the queue, after any in-flight put has settled.
+    if (owner?.key === key && owner.indexed === false && expectedRaw === undefined) {
+      if (checkpointError) throw checkpointError
+      return
+    }
     // The read and conditional delete share a transaction: another tab's newer
     // backup must not be cleared by a save of the version we recovered earlier.
     await transact("readwrite", store => {
