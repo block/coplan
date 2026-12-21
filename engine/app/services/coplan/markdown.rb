@@ -19,12 +19,12 @@ module Coplan
 
     def self.to_html(source, **options)
       normalized, markers, summaries = normalize(source, options: options[:options])
-      return Commonmarker.to_html(normalized, **options) if markers.empty? && summaries.empty?
+      return Documents.to_html(normalized, **options) if markers.empty? && summaries.empty?
 
       original_options = options[:options] || {}
       sourcepos = original_options.dig(:render, :sourcepos)
       options = options.merge(options: original_options.merge(render: (original_options[:render] || {}).merge(sourcepos: true)))
-      doc = Nokogiri::HTML.fragment(Commonmarker.to_html(normalized, **options))
+      doc = Nokogiri::HTML.fragment(Documents.to_html(normalized, **options))
       lines = source.to_s.lines
       doc.css("ol[data-sourcepos]").reverse_each do |list|
         items = list.element_children
@@ -58,7 +58,7 @@ module Coplan
         title = alert.element_children.first
         title.content = "Summary" if !titled && title&.[]("class") == "markdown-alert-title"
       end
-      doc.css("[data-sourcepos]").each { |node| node.remove_attribute("data-sourcepos") } unless sourcepos
+      doc.xpath("descendant-or-self::*[@data-sourcepos]").each { |node| node.remove_attribute("data-sourcepos") } unless sourcepos
       doc.to_html
     end
 

@@ -67,6 +67,16 @@ RSpec.describe "Browsable library URLs", type: :request do
 
     before { sign_in_as(viewer) }
 
+    it "uses one read decision for the canonical page, including its template" do
+      policy = double("policy")
+      allow(Coplan.configuration).to receive(:document_processor).and_return(policy)
+      expect(policy).to receive(:call).with(plan, :read).once.and_return(:native)
+      expect(Coplan::Documents).to receive(:load_native!).at_least(:once).and_call_original
+      get "/hampton/liveorder/q3/cart-roadmap"
+      expect(response).to have_http_status(:ok)
+      expect(Coplan::Current.document_processor).to be_nil
+    end
+
     it "serves the plan at its canonical path" do
       get "/hampton/liveorder/q3/cart-roadmap"
 

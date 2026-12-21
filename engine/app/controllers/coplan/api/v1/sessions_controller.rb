@@ -11,6 +11,9 @@ module Coplan
         # the session was open. Neither is a rebase — a human's hand edit
         # stops the write until the agent pulls it.
         before_action :guard_human_edits!, only: [ :create, :commit ]
+        around_action only: :commit do |_controller, action|
+          Documents.for_plan(@plan, :write, &action)
+        end
 
         # POST /api/v1/plans/:plan_id/sessions
         # Cloud personas create sessions via direct Ruby service calls, not this endpoint.

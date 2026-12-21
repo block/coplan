@@ -15,6 +15,10 @@ module Coplan
     # Hosts can supply a duration or a number of seconds; zero disables the wait.
     attr_accessor :summary_debounce_delay
     attr_accessor :error_reporter
+
+    # Optional host rollout policy. Receives a plan and :read or :write.
+    # Only :native opts in. Unscoped calls stay on Ruby when a policy is set.
+    attr_accessor :document_processor
     attr_accessor :notification_handler
     attr_reader :notification_delivery_handlers
     # Initial external delivery jobs per person in a fixed time window.

@@ -6,6 +6,9 @@ module Coplan
     # which calls `show` as a method from its own action, doesn't bounce
     # the canonical URL straight back to itself.
     before_action :redirect_to_canonical_url, only: [ :show ]
+    around_action only: [ :show, :content_body, :comments_body, :update_content, :toggle_checkbox, :preview ] do |controller, action|
+      Documents.for_plan(@plan, controller.request.get? ? :read : :write, &action)
+    end
 
     PER_PAGE = 20
 

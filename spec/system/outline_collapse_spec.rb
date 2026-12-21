@@ -293,7 +293,7 @@ RSpec.describe "Collapsible document outline", type: :system do
       expect_expanded("3. Architecture", false)
     end
 
-    it "unfolds a numbered alias target and its parent in the outline", :heading_slug_ids do
+    it "unfolds a numbered alias target and its parent in the outline" do
       replace_content(long_content.sub("### 4.2 Correctness detail 2",
         "#### Retry ownership\n\nDetails.\n\n### 4.2 Correctness detail 2"))
       visit plan_page_path(plan)

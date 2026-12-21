@@ -1,0 +1,3 @@
+#!/usr/bin/env ruby
+require_relative "../engine/lib/coplan/native_build"
+Coplan::NativeBuild.call

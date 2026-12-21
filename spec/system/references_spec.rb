@@ -34,7 +34,7 @@ RSpec.describe "Plan references", type: :system do
     expect(page).to have_current_path(/#section-1\z/, url: true)
   end
 
-  it "previews and follows numbered and slug links to the same heading", :heading_slug_ids do
+  it "previews and follows numbered and slug links to the same heading" do
     padding = ("A paragraph to make the jump visible.\n\n" * 25).strip
     document = Coplan::Plans::Create.call(user: user, actor_type: "human", content: <<~MARKDOWN)
       # Section link check
@@ -71,7 +71,7 @@ RSpec.describe "Plan references", type: :system do
     JS
   end
 
-  it "previews a numbered alias on another slide and opens that slide", :heading_slug_ids do
+  it "previews a numbered alias on another slide and opens that slide" do
     document = Coplan::Plans::Create.call(user: user, actor_type: "human", content: <<~MARKDOWN)
       # Deck section links
 

@@ -1,4 +1,5 @@
 require "uri"
+require "coplan/performance_document"
 
 module Coplan
   # A deterministic, idempotent dataset for exercising Coplan's development UI.
@@ -48,6 +49,12 @@ module Coplan
     # Left unfiled by DOCUMENTS so the agent organize run below has real
     # work to do. See seed_agent_organization_run.
     AGENT_ORGANIZED_KEYS = %w[agent-pick-metrics agent-pick-postmortem agent-pick-vendors].freeze
+
+    PERFORMANCE_DOCUMENTS = PerformanceDocument::SIZES.keys.map do |size|
+      { key: "performance-#{size}", author: "hampton", type: "Design Doc", title: "Large document — #{size}",
+        tags: %w[demo performance], visibility: "published", folder: "Demo content/Performance",
+        group: "Performance", performance_size: size, showcase: "Unicode, tables, component source, and three checkpoint discussions" }
+    end.freeze
 
     DOCUMENTS = [
       { key: "usage-week", author: "hampton", type: "Roadmap", title: "Coplan pilot: the first week",
@@ -326,7 +333,7 @@ module Coplan
       [ "review every month", "review every week", "Schedule weekly rollout checks" ]
     ].freeze
 
-    def call(base_url: ENV.fetch("COPLAN_DEMO_BASE_URL", "http://localhost:3000"))
+    def call(base_url: ENV.fetch("COPLAN_DEMO_BASE_URL", "http://localhost:3000"), performance: false)
       raise "Demo data is only available in development and test environments." unless Rails.env.local?
 
       base_url = base_url.delete_suffix("/")
@@ -342,7 +349,10 @@ module Coplan
         # or seed_documents would create RENAMED_FOLDER_TO first and the
         # rename would collide with it.
         seed_renamed_folder(users)
-        plans = seed_documents(users, plan_types)
+        definitions = DOCUMENTS + PERFORMANCE_DOCUMENTS.select do |definition|
+          performance || find_seed_document(definition.fetch(:key), users.fetch("hampton"))
+        end
+        plans = seed_documents(users, plan_types, definitions: definitions)
         seed_bundled_images(plans)
         seed_retitled_document(plans)
         seed_folder_descriptions(users)
@@ -366,7 +376,7 @@ module Coplan
         seed_comment_reactions(users, plans)
         seed_deleted_comments(users, plans)
         seed_reference_gallery(plans, base_url: base_url)
-        catalog = seed_catalog(users, plans, plan_types, base_url: base_url)
+        catalog = seed_catalog(users, plans, plan_types, base_url: base_url, definitions: definitions)
         seed_writing_history(users, plans, catalog)
         catalog
       end
@@ -434,8 +444,8 @@ module Coplan
       end
     end
 
-    def seed_documents(users, plan_types)
-      DOCUMENTS.index_with do |definition|
+    def seed_documents(users, plan_types, definitions: DOCUMENTS)
+      definitions.index_with do |definition|
         author = users.fetch(definition.fetch(:author))
         plan = find_seed_document(definition.fetch(:key), author)
         created = plan.nil?
@@ -477,6 +487,7 @@ module Coplan
         # something later files it (the agent organize run).
         place(plan, definition[:folder], author) if definition[:folder]
         seed_retitled_private_document(plan) if created && definition[:key] == "draft-notes"
+        seed_performance_discussions({ definition[:key] => plan }) if created && definition[:performance_size]
         plan
       end.transform_keys { |definition| definition.fetch(:key) }
     end
@@ -853,6 +864,8 @@ module Coplan
     end
 
     def document_content(definition)
+      return PerformanceDocument.source(definition[:performance_size]) if definition[:performance_size]
+
       key = definition[:fixture] || definition.fetch(:key)
       content = File.read(File.join(CONTENT_ROOT, "#{key}.md"))
       content = content.gsub("{{demo_logo_url}}") { demo_logo_url }
@@ -861,6 +874,20 @@ module Coplan
         "# #{definition.fetch(:title)}\n\n::: {.presentation}\n\n#{content}\n\n:::"
       else
         content
+      end
+    end
+
+    def seed_performance_discussions(plans)
+      PERFORMANCE_DOCUMENTS.each do |definition|
+        plan = plans[definition[:key]]
+        next unless plan && plan.current_revision == 1 && plan.comment_threads.empty?
+
+        PerformanceDocument::ANCHORS.each do |quote|
+          thread = plan.comment_threads.create!(plan_version: plan.current_plan_version,
+            created_by_user: plan.created_by_user, anchor_text: quote, anchor_from_rendered_text: true)
+          thread.comments.create!(author_type: "human", author_id: plan.created_by_user_id,
+            body_markdown: "Keep this checkpoint attached to the same words after edits elsewhere in the document.")
+        end
       end
     end
 
@@ -1215,14 +1242,14 @@ module Coplan
       MARKDOWN
     end
 
-    def seed_catalog(users, plans, plan_types, base_url:)
+    def seed_catalog(users, plans, plan_types, base_url:, definitions: DOCUMENTS)
       author = users.fetch("hampton")
       existing = find_seed_document("demo-library", author)
       usage_plan = plans.fetch("usage-week")
       final_edit = usage_plan.plan_versions.where(revision: 7).pick(:created_at)
       usage_end = (final_edit || usage_plan.created_at).utc.to_date
 
-      groups = DOCUMENTS.group_by do |definition|
+      groups = definitions.group_by do |definition|
         if definition[:group]
           definition[:group]
         elsif %i[flowchart state_diagram sequence_diagram].include?(definition[:fixture])
@@ -1241,7 +1268,7 @@ module Coplan
           "More documents"
         end
       end
-      order = [ "Diagrams", "Presentations", "Tables and rich text", "Discussions", "References", "Writing sources",
+      order = [ "Performance", "Diagrams", "Presentations", "Tables and rich text", "Discussions", "References", "Writing sources",
         "Plan type examples", "More documents", "Libraries and visibility", "Review scenarios" ]
       sections = order.filter_map do |heading|
         definitions = groups[heading]

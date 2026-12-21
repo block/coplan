@@ -1,0 +1,129 @@
+#!/usr/bin/env ruby
+# Runs actual Rails request handlers against temporary records in a test DB.
+ENV["RAILS_ENV"] ||= "test"
+abort "Use RAILS_ENV=test and a dedicated DATABASE_URL" unless ENV["RAILS_ENV"] == "test" && ENV["DATABASE_URL"]
+require_relative "../config/environment"
+require "coplan/performance_document"
+require "digest"
+require "optparse"
+
+backend = "native"
+sizes = Coplan::PerformanceDocument::SIZES.keys
+samples = 3
+OptionParser.new do |options|
+  options.on("--backend NAME", %w[ruby native verify]) { |value| backend = value }
+  options.on("--size NAME", sizes) { |value| sizes = [ value ] }
+  options.on("--samples N", Integer) { |value| samples = value }
+end.parse!
+abort "Samples must be positive; unexpected arguments: #{ARGV.join(' ')}" unless ARGV.empty? && samples.positive?
+require_relative "../script/performance/reference_backend"
+DocumentBenchmarkReference.install!(backend)
+Coplan::Documents.load_native! unless backend == "ruby"
+ActiveJob::Base.queue_adapter = :test
+Rails.logger.level = Logger::WARN
+$stdout.sync = true
+report = { backend: backend, ruby: RUBY_DESCRIPTION, samples: samples, cache: "null (uncached)",
+  scope: "Rails integration requests; includes database and synchronous callbacks, excludes network, browser and deferred jobs", cases: [] }
+path = Rails.root.join("tmp/performance/requests-#{backend}.json")
+FileUtils.mkdir_p(path.dirname)
+write_report = -> { File.write(path, JSON.pretty_generate(report) + "\n") }
+
+def measure_request(session)
+  GC.start
+  metrics = { sql_ms: 0.0, prepare_ms: 0.0, queries: 0, fallbacks: 0 }
+  listener = lambda do |name, started, finished, _id, payload|
+    case name
+    when "sql.active_record"
+      metrics[:sql_ms] += (finished - started) * 1000
+      metrics[:queries] += 1 unless payload[:cached]
+    when "prepare.documents.coplan" then metrics[:prepare_ms] += (finished - started) * 1000
+    when "fallback.documents.coplan" then metrics[:fallbacks] += 1
+    end
+  end
+  allocations = GC.stat(:total_allocated_objects)
+  start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  ActiveSupport::Notifications.subscribed(listener, /\A(sql\.active_record|prepare\.documents\.coplan|fallback\.documents\.coplan)\z/) { yield }
+  metrics[:wall_ms] = (Process.clock_gettime(Process::CLOCK_MONOTONIC) - start) * 1000
+  metrics[:allocations] = GC.stat(:total_allocated_objects) - allocations
+  metrics[:response_bytes] = session.response.body.bytesize
+  raise "Request failed: #{session.response.status}" unless session.response.status == 200
+  metrics
+end
+
+user = nil
+begin
+  begin
+    user = Coplan::User.create!(email: "performance-#{SecureRandom.hex(8)}@example.com", external_id: SecureRandom.uuid, name: "Performance trial")
+    _token, raw_token = Coplan::ApiToken.create_with_raw_token(user: user, name: "Performance trial")
+    routes = Coplan::Engine.routes.url_helpers
+    session = ActionDispatch::Integration::Session.new(Rails.application)
+    session.post("/sign_in", params: { email: user.email })
+    raise "Sign-in failed" unless session.response.redirect?
+    headers = { "Authorization" => "Bearer #{raw_token}" }
+    # Warm lazy controller loading with a small document before measured cases.
+    warmup = Coplan::Plans::Create.call(content: "# Warmup\n\nReady", user: user)
+    session.get(routes.content_body_plan_path(warmup))
+    session.patch(routes.update_content_plan_path(warmup), params: { content: "# Warmup\n\nReady now", base_revision: 1 }, as: :json)
+    session.get(routes.snapshot_api_v1_plan_path(warmup), headers: headers)
+
+    sizes.each do |size|
+      source = Coplan::PerformanceDocument.source(size)
+      plan = Coplan::Plans::Create.call(content: source, user: user)
+      Coplan::PerformanceDocument::ANCHORS.each do |quote|
+        thread = plan.comment_threads.create!(plan_version: plan.current_plan_version,
+          created_by_user: user, anchor_text: quote, anchor_from_rendered_text: true)
+        thread.comments.create!(author_type: "human", author_id: user.id, body_markdown: "Checkpoint")
+      end
+      sample = { size: size, bytes: source.bytesize, characters: source.length, requests: [], checks: [] }
+      report[:cases] << sample
+      samples.times do |iteration|
+        puts "#{backend}: #{size}, sample #{iteration + 1}/#{samples}"
+        # Change a nearby paragraph, without touching an anchor's boundary.
+        location = %w[start middle end][iteration % 3]
+        source = source.sub(/Edit near #{location}: [^\n]+/, "Edit near #{location}: saved #{iteration + 1} — 雪 👩‍💻.")
+        metrics = measure_request(session) do
+          session.patch(routes.update_content_plan_path(plan), params: { content: source, base_revision: plan.reload.current_revision }, as: :json)
+        end
+        sample[:requests] << metrics.merge(action: "save", sample: iteration + 1)
+        raise "Save response changed content" unless session.response.parsed_body.fetch("content") == source
+        version = plan.reload.current_plan_version
+        raise "Stored content differs" unless version.content_markdown == source && version.content_sha256 == Digest::SHA256.hexdigest(source)
+        raise "Version missing" unless version.revision == iteration + 2 && version.actor_type == "human"
+        metrics = measure_request(session) { session.get(routes.snapshot_api_v1_plan_path(plan), headers: headers) }
+        snapshot = session.response.parsed_body
+        raise "Snapshot differs" unless snapshot.fetch("current_content") == source
+        anchors = snapshot.fetch("comment_threads").sort_by { |thread| thread.fetch("anchor_start") }.map do |thread|
+          quote = thread.fetch("anchor_text")
+          raise "Anchor moved incorrectly: #{thread.slice("anchor_text", "anchor_start", "anchor_end", "anchor_valid").inspect}; actual=#{source[thread["anchor_start"]...thread["anchor_end"]].inspect}" unless thread["anchor_valid"] && source[thread["anchor_start"]...thread["anchor_end"]] == quote
+          thread.slice("anchor_text", "anchor_start", "anchor_end", "anchor_occurrence", "anchor_revision", "anchor_valid")
+        end
+        sample[:requests] << metrics.merge(action: "snapshot", sample: iteration + 1)
+        metrics = measure_request(session) { session.get(routes.content_body_plan_path(plan)) }
+        raise "Component rendered as prose or disabled source" unless session.response.body.include?('data-coplan--component-target="frame"')
+        sample[:requests] << metrics.merge(action: "render", sample: iteration + 1)
+        sample[:checks] << { revision: version.revision, content_sha256: version.content_sha256,
+          operations_sha256: Digest::SHA256.hexdigest(JSON.generate(version.operations_json)), anchors: anchors }
+        write_report.call
+      end
+    end
+  ensure
+    if user&.persisted?
+      user.created_plans.each do |created|
+        created.comment_threads.destroy_all
+        created.edit_sessions.destroy_all
+        created.update_columns(current_plan_version_id: nil)
+        created.destroy!
+      end
+      user.library.destroy!
+      user.destroy!
+    end
+  end
+  report[:status] = "passed"
+rescue => error
+  report[:status] = "failed"
+  report[:error] = "#{error.class}: #{error.message}"
+  raise
+ensure
+  write_report.call
+  puts "Report: #{path}"
+end

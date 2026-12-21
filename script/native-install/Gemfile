@@ -1,0 +1,4 @@
+source "https://rubygems.org"
+
+# Package tests install the engine and its dependencies, without host adapters.
+gem "coplan-engine", path: "../../engine", require: false

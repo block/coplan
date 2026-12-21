@@ -77,6 +77,19 @@ RSpec.describe "Api::V1::Sessions", type: :request do
 
     it "commits with operations and creates version" do
       session = create(:edit_session, plan: plan, actor_id: alice_token.id)
+      policy = double("policy")
+      allow(Coplan.configuration).to receive(:document_processor).and_return(policy)
+      ruby_only = ENV["COPLAN_DOCUMENTS_RUBY_ONLY"] == "1"
+      if ruby_only
+        expect(policy).not_to receive(:call)
+      else
+        expect(policy).to receive(:call).with(plan, :write).once.and_return(:native)
+      end
+      expect(Coplan::Plans::CommitSession).to receive(:call).and_wrap_original do |commit, **arguments|
+        expect(Coplan::Current.document_processor).to eq(ruby_only ? :ruby : :native)
+        commit.call(**arguments)
+      end
+
       # Apply an operation to the session first
       current_content = plan.current_content
       result = Coplan::Plans::ApplyOperations.call(

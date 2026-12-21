@@ -82,6 +82,12 @@ RSpec.describe "Comments", type: :request do
     # The old renderer's cached fragment really is still being served.
     expect(render_comment.call).not_to include('href="codex://threads/123"')
 
+    if Coplan::Documents.native?
+      Coplan::Current.set(document_processor: :ruby) do
+        expect(render_comment.call).to include('href="codex://threads/123"')
+      end
+    end
+
     travel 15.minutes + 1.second
     expect(render_comment.call).to include('href="codex://threads/123"')
   ensure

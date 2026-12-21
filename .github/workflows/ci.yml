@@ -24,12 +24,22 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust
+        run: |
+          script/install-rust
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: Set up Ruby
         uses: ruby/setup-ruby@v1.349.0
         with:
           ruby-version: .ruby-version
           bundler-cache: true
+
+      - name: Build engine extension
+        run: bin/build-native
 
       - name: Run RuboCop
         run: bin/rubocop
@@ -58,15 +68,25 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Start MySQL
         run: sudo systemctl start mysql
+
+      - name: Set up Rust
+        run: |
+          script/install-rust
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: Set up Ruby
         uses: ruby/setup-ruby@v1.349.0
         with:
           ruby-version: .ruby-version
           bundler-cache: true
+
+      - name: Build engine extension
+        run: bin/build-native
 
       - name: Create database
         run: bin/rails db:create db:schema:load
@@ -107,17 +127,27 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Start PostgreSQL
         run: |
           sudo systemctl start postgresql.service
           sudo -u postgres psql -c "ALTER USER postgres PASSWORD 'test-password-do-not-use';"
 
+      - name: Set up Rust
+        run: |
+          script/install-rust
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
       - name: Set up Ruby
         uses: ruby/setup-ruby@v1.349.0
         with:
           ruby-version: .ruby-version
           bundler-cache: true
+
+      - name: Build engine extension
+        run: bin/build-native
 
       - name: Create database
         run: bin/rails db:create db:migrate
@@ -157,15 +187,25 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Start MySQL
         run: sudo systemctl start mysql
+
+      - name: Set up Rust
+        run: |
+          script/install-rust
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: Set up Ruby
         uses: ruby/setup-ruby@v1.349.0
         with:
           ruby-version: .ruby-version
           bundler-cache: true
+
+      - name: Build engine extension
+        run: bin/build-native
 
       - name: Create database
         run: bin/rails db:create db:schema:load
@@ -202,15 +242,25 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Start MySQL
         run: sudo systemctl start mysql
+
+      - name: Set up Rust
+        run: |
+          script/install-rust
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: Set up Ruby
         uses: ruby/setup-ruby@v1.349.0
         with:
           ruby-version: .ruby-version
           bundler-cache: true
+
+      - name: Build engine extension
+        run: bin/build-native
 
       - name: Create database
         run: bin/rails db:create db:schema:load

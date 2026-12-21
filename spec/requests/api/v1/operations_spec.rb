@@ -258,3 +258,72 @@ RSpec.describe "Api::V1::Operations", type: :request do
     end
   end
 end
+
+RSpec.describe "Operations publication after commit", type: :request do
+  self.use_transactional_tests = false
+
+  let(:user) { create(:coplan_user, :admin) }
+  let(:token) { create(:api_token, user: user, raw_token: "operations-publication-token") }
+  let(:headers) { { "Authorization" => "Bearer operations-publication-token" } }
+  let(:plan) { Coplan::Plans::Create.call(content: "# Operations\n\nOriginal Café 雪", user: user) }
+  let(:operations) { [ { op: "replace_exact", old_text: "Original", new_text: "Updated", count: 1 } ] }
+
+  before { agent_has_read(plan, token) }
+  after { truncate_tables(*(ActiveRecord::Base.connection.tables - %w[schema_migrations ar_internal_metadata])) }
+
+  def publication_params(leased)
+    params = { base_revision: 1, operations: operations }
+    if leased
+      params[:lease_token] = SecureRandom.hex(32)
+      Coplan::EditLease.acquire!(plan: plan, holder_type: "local_agent", holder_id: token.id, lease_token: params[:lease_token])
+    end
+    params
+  end
+
+  [ false, true ].each do |leased|
+    it "renders after commit and retries a concurrent reply edit (leased: #{leased})" do
+      skip "MySQL consistent-read regression" unless ActiveRecord::Base.connection.adapter_name.match?(/mysql/i)
+      thread = create(:comment_thread, plan: plan, created_by_user: user, anchor_text: "Café 雪",
+        anchor_kind: "table_cell", anchor_revision: 1, anchor_start: plan.current_content.index("Café"), anchor_end: plan.current_content.length)
+      comment = create(:comment, comment_thread: thread, author_id: user.id, body_markdown: "Original reply")
+      params = publication_params(leased)
+      payloads, rendering_transactions = [], []
+      changed = false
+      allow(Turbo::StreamsChannel).to receive(:broadcast_stream_to) { |*, content:| payloads << content.to_s }
+      allow(Coplan::Broadcaster).to receive(:render).and_wrap_original do |original, **options|
+        rendering_transactions << ActiveRecord::Base.connection.transaction_open?
+        html = original.call(**options)
+        if options[:partial] == "coplan/comment_threads/thread_popover" && !changed
+          changed = true
+          Thread.new do
+            ActiveRecord::Base.connection_pool.with_connection do
+              Coplan::Comment.find(comment.id).update_column(:body_markdown, "Concurrent reply edit")
+            end
+          end.value
+        end
+        html
+      end
+
+      post api_v1_plan_operations_path(plan), params: params, headers: headers, as: :json
+
+      expect(response).to have_http_status(:created)
+      expect(plan.reload.current_revision).to eq(2)
+      expect(payloads.join).to include('target="plan-content-body"', "Concurrent reply edit")
+      expect(rendering_transactions).not_to be_empty
+      expect(rendering_transactions).to all(be(false))
+    end
+
+    it "keeps the committed operation successful if reader rendering fails (leased: #{leased})" do
+      params = publication_params(leased)
+      error = RuntimeError.new("Reader rendering failed")
+      allow(Coplan::Broadcaster).to receive(:replace_plan_content).and_raise(error)
+      expect(Rails.error).to receive(:report).with(error)
+
+      post api_v1_plan_operations_path(plan), params: params, headers: headers, as: :json
+
+      expect(response).to have_http_status(:created)
+      expect(plan.reload.current_content).to eq("# Operations\n\nUpdated Café 雪")
+      expect(plan.current_revision).to eq(2)
+    end
+  end
+end

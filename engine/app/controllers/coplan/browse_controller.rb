@@ -105,8 +105,10 @@ module Coplan
       @plan = plan
       authorize!(@plan, :show?)
       target = page || { action: :show, template: "coplan/plans/show" }
-      send(target[:action])
-      render target[:template], layout: target.fetch(:layout, true) unless performed?
+      Documents.for_plan(plan, :read) do
+        send(target[:action])
+        render target[:template], layout: target.fetch(:layout, true) unless performed?
+      end
     end
 
     def redirect_legacy_edit
