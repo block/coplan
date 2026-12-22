@@ -409,7 +409,13 @@ end
 
 Administrators can open **Usage analytics** from the Coplan menu at
 `/_/analytics` under the engine mount. Install and run the engine migrations
-when upgrading. The dashboard reads saved revisions, plans, and comments for
+when upgrading. On MySQL 8, `CoverCoplanAnalyticsEdits` builds a covering
+index online. Allow for a scan of existing revision history and brief
+metadata locks. If the build fails, rerun the migration. Restart processes
+that cached the old schema to pick up the indexed query. PostgreSQL keeps
+its existing query and schema.
+
+The dashboard reads saved revisions, plans, and comments for
 historical trends. Traffic collection starts with the first authenticated tracked
 event after installation. It keeps one row per person per UTC day, with a daily
 visitor key and page-view count. Coplan derives the daily key from the host’s

@@ -97,23 +97,30 @@ module Coplan
         return if defined?(@editors)
         @editors = EDITORS.index_with { Hash.new(0) }
         @tools = {}
-        groups = [ day_group(PlanVersion), :actor_type, :agent_name, Arel.sql("api_token_id IS NOT NULL"), *source_fields ]
-        PlanVersion.where(created_at: range, actor_type: %w[human local_agent cloud_persona])
+        # During a rolling upgrade the host can serve requests before its
+        # migration runs. Keep the existing query until the new fields exist.
+        indexed = PlanVersion.column_names.include?("analytics_named_agent")
+        actor_column = indexed ? :analytics_actor_type : :actor_type
+        name_column = indexed ? :analytics_named_agent : :agent_name
+        fields = indexed ? %i[source_kind source_harness source_agent_name] : source_fields
+        groups = [ day_group(PlanVersion), actor_column, name_column, Arel.sql("api_token_id IS NOT NULL"), *fields ]
+        PlanVersion.where(created_at: range, actor_column => %w[human local_agent cloud_persona])
           .where("revision > 1")
           .group(*groups).pluck(*groups, Arel.sql("COUNT(*)")).each do |date, actor, name, token, kind, harness, saved_name, count|
           count = count.to_i
           day = date.to_date
-          editor = editor_type(day, actor, name, token, kind)
+          named = indexed ? ActiveModel::Type::Boolean.new.cast(name) : name.present?
+          editor = editor_type(day, actor, named, token, kind)
           @editors.fetch(editor)[day] += count
           next unless %i[local_agent cloud_persona].include?(editor)
-          tool = tool_name(harness, saved_name.presence || name)
+          tool = tool_name(harness, indexed ? saved_name : saved_name.presence || name)
           (@tools[tool] ||= Hash.new(0))[day] += count
         end
       end
 
-      def editor_type(day, actor, name, token, kind)
+      def editor_type(day, actor, named, token, kind)
         return actor.to_sym unless actor == "human"
-        return :local_agent if kind == "ai" || name.present? || ActiveModel::Type::Boolean.new.cast(token)
+        return :local_agent if kind == "ai" || named || ActiveModel::Type::Boolean.new.cast(token)
         return :unknown if kind == "unknown" || day < Plans::WritingProvenance::RELIABLE_HUMAN_ATTRIBUTION_FROM.to_date
         :human
       end
