@@ -31,6 +31,52 @@ RSpec.describe Coplan::Analytics::Report do
     expect(report.totals(report.editors)).to include(human: 0, local_agent: 1)
   end
 
+  it "counts both edit breakdowns in one query after attribution repairs" do
+    version = revision(2, "human")
+    expect(described_class.new(today: today).editors[:human]).to eq(today => 1)
+    # A history backfill can replace the attribution after the version was saved.
+    version.update_column(:writing_provenance, {
+      write_source: { kind: "ai", harness: "codex" }, runs: [ [ 10, "source" ] ] * 4_000
+    })
+
+    queries = []
+    capture = lambda do |*, payload|
+      queries << payload[:sql] if payload[:sql].match?(/\bFROM [`"]coplan_plan_versions[`"]/i)
+    end
+    ActiveSupport::Notifications.subscribed(capture, "sql.active_record") do
+      expect(report.editors[:local_agent]).to eq(today => 1)
+      expect(report.tools).to eq("Codex" => { today => 1 })
+    end
+    expect(queries.size).to eq(1)
+    next unless Coplan::PlanVersion.connection.adapter_name.match?(/mysql|trilogy/i)
+
+    expect(queries.first).not_to match(/writing_provenance|content_markdown|diff_unified/i)
+
+    # MySQL computes virtual columns from the full map on a table scan.
+    # Keep every filter and grouping column in a single date-led index.
+    indexes = Coplan::PlanVersion.connection.indexes(:coplan_plan_versions)
+    date_indexes = indexes.map(&:columns).select { |columns| columns.first == "created_at" }
+    expect(date_indexes).to include(a_collection_including(
+      "revision", "analytics_actor_type", "analytics_named_agent", "api_token_id", "source_kind", "source_harness", "source_agent_name"
+    ))
+  end
+
+  it "preserves full saved tool identities across the host migration" do
+    long_name = "x" * 243 + " Claude Code"
+    revision(2, "human").update_column(:writing_provenance, { write_source: { kind: "ai", agent_name: long_name } })
+    revision(3, "local_agent", agent_name: "Goose").update_column(:writing_provenance,
+      { write_source: { kind: "ai", agent_name: " \t", harness: " " } })
+    revision(4, "human", agent_name: " ").update_column(:writing_provenance, nil)
+    expect(report.editors[:human]).to eq(today => 1)
+    expect(report.tools).to eq("Claude" => { today => 1 }, "Goose" => { today => 1 })
+
+    columns = Coplan::PlanVersion.column_names - %w[analytics_actor_type analytics_named_agent source_kind source_harness source_agent_name]
+    allow(Coplan::PlanVersion).to receive(:column_names).and_return(columns)
+    legacy = described_class.new(days: 7, today: today)
+    expect(legacy.tools).to eq(report.tools)
+    expect(legacy.editors).to eq(report.editors)
+  end
+
   it "keeps ambiguous legacy editor labels out of human share" do
     day = Date.new(2026, 8, 14)
     revision(2, "human", day: day)

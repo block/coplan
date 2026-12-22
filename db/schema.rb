@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_15_134304) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_151507) do
   create_table "active_admin_comments", id: { type: :string, limit: 36 }, charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.bigint "author_id"
     t.string "author_type"
@@ -397,6 +397,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_134304) do
     t.string "agent_name"
     t.string "ai_model"
     t.string "ai_provider"
+    t.virtual "analytics_actor_type", type: :string, limit: 16, as: "left(`actor_type`,16)"
+    t.virtual "analytics_named_agent", type: :boolean, as: "regexp_like(`agent_name`,_utf8mb4'[^[:space:]]')"
     t.string "api_token_id", limit: 36
     t.integer "base_revision"
     t.text "change_summary"
@@ -411,9 +413,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_134304) do
     t.text "prompt_excerpt"
     t.text "reason"
     t.integer "revision", null: false
+    t.virtual "source_agent_name", type: :string, collation: "utf8mb4_bin", as: "left(if(regexp_like(nullif(json_unquote(json_extract(`writing_provenance`,_utf8mb4'$.write_source.agent_name')),_utf8mb4'null'),_utf8mb4'[^[:space:]]'),nullif(json_unquote(json_extract(`writing_provenance`,_utf8mb4'$.write_source.agent_name')),_utf8mb4'null'),`agent_name`),255)"
+    t.virtual "source_harness", type: :string, collation: "utf8mb4_bin", as: "left(nullif(json_unquote(json_extract(`writing_provenance`,_utf8mb4'$.write_source.harness')),_utf8mb4'null'),255)"
+    t.virtual "source_kind", type: :string, limit: 16, collation: "utf8mb4_bin", as: "left(nullif(json_unquote(json_extract(`writing_provenance`,_utf8mb4'$.write_source.kind')),_utf8mb4'null'),16)"
     t.json "writing_provenance"
     t.json "component_catalog"
     t.index [ "api_token_id" ], name: "index_coplan_plan_versions_on_api_token_id"
+    t.index [ "created_at", "revision", "analytics_actor_type", "analytics_named_agent", "api_token_id", "source_kind", "source_harness", "source_agent_name" ], name: "index_coplan_plan_versions_on_analytics_edits"
     t.index [ "created_at" ], name: "index_coplan_plan_versions_on_created_at"
     t.index [ "plan_id", "created_at" ], name: "index_coplan_plan_versions_on_plan_id_and_created_at"
     t.index [ "plan_id", "revision" ], name: "index_coplan_plan_versions_on_plan_id_and_revision", unique: true
