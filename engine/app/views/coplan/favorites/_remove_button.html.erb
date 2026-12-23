@@ -1,0 +1,11 @@
+<div data-controller="coplan--favorite-toggle"
+     data-action="submit->coplan--favorite-toggle#rememberFocus turbo:before-fetch-response->coplan--favorite-toggle#beforeResponse turbo:submit-end->coplan--favorite-toggle#finished">
+  <%= button_to plan_favorite_path(plan), method: :patch, params: { favorited: "false", surface: "favorites" },
+        form_class: "plan-favorite", id: dom_id(plan, :remove_favorite), autofocus: autofocus,
+        class: "btn btn--ghost btn--sm btn--icon plan-favorite__button plan-favorite__button--remove",
+        aria: { label: t("coplan.favorites.remove_named", title: plan.title) },
+        title: t("coplan.favorites.remove"), data: { "coplan--favorite-toggle-target": "button" } do %>
+    <%= render "coplan/favorites/star", size: 16 %>
+  <% end %>
+  <%= render "coplan/favorites/error" %>
+</div>

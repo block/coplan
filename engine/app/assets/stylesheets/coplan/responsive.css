@@ -28,6 +28,7 @@
   .workspace__sidebar-sections--closed {
     display: none;
   }
+
 }
 
 /* ---- Medium screens ----
@@ -54,6 +55,7 @@
    tablet with the bell still on the bar is just as tappable. */
 @media (pointer: coarse) {
   .site-nav__menu-btn,
+  .plan-favorite__button,
   .site-nav__appearance-btn,
   .site-nav__bell {
     min-width: 44px;
@@ -109,6 +111,18 @@
   }
 
   .site-nav__right { flex-shrink: 0; gap: var(--space-sm); }
+
+  #favorite-documents .plan-row__title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  #favorite-documents .plan-row__time {
+    display: none;
+  }
 
   /* No room for the bell + its peek panel — the whole control folds into the
      menu (its row is revealed there, linking to the full page), and the

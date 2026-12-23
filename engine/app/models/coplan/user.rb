@@ -34,10 +34,12 @@ module Coplan
     has_many :created_plans, class_name: "Coplan::Plan", foreign_key: :created_by_user_id, dependent: :nullify, inverse_of: :created_by_user
     has_many :created_folders, class_name: "Coplan::Folder", foreign_key: :created_by_user_id, dependent: :nullify, inverse_of: :created_by_user
     has_many :plan_collaborators, dependent: :destroy
+    has_many :plan_favorites, dependent: :delete_all
     has_many :notifications, dependent: :destroy
     has_many :comment_reactions, class_name: "Coplan::CommentReaction", dependent: :delete_all
     has_many :review_requests, foreign_key: :reviewer_id, dependent: :destroy
     has_many :web_push_subscriptions, class_name: "Coplan::WebPushSubscription", dependent: :destroy
+    has_one :owned_library, as: :owner, class_name: "Coplan::Library"
 
     validates :external_id, presence: true, uniqueness: true
     # Settings belong to the engine; metadata is replaceable host/directory data.
@@ -59,7 +61,8 @@ module Coplan
     # Coplan. Keep those records passive until the app needs a library,
     # whether on sign-in, a profile visit, or rendering an author link.
     def library
-      @library ||= Library.for(self)
+      # Use a preloaded library without performing a second lookup when creating one.
+      @library ||= association(:owned_library).target || Library.for(self)
     end
 
     def self.ransackable_attributes(auth_object = nil)

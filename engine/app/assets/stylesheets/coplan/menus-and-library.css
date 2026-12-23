@@ -33,6 +33,34 @@
   display: block;
 }
 
+.plan-favorite {
+  display: flex;
+  margin: 0;
+}
+
+.plan-favorite__button[aria-pressed="true"] {
+  color: var(--color-primary);
+}
+
+.plan-favorite__button[aria-pressed="true"] svg,
+.plan-favorite__button--remove svg {
+  fill: currentColor;
+}
+
+.plan-favorite__button--remove {
+  color: var(--color-text-muted);
+}
+
+.plan-favorite__button--remove:hover,
+.plan-favorite__button--remove:focus-visible {
+  color: var(--color-primary);
+}
+
+.plan-favorite[aria-busy="true"] .plan-favorite__button {
+  opacity: 0.55;
+  cursor: progress;
+}
+
 /* Dropdown menu on the native Popover API — the toolbar's ⋯ overflow.
    Same glass as the pill it hangs from. Position is set inline by
    menu_controller (popovers open centered by default). */

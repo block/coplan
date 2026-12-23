@@ -173,13 +173,13 @@
   padding-left: var(--space-sm);
 }
 
-.folder-tree__node--root > .folder-tree--nested {
-  padding-left: var(--space-sm);
-  margin-top: 1px;
+.folder-tree--rooted {
+  gap: var(--space-sm);
 }
 
-.folder-tree__link--root {
-  font-weight: 600;
+.folder-tree__node--root > .folder-tree--nested {
+  padding-inline-start: var(--space-md);
+  margin-top: 1px;
 }
 
 .folder-tree__branch > .folder-tree__summary {
@@ -241,6 +241,27 @@
   background: var(--color-primary-light);
   color: var(--color-primary);
   font-weight: 500;
+}
+
+.folder-tree__link--root {
+  font-weight: 600;
+  padding-block: 4px;
+  padding-inline-start: 1.75rem;
+}
+
+.folder-tree__link--favorites {
+  position: relative;
+}
+
+.folder-tree__link--favorites > svg {
+  position: absolute;
+  inset-inline-start: var(--space-sm);
+  inset-block: 0;
+  margin-block: auto;
+}
+
+.plan-row__library > svg {
+  flex-shrink: 0;
 }
 
 /* Live drop target under the cursor — folder links and group headings.
@@ -337,7 +358,7 @@
 
 /* While dragging a row, make every folder read as a target — sidebar
    tree, main-pane folder rows, and breadcrumb segments alike. */
-.workspace--dragging .folder-tree__link,
+.workspace--dragging .folder-tree__link[data-folder-id],
 .workspace--dragging .folder-row,
 .workspace--dragging .workspace-crumbs__crumb {
   outline: 1px dashed var(--color-border-strong);
@@ -725,6 +746,16 @@
   color: var(--color-primary);
 }
 
+.plan-row__updated {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
 .plan-row__folder {
   display: inline-flex;
   align-items: center;
@@ -741,6 +772,22 @@
 .plan-row__folder:hover {
   color: var(--color-primary);
   text-decoration: none;
+}
+
+.plan-row__library {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  margin-top: 2px;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.plan-row__library > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Byline pinned to the card's top-right corner: it must not ride along
@@ -773,6 +820,10 @@
   overflow: hidden;
 }
 
+#favorite-documents:has(.plan-row) + .favorites-empty {
+  display: none;
+}
+
 /* Toasts (drag & drop feedback) */
 .toasts {
   position: fixed;
@@ -782,11 +833,23 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
+  max-width: calc(100% - 2 * var(--space-lg));
 }
 
 .toasts__toast {
   margin: 0;
   box-shadow: var(--shadow-lg);
+}
+
+.toasts__toast--action {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.toasts__toast--action form {
+  flex-shrink: 0;
+  margin: 0;
 }
 
 .archive-confirmation {

@@ -55,21 +55,21 @@ export default class extends Controller {
   }
 
   _move(delta) {
-    const items = this.itemTargets
+    const items = this.itemTargets.filter(item => !item.hidden)
     if (items.length === 0) return
 
     const current = this._selected()
     let index = current ? items.indexOf(current) : -1
     index = Math.min(items.length - 1, Math.max(0, index + delta))
 
-    items.forEach(item => item.classList.remove(SELECTED_CLASS))
+    this.itemTargets.forEach(item => item.classList.remove(SELECTED_CLASS))
     const next = items[index]
     next.classList.add(SELECTED_CLASS)
     next.scrollIntoView({ block: "nearest" })
   }
 
   _selected() {
-    return this.itemTargets.find(item => item.classList.contains(SELECTED_CLASS))
+    return this.itemTargets.find(item => !item.hidden && item.classList.contains(SELECTED_CLASS))
   }
 
   _open(item) {

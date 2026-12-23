@@ -109,6 +109,7 @@ module Coplan
     after_create_commit :enqueue_summary_regeneration
     after_create_commit :backfill_writing_provenance
     after_create_commit :broadcast_writing_provenance
+    after_create_commit :refresh_favorite_rows, if: -> { revision > 1 }
 
     # Commit paths use this constructor. Plain create! remains available for
     # importing immutable historical versions, which must retain exact source.
@@ -200,6 +201,10 @@ module Coplan
         partial: "coplan/plans/version_item",
         locals: { version: self, plan: plan }
       )
+    end
+
+    def refresh_favorite_rows
+      Rails.error.handle { Broadcaster.refresh_to([ plan, :favorite_updates ]) }
     end
 
     def content_hash_matches

@@ -39,6 +39,30 @@ RSpec.describe Coplan::DevelopmentSeed do
       expect(plan.plan_versions.pluck(:id, :created_at)).to eq(history)
     end
 
+    it "seeds cross-library favorites once and keeps later visits and removals" do
+      described_class.call
+      own_document = seeded_plan("table-gallery")
+      other_document = seeded_plan("spanish-brief")
+      favorites = own_document.created_by_user.plan_favorites
+      expect(favorites.recently_viewed.pluck(:plan_id)).to eq([ other_document.id, own_document.id ])
+      expect(other_document.library).not_to eq(own_document.library)
+      expect(seeded_plan("demo-library").current_content).to include("cross-library-favorites", "[Favorites](/_/favorites)")
+      favorite = favorites.find_by!(plan: other_document)
+      expect(Coplan::PlanFavorite.updated_since_view?(other_document,
+        viewed_at: favorite.last_viewed_at, viewed_revision: favorite.last_viewed_revision)).to be(true)
+      revision = other_document.current_revision
+
+      described_class.call
+      expect(favorites.count).to eq(2)
+      expect(other_document.reload.current_revision).to eq(revision)
+
+      favorites.find_by!(plan: other_document).destroy!
+      visit_time = 1.hour.from_now.change(usec: 0)
+      favorites.find_by!(plan: own_document).update!(last_viewed_at: visit_time)
+      described_class.call
+      expect(favorites.pluck(:plan_id, :last_viewed_at)).to eq([ [ own_document.id, visit_time ] ])
+    end
+
     it "provides a retained deleted-comment scenario without recreating permanently deleted content on re-seed" do
       described_class.call
       document = seeded_plan("deleted-comments")

@@ -353,6 +353,7 @@ module Coplan
           performance || find_seed_document(definition.fetch(:key), users.fetch("hampton"))
         end
         plans = seed_documents(users, plan_types, definitions: definitions)
+        seed_favorites(users, plans)
         seed_bundled_images(plans)
         seed_retitled_document(plans)
         seed_folder_descriptions(users)
@@ -1182,6 +1183,26 @@ module Coplan
         reactions: { "smile" => %w[alex] } }
     ].freeze
 
+    def seed_favorites(users, plans)
+      own_document = plans.fetch("table-gallery")
+      return if own_document.metadata["development_favorites_seeded"]
+
+      favorites = users.fetch("hampton").plan_favorites
+      now = Time.current
+      brief = plans.fetch("spanish-brief")
+      [ brief, own_document ].each_with_index do |plan, index|
+        favorites.find_or_create_by!(plan: plan) do |favorite|
+          favorite.last_viewed_at = now - index.days
+          favorite.last_viewed_revision = plan.current_revision
+        end
+      end
+      if brief.current_revision == 1
+        Plans::ReplaceContent.call(plan: brief, new_content: "#{brief.current_content.rstrip}\n\nIncluye un ejemplo para cada paso.\n",
+          base_revision: brief.current_revision, actor_type: "human", actor_id: brief.created_by_user_id)
+      end
+      own_document.update!(metadata: own_document.metadata.merge("development_favorites_seeded" => true))
+    end
+
     def seed_comment_reactions(users, plans)
       plan = plans.fetch("comment-reactions")
       REACTION_DISCUSSIONS.each do |discussion|
@@ -1323,6 +1344,14 @@ module Coplan
         [Explore usage analytics](#{URI.parse(base_url).path}/_/analytics?days=7&ending=#{usage_end.iso8601}) as Hampton.
         Compare edits by people and agents, inspect Claude and Codex in the editing tool
         breakdown, and select Plans created to explore the seeded document types.
+
+        ## Favorites
+
+        Open [Favorites](#{URI.parse(base_url).path}/_/favorites) from the workspace sidebar for the **cross-library-favorites** scenario.
+        The list starts with Mateo's onboarding brief and Hampton's table gallery.
+        Mateo's brief shows **Updated** until you open it. Open Search and type
+        `incorporacion` with Favorites selected, or reopen a document to move it to the top.
+        Use the star on a Favorites row to remove it, then choose Undo to restore it.
 
         ## Agent access
 

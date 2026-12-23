@@ -1,0 +1,19 @@
+---
+es:
+  coplan:
+    favorites:
+      add: Añadir a favoritos
+      added: Se añadió a favoritos
+      change_failed: No se pudieron actualizar los favoritos. Vuelve a intentarlo.
+      description: Marca con una estrella los documentos que quieras volver a consultar. Tus favoritos son una lista personal que reúne documentos de todas las bibliotecas.
+      empty: Marca un documento con la estrella para encontrarlo aquí.
+      favorite_document: Marcar documento como favorito
+      remove: Quitar de favoritos
+      remove_named: Quitar %{title} de favoritos
+      removed: Se quitó de favoritos
+      restored: Se restauró en favoritos
+      source_library: 'Biblioteca: %{name}'
+      title: Favoritos
+      undo: Deshacer
+      undo_named: Deshacer la eliminación de %{title} de favoritos
+      updated: Actualizado

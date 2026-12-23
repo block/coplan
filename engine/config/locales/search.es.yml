@@ -3,6 +3,8 @@ es:
   coplan:
     search:
       empty: Escribe para buscar planes.
+      everywhere: Todo el sitio
+      in_favorites: Buscar en favoritos
       label: Buscar planes y personas
       links_empty: No hay coincidencias. Prueba con otro nombre o pega un enlace.
       no_matches: No hay coincidencias para «%{query}».
@@ -23,6 +25,8 @@ es:
         one: "%{count} resultado disponible."
         other: "%{count} resultados disponibles."
       results_label: Resultados de búsqueda
+      scope: Buscar en
+      search_everywhere: Buscar en todo el sitio
       searching: Buscando…
       shortcut: Buscar planes y personas (%{shortcut})
       title: Buscar

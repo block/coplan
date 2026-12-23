@@ -9,14 +9,26 @@ function getConsumer() {
 }
 
 export default class extends Controller {
-  static values = { planId: String }
+  static values = { planId: String, prefetched: Boolean, revision: Number }
 
   connect() {
+    const openedAt = performance.now()
     this.channel = getConsumer().subscriptions.create(
       { channel: "Coplan::PlanPresenceChannel", plan_id: this.planIdValue },
       {
-        connected: () => { this.startPinging() },
-        disconnected: () => { this.stopPinging() }
+        connected: () => {
+          this.startPinging()
+          if (this.prefetchedValue && !this.recordedView) {
+            this.recordedView = this.channel.perform("viewed", {
+              elapsed_ms: Math.round(performance.now() - openedAt),
+              revision: this.revisionValue
+            })
+          }
+        },
+        disconnected: () => { this.stopPinging() },
+        received: ({ favorited }) => {
+          this.element.querySelector("#plan-favorite")?.dispatchEvent(new CustomEvent("coplan:favorite-state", { detail: { favorited } }))
+        }
       }
     )
   }
