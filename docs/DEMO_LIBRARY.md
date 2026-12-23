@@ -71,7 +71,7 @@ shipped types, including Scratchpad, PRD, Test Plan, and Handoff.
 | table-gallery | Precise cell discussion, repeated labels, empty values, links, wide expandable data |
 | rendered-comment-anchors | Comment on either visible "the"; hidden speaker notes and link URLs must not shift the pin |
 | comment-reactions | Discussions with emoji reactions; your own are pressed in blue, hover a chip for who reacted, add or remove one in place. Re-seeding keeps reactions you removed removed |
-| cross-library-favorites | Open Favorites from the workspace sidebar. Use the header search with Favorites selected or open a saved document to move it to the top. Use the row's star to remove the document and Undo to restore it. Re-seeding preserves the list and order |
+| cross-library-favorites | Open Favorites in the workspace. Mateo's brief shows **Updated** until you open it. Use the header search to find a saved document. Use the row's star to remove it and Undo to restore it. Re-seeding preserves the list and order |
 | collapsed-discussions | Discussions inside closed `<details>`, one nested; each summary counts the open discussions it hides. Select a count, press j, follow a `?thread=` link, or open a section to reach them |
 | formatting-gallery | Headings, editable template notes hidden while reading, emphasis, quotes, nested lists, tasks, two code languages, image, mention, footnote |
 | discussion-margins | Crowded prose discussions, multiple participants, resolved visibility, and slide navigation/scrolling; avatars identify starters, not unread activity |

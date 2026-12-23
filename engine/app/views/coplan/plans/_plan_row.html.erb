@@ -47,6 +47,9 @@
           click) included. Other links/buttons in the row sit above it. %>
       <%= link_to plan.title, path, class: "plan-row__title", draggable: false,
             data: { turbo_frame: "_top", turbo_prefetch: true } %><%= plan_state_badge(plan) %>
+      <% if favorite && Coplan::PlanFavorite.updated_since_view?(plan, viewed_at: favorite_order.first, viewed_revision: favorite_viewed_revision) %>
+        <span class="plan-row__updated"><%= t("coplan.favorites.updated") %></span>
+      <% end %>
       <% if folder_id && folder_id != local_assigns[:suppress_folder_id] %>
         <%= link_to workspace_path(folder: folder_id),
               class: "plan-row__folder", draggable: false, data: { turbo_frame: "_top" } do %>
@@ -75,6 +78,7 @@
     <% end %>
   </div>
   <% if favorite %>
+    <%= turbo_stream_from plan, :favorite_updates, id: dom_id(plan, :favorite_updates) %>
     <%= render "coplan/favorites/remove_button", plan: plan, autofocus: local_assigns[:autofocus] %>
   <% else %>
     <div class="plan-row__meta">

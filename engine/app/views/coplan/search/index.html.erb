@@ -9,7 +9,7 @@
 <% end %>
 
 <div class="page-header">
-  <h1><%= t(@search_scope ? "coplan.search.in_favorites" : "coplan.search.title") %></h1>
+  <h1><%= @search_scope ? t("coplan.search.in_favorites") : t("coplan.search.title") %></h1>
   <% if @search_scope %>
     <%= link_to t("coplan.search.search_everywhere"), coplan.search_path(q: @query) %>
   <% end %>

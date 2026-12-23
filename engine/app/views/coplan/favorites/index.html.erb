@@ -3,7 +3,10 @@
 
 <%= render layout: "coplan/plans/workspace" do %>
   <header class="library-header">
-    <h1 class="library-header__name"><%= t("coplan.favorites.title") %></h1>
+    <div class="library-header__text">
+      <h1 class="library-header__name"><%= t("coplan.favorites.title") %></h1>
+      <p class="library-header__meta text-muted"><%= t("coplan.favorites.description") %></p>
+    </div>
   </header>
   <div id="favorite-library-streams">
     <% (@favorite_plans.map(&:library).uniq - [ @library ]).each do |library| %>
@@ -13,7 +16,8 @@
   <div class="plans-list" id="favorite-documents" data-controller="coplan--favorite-list">
     <% @favorite_plans.each do |plan| %>
       <%= render "coplan/plans/plan_row", plan: plan, unread: @plan_unread_counts.fetch(plan.id, 0),
-            favorite: true, favorite_order: [ plan.favorite_viewed_at, plan.favorite_id ] %>
+            favorite: true, favorite_order: [ plan.favorite_viewed_at, plan.favorite_id ],
+            favorite_viewed_revision: plan.favorite_viewed_revision %>
     <% end %>
   </div>
   <div class="empty-state card favorites-empty" role="status"><p><%= t("coplan.favorites.empty") %></p></div>

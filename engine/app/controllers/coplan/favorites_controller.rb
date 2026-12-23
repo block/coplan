@@ -7,10 +7,11 @@ module Coplan
       return head :unprocessable_content if params.key?(:undo) && !restored
       favorite = current_user.plan_favorites.find_or_create_by!(plan: @plan) do |favorite|
         if restored
-          favorite.id, last_viewed_at = restored
+          favorite.id, last_viewed_at, favorite.last_viewed_revision = restored
           favorite.last_viewed_at = Time.iso8601(last_viewed_at)
         else
           favorite.last_viewed_at = Time.current
+          favorite.last_viewed_revision = @plan.current_revision
         end
       end
       respond_with_state(favorite)
@@ -29,7 +30,7 @@ module Coplan
         current_user.plan_favorites.lock.find_by(plan: @plan)&.destroy!
       end
       if removed
-        undo = undo_verifier.generate([ removed.id, removed.last_viewed_at.iso8601(6) ],
+        undo = undo_verifier.generate([ removed.id, removed.last_viewed_at.iso8601(6), removed.last_viewed_revision ],
           purpose: undo_purpose, expires_in: 15.minutes)
       end
       respond_with_state(nil, undo:)
@@ -63,8 +64,8 @@ module Coplan
               locals: { plan: @plan, undo: undo, from_favorites: from_favorites? })
           elsif favorite
             streams << turbo_stream.remove(helpers.dom_id(@plan, :favorite_undo))
-            message = params.key?(:undo) ? "coplan.favorites.restored" : "coplan.favorites.added"
-            streams << toast_stream(I18n.t(message), "notice")
+            message = params.key?(:undo) ? I18n.t("coplan.favorites.restored") : I18n.t("coplan.favorites.added")
+            streams << toast_stream(message, "notice")
           else
             streams << toast_stream(I18n.t("coplan.favorites.removed"), "notice")
           end
@@ -86,7 +87,7 @@ module Coplan
       unread = current_user.notifications.unread.where(plan: @plan).count
       streams = [
         turbo_stream.append("favorite-documents", partial: "coplan/plans/plan_row",
-          locals: { plan: @plan, unread: unread, favorite: true, autofocus: autofocus,
+          locals: { plan: @plan, unread: unread, favorite: true, autofocus: autofocus, favorite_viewed_revision: favorite.last_viewed_revision,
             favorite_order: [ favorite.last_viewed_at, favorite.id ], restore_favorite_order: true })
       ]
       if @plan.library != current_user.library

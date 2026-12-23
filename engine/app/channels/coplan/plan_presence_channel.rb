@@ -52,7 +52,9 @@ module Coplan
       # and a delayed subscription can't reorder the viewer's open documents.
       now = Time.current
       elapsed_ms = Integer(data["elapsed_ms"], exception: false).to_i.clamp(0, now.to_i * 1000)
-      PlanFavorite.record_view(plan: @plan, user: current_user, viewed_at: now - elapsed_ms.fdiv(1000))
+      revision = Integer(data["revision"], exception: false) || @plan.current_revision
+      PlanFavorite.record_view(plan: @plan, user: current_user, viewed_at: now - elapsed_ms.fdiv(1000),
+        viewed_revision: revision.clamp(0, @plan.current_revision))
     end
 
     private

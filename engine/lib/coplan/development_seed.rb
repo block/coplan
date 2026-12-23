@@ -1189,8 +1189,16 @@ module Coplan
 
       favorites = users.fetch("hampton").plan_favorites
       now = Time.current
-      [ plans.fetch("spanish-brief"), own_document ].each_with_index do |plan, index|
-        favorites.find_or_create_by!(plan: plan) { |favorite| favorite.last_viewed_at = now - index.days }
+      brief = plans.fetch("spanish-brief")
+      [ brief, own_document ].each_with_index do |plan, index|
+        favorites.find_or_create_by!(plan: plan) do |favorite|
+          favorite.last_viewed_at = now - index.days
+          favorite.last_viewed_revision = plan.current_revision
+        end
+      end
+      if brief.current_revision == 1
+        Plans::ReplaceContent.call(plan: brief, new_content: "#{brief.current_content.rstrip}\n\nIncluye un ejemplo para cada paso.\n",
+          base_revision: brief.current_revision, actor_type: "human", actor_id: brief.created_by_user_id)
       end
       own_document.update!(metadata: own_document.metadata.merge("development_favorites_seeded" => true))
     end
@@ -1340,8 +1348,9 @@ module Coplan
         ## Favorites
 
         Open [Favorites](#{URI.parse(base_url).path}/_/favorites) from the workspace sidebar for the **cross-library-favorites** scenario.
-        The list starts with Mateo's onboarding brief and Hampton's table gallery. Open Search and type
-        `incorporacion` with Favorites selected or reopen a document to move it to the top.
+        The list starts with Mateo's onboarding brief and Hampton's table gallery.
+        Mateo's brief shows **Updated** until you open it. Open Search and type
+        `incorporacion` with Favorites selected, or reopen a document to move it to the top.
         Use the star on a Favorites row to remove it, then choose Undo to restore it.
 
         ## Agent access

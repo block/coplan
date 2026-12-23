@@ -17,6 +17,14 @@ module Coplan
       "coplan_favorite:#{user_id}:#{plan_id}"
     end
 
+    def self.updated_since_view?(plan, viewed_at:, viewed_revision:)
+      version = plan.current_version_stub
+      return false unless version && version.revision > 1
+
+      # Favorites saved before revision tracking use their last open time.
+      viewed_revision ? version.revision > viewed_revision : version.created_at > viewed_at
+    end
+
     def self.broadcast_refresh_for(user_id)
       Rails.error.handle do
         Broadcaster.refresh_to(stream_name(user_id))
@@ -33,9 +41,11 @@ module Coplan
       else
         Plan.joins(:plan_favorites).merge(saved.recently_viewed)
           .select("coplan_plan_favorites.last_viewed_at AS favorite_viewed_at", "coplan_plan_favorites.id AS favorite_id")
+          .select("coplan_plan_favorites.last_viewed_revision AS favorite_viewed_revision")
+          .preload(:current_version_stub)
       end
       plans = plans
-        .select(:id, :title, :slug, :slug_suffix, :created_by_user_id, :plan_type_id, :metadata, :visibility, :archived_at)
+        .select(:id, :title, :slug, :slug_suffix, :created_by_user_id, :plan_type_id, :metadata, :visibility, :archived_at, :current_plan_version_id)
         .preload(:plan_type, created_by_user: { owned_library: :owner },
           placement: [ { library: :owner }, folder: { parent: { parent: { parent: :parent } } } ])
       plans.select do |plan|
@@ -44,8 +54,14 @@ module Coplan
       end
     end
 
-    def self.record_view(plan:, user:, viewed_at: Time.current)
-      changed = where(plan: plan, user: user, last_viewed_at: ...viewed_at).update_all(last_viewed_at: viewed_at)
+    def self.record_view(plan:, user:, viewed_at: Time.current, viewed_revision: plan.current_revision)
+      favorite = where(plan: plan, user: user)
+      revision_behind = favorite.where(last_viewed_revision: ...viewed_revision).or(favorite.where(last_viewed_revision: nil))
+      changed = favorite.where(last_viewed_at: ...viewed_at).or(revision_behind).update_all([
+        "last_viewed_at = CASE WHEN last_viewed_at < ? THEN ? ELSE last_viewed_at END, " \
+        "last_viewed_revision = CASE WHEN last_viewed_revision IS NULL OR last_viewed_revision < ? THEN ? ELSE last_viewed_revision END",
+        viewed_at, viewed_at, viewed_revision, viewed_revision
+      ])
       broadcast_refresh_for(user.id) if changed.positive?
     end
 

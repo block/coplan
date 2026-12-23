@@ -2,11 +2,9 @@
 en:
   coplan:
     search:
+      empty: Type to search plans.
       everywhere: Everywhere
       in_favorites: Search favorites
-      scope: Search in
-      search_everywhere: Search everywhere
-      empty: Type to search plans.
       label: Search plans and people
       links_empty: No matches. Try another name or paste a link.
       no_matches: Nothing matches “%{query}”.
@@ -27,6 +25,8 @@ en:
         one: "%{count} result available."
         other: "%{count} results available."
       results_label: Search results
+      scope: Search in
+      search_everywhere: Search everywhere
       searching: Searching…
       shortcut: Search plans and people (%{shortcut})
       title: Search

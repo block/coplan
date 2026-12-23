@@ -158,5 +158,22 @@ RSpec.describe Coplan::PlanPresenceChannel, type: :channel do
         expect(user.plan_favorites.recently_viewed.first).to eq(other_favorite)
       end
     end
+
+    it "records the revision rendered by a prefetched page without undoing a newer read" do
+      favorite = user.plan_favorites.create!(plan: plan, last_viewed_at: 1.day.ago, last_viewed_revision: 1)
+      edit = Coplan::Plans::ReplaceContent.call(plan: plan,
+        new_content: "#{plan.current_content}\n\nLatest changes.\n",
+        base_revision: plan.current_revision, actor_id: user.id, actor_type: "human")
+      expect(edit[:version]).to be_present
+      latest_revision = plan.reload.current_revision
+
+      subscribe(plan_id: plan.id)
+      perform :viewed, revision: 1
+      expect(favorite.reload.last_viewed_revision).to eq(1)
+
+      perform :viewed, revision: latest_revision
+      perform :viewed, revision: 1
+      expect(favorite.reload.last_viewed_revision).to eq(latest_revision)
+    end
   end
 end

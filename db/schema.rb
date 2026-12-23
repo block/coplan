@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_151507) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_23_204100) do
   create_table "active_admin_comments", id: { type: :string, limit: 36 }, charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.bigint "author_id"
     t.string "author_type"
@@ -348,6 +348,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_151507) do
   create_table "coplan_plan_favorites", id: { type: :string, limit: 36 }, charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.datetime "created_at", null: false
     t.datetime "last_viewed_at", null: false
+    t.integer "last_viewed_revision"
     t.string "plan_id", limit: 36, null: false
     t.datetime "updated_at", null: false
     t.string "user_id", limit: 36, null: false

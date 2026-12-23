@@ -5,13 +5,15 @@ en:
       add: Add to favorites
       added: Added to favorites
       change_failed: Couldn't update favorites. Try again.
+      description: Star documents you want to come back to. Your Favorites are a personal list across all libraries.
       empty: Star any document to find it here.
       favorite_document: Favorite document
       remove: Remove from favorites
-      remove_named: "Remove %{title} from favorites"
+      remove_named: Remove %{title} from favorites
       removed: Removed from favorites
       restored: Restored to favorites
-      source_library: "Library: %{name}"
+      source_library: 'Library: %{name}'
       title: Favorites
       undo: Undo
-      undo_named: "Undo removal of %{title} from favorites"
+      undo_named: Undo removal of %{title} from favorites
+      updated: Updated

@@ -1,6 +1,34 @@
 require "rails_helper"
 
 RSpec.describe "Personal favorites", type: :system do
+  it "shows a new edit on an open Favorites page and clears it when read" do
+    reader = create(:coplan_user, email: "favorite-updates@example.com")
+    own_document = create(:plan, created_by_user: reader)
+    saved_document = create(:plan, :published, title: "Release checklist")
+    reader.plan_favorites.create!(plan: saved_document, last_viewed_at: 2.days.ago)
+    reader.plan_favorites.create!(plan: own_document, last_viewed_at: 1.day.ago)
+
+    visit sign_in_path
+    fill_in "Email address", with: reader.email
+    click_button "Sign In"
+    find("#workspace-favorites").click
+    expect(page).to have_content("Your Favorites are a personal list across all libraries.")
+    expect(page).to have_css("#favorite-documents turbo-cable-stream-source[connected]", count: 2, visible: :all)
+    expect(page).to have_no_css(".plan-row__updated")
+
+    edit = Coplan::Plans::ReplaceContent.call(plan: saved_document,
+      new_content: "#{saved_document.current_content}\n\nAdd a rollout checklist.\n",
+      base_revision: saved_document.current_revision, actor_type: "human", actor_id: saved_document.created_by_user_id)
+    expect(edit[:version]).to be_present
+    expect(page).to have_css(".plan-row__updated", text: "Updated")
+    expect(page).to have_css(".plan-row:first-child", text: own_document.title)
+
+    within("#favorite-documents") { click_link "Release checklist", href: plan_page_path(saved_document) }
+    expect(page).to have_current_path(plan_page_path(saved_document))
+    visit favorites_path
+    expect(page).to have_no_css(".plan-row__updated")
+  end
+
   it "stars documents in place and opens a folder-like list from the sidebar" do
     reader = create(:coplan_user, email: "favorite-reader@example.com", name: "Hampton Reader")
     author = create(:coplan_user, name: "Mateo Author", username: "mateo")

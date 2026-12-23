@@ -9,7 +9,7 @@ function getConsumer() {
 }
 
 export default class extends Controller {
-  static values = { planId: String, prefetched: Boolean }
+  static values = { planId: String, prefetched: Boolean, revision: Number }
 
   connect() {
     const openedAt = performance.now()
@@ -19,7 +19,10 @@ export default class extends Controller {
         connected: () => {
           this.startPinging()
           if (this.prefetchedValue && !this.recordedView) {
-            this.recordedView = this.channel.perform("viewed", { elapsed_ms: Math.round(performance.now() - openedAt) })
+            this.recordedView = this.channel.perform("viewed", {
+              elapsed_ms: Math.round(performance.now() - openedAt),
+              revision: this.revisionValue
+            })
           }
         },
         disconnected: () => { this.stopPinging() },

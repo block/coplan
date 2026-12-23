@@ -65,7 +65,7 @@ RSpec.describe "Favorites", type: :request do
 
     it "removes and restores only the requested row and preserves its viewing time" do
       viewed_at = 2.days.ago.change(usec: 123_456)
-      original = reader.plan_favorites.create!(plan: shared_document, last_viewed_at: viewed_at)
+      original = reader.plan_favorites.create!(plan: shared_document, last_viewed_at: viewed_at, last_viewed_revision: 1)
       reader.plan_favorites.create!(plan: own_document, last_viewed_at: 1.day.ago)
       path = plan_favorite_path(shared_document)
 
@@ -93,7 +93,7 @@ RSpec.describe "Favorites", type: :request do
         expect(response.body).to include('action="append" target="favorite-documents"', "Restored to favorites")
       end
       restored = reader.plan_favorites.find_by!(plan: shared_document)
-      expect(restored).to have_attributes(id: original.id, last_viewed_at: viewed_at)
+      expect(restored).to have_attributes(id: original.id, last_viewed_at: viewed_at, last_viewed_revision: 1)
       expect(reader.plan_favorites.recently_viewed.pluck(:plan_id)).to eq([ own_document.id, shared_document.id ])
     end
 
@@ -122,6 +122,34 @@ RSpec.describe "Favorites", type: :request do
       expect(response).to redirect_to(plan_page_path(unlisted))
       get favorites_path
       expect(favorite_links.first).to eq(plan_page_path(unlisted))
+    end
+
+    it "marks newer edits without reordering, and clears the badge only on a real view" do
+      # The version time can be truncated to a second on an existing database.
+      older = reader.plan_favorites.create!(plan: shared_document, last_viewed_at: Time.current, last_viewed_revision: 1)
+      reader.plan_favorites.create!(plan: own_document, last_viewed_at: 1.minute.from_now, last_viewed_revision: 1)
+      edit_stream = [ shared_document, :favorite_updates ]
+      allow(Coplan::Broadcaster).to receive(:refresh_to).and_call_original
+      edit = Coplan::Plans::ReplaceContent.call(plan: shared_document,
+        new_content: "#{shared_document.current_content}\n\nNew roadmap detail.\n",
+        base_revision: shared_document.current_revision, actor_type: "human", actor_id: author.id)
+      expect(edit[:version]).to be_present
+      edit.fetch(:version).update_columns(created_at: older.last_viewed_at.change(usec: 0))
+      expect(Coplan::Broadcaster).to have_received(:refresh_to).with(edit_stream).once
+
+      get favorites_path
+      expect(favorite_links).to eq([ plan_page_path(own_document), plan_page_path(shared_document) ])
+      expect(response.parsed_body.at_css(".plan-row__updated").parent.text).to include("Shared roadmap", "Updated")
+
+      expect {
+        get plan_page_path(shared_document), headers: { "X-Sec-Purpose" => "prefetch" }
+      }.not_to change { older.reload.last_viewed_at }
+      get favorites_path
+      expect(response.parsed_body.at_css(".plan-row__updated")).to be_present
+
+      get plan_page_path(shared_document)
+      get favorites_path
+      expect(response.parsed_body.at_css(".plan-row__updated")).to be_nil
     end
 
     it "uses the document's current address after a library move" do
