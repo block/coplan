@@ -55,22 +55,30 @@ RSpec.describe Coplan::AgentEventBus do
   end
 
   describe ".default_capacity" do
-    it "reserves threads for ordinary web traffic" do
+    def capacity_with(threads:, configured: nil)
       allow(ENV).to receive(:[]).and_call_original
-      allow(ENV).to receive(:[]).with("COPLAN_MAX_AGENT_STREAMS").and_return(nil)
+      allow(ENV).to receive(:[]).with("COPLAN_MAX_AGENT_STREAMS").and_return(configured)
+      allow(ENV).to receive(:[]).with("RAILS_MAX_THREADS").and_return(threads&.to_s)
       allow(ENV).to receive(:fetch).and_call_original
-      allow(ENV).to receive(:fetch).with("RAILS_MAX_THREADS", 3).and_return("10")
+      allow(ENV).to receive(:fetch).with("RAILS_MAX_THREADS", anything).and_return(threads&.to_s || "3")
 
-      expect(described_class.default_capacity).to eq(10 - described_class::RESERVED_THREADS)
+      described_class.default_capacity
     end
 
-    it "never drops below one slot" do
-      allow(ENV).to receive(:[]).and_call_original
-      allow(ENV).to receive(:[]).with("COPLAN_MAX_AGENT_STREAMS").and_return(nil)
-      allow(ENV).to receive(:fetch).and_call_original
-      allow(ENV).to receive(:fetch).with("RAILS_MAX_THREADS", 3).and_return("1")
+    # RAILS_MAX_THREADS is not Puma's pool size when the host configures
+    # Puma itself. Deriving the cap from it gave production 1 slot because
+    # the variable was unset, and would have given 8 of 10 threads to
+    # parked waits had anyone set it to 10.
+    it "parks one thread per process whatever RAILS_MAX_THREADS says" do
+      expect(capacity_with(threads: nil)).to eq(1)
+      expect(capacity_with(threads: 3)).to eq(1)
+      expect(capacity_with(threads: 10)).to eq(1)
+      expect(capacity_with(threads: 32)).to eq(1)
+    end
 
-      expect(described_class.default_capacity).to eq(1)
+    it "lets the host set the cap explicitly" do
+      expect(capacity_with(threads: 10, configured: "4")).to eq(4)
+      expect(capacity_with(threads: 10, configured: "0")).to eq(0)
     end
   end
 end

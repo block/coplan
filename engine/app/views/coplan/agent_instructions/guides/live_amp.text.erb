@@ -17,10 +17,12 @@ This guide assumes that you have read the primer at <<%= @base %>/agent-instruct
 When your principal asks you to watch the plan, run this loop as a normal shell command. It stops at the first event or after about 10 minutes:
 
 ```bash
-for i in $(seq 1 24); do
+END=$((SECONDS + 600))
+while [ "$SECONDS" -lt "$END" ]; do
   RESP=$(<%= @curl %> -f "<%= @base %>/api/v1/agent/events?wait=25") ||
     { echo "coplan: wait failed: token expired or server unreachable" >&2; exit 1; }
   [ "$(printf '%s' "$RESP" | jq '.events | length')" -gt 0 ] && { printf '%s\n' "$RESP" | jq .; exit 0; }
+  if [ "$(printf '%s' "$RESP" | jq .throttled)" = true ]; then sleep 5; fi
 done
 echo "coplan: no events"; exit 64
 ```
