@@ -580,6 +580,75 @@ RSpec.describe Coplan::CommentThread, "anchor tracking" do
       thread.reload
       expect(thread.out_of_date).to be true
     end
+
+    { "ASCII" => "", "non-ASCII" => "café — 同じ " }.each do |label, accent|
+      context "on a long #{label} plan" do
+        let(:content) do
+          sections = (1..30).map { |index| "## Section #{index}\n\nParagraph #{index} covers #{accent}topic #{index} in some detail.\n" }
+          rows = (1..20).map { |index| "| row #{index} #{accent}| note `#{index}\\|x` |\n" }
+          "# Plan\n\n#{sections.join("\n")}\n| Name | Note |\n|---|---|\n#{rows.join}| Intro | `a\\|b` |\n| next | row |\n"
+        end
+
+        def thread_on(text, **columns)
+          thread = plan.comment_threads.create!(plan_version: plan.current_plan_version, created_by_user: user, anchor_text: text)
+          thread.update_columns(**columns) if columns.any?
+          thread
+        end
+
+        # An edit after every thread. Out-of-date threads keep their old
+        # offsets, so an edit before them would move their range.
+        def save_unrelated_edit
+          added = "\nClosing notes.\n"
+          new_content = content + added
+          version = Coplan::PlanVersion.create!(plan: plan, revision: 2,
+            content_markdown: new_content, actor_type: "human", actor_id: user.id,
+            operations_json: [ { "op" => "replace_exact", "old_text" => "", "new_text" => added,
+              "resolved_range" => [ content.length, content.length ], "new_range" => [ content.length, new_content.length ] } ])
+          plan.update!(current_plan_version: version, current_revision: 2)
+          allow(Coplan::CommentThread).to receive(:strip_markdown).and_call_original
+          Coplan::CommentThread.mark_out_of_date_for_new_version!(version)
+          expect(Coplan::CommentThread).not_to have_received(:strip_markdown).with(new_content)
+        end
+
+        it "re-checks out-of-date quotes that cannot reattach without extracting the whole plan" do
+          current = thread_on("topic 2 in some detail")
+          changed = [
+            thread_on("topic 5 in some detail", out_of_date: true, anchor_text: "topic 5 in more detail"),
+            thread_on("topic 9 in some detail", out_of_date: true, status: "resolved", anchor_text: "topic 9 in less detail"),
+            thread_on("row 4", out_of_date: true, anchor_text: "row 40")
+          ]
+
+          save_unrelated_edit
+
+          expect(changed.map { |thread| thread.reload.out_of_date }).to all(be true)
+          expect(current.reload).not_to be_out_of_date
+          expect(current.anchor_revision).to eq(2)
+        end
+
+        it "reattaches open and resolved quotes whose text is back at their range" do
+          open_thread = thread_on("topic 7 in some detail", out_of_date: true)
+          resolved_thread = thread_on("row 12", out_of_date: true, status: "resolved")
+
+          save_unrelated_edit
+
+          [ open_thread, resolved_thread ].each do |thread|
+            expect(thread.reload).not_to be_out_of_date
+            expect(thread.anchor_revision).to eq(2)
+          end
+          expect(resolved_thread.status).to eq("resolved")
+        end
+
+        it "reattaches a quote that includes unmapped table text after its range" do
+          # The re-anchor loop stores what the reader saw: the cell after the
+          # range, whose escaped pipe has no source position.
+          thread = thread_on("Intro", out_of_date: true, anchor_text: "Intro a|b")
+
+          save_unrelated_edit
+
+          expect(thread.reload).not_to be_out_of_date
+        end
+      end
+    end
   end
 
   describe "#anchor_valid?" do
