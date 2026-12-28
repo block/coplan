@@ -38,10 +38,110 @@ RSpec.describe "Agent Instructions", type: :request do
       [ agent_instructions_path, agent_instructions_guide_path(guide: "markdown"),
         agent_instructions_guide_path(guide: "comments") ].each do |path|
         get path
-        expect(response.body).not_to include("agent-instructions/components", "component_snapshot", "Interactive JavaScript components")
+        expect(response.body).not_to include("agent-instructions/components", "component_snapshot", "Interactive JavaScript components",
+          "/agent-instructions/diagrams", "Diagram Script")
       end
       [ :md, :html ].each do |format|
         get agent_instructions_guide_path(guide: "components", format: format)
+        expect(response).to have_http_status(:not_found)
+      end
+    end
+
+    it "helps authors choose a diagram before they copy an example" do
+      get agent_instructions_path
+      rules = response.body.split("## Writing rules").last.split("## Guides").first
+      expect(rules).to include("Mermaid", "Diagram Script", "/agent-instructions/diagrams/script")
+
+      get agent_instructions_guide_path(guide: "markdown")
+      advice = response.body.split("## Diagrams").last.split("```mermaid").first
+      expect(advice).to include("Keep an existing diagram", "a node or an edge", "step through messages",
+        "/agent-instructions/diagrams/script", "current frame")
+
+      get agent_instructions_guide_path(guide: "diagrams")
+      advice, example = response.body.split("````markdown", 2)
+      expect(advice).to include("Start with [Diagram Script]", "`flow`", "`sequence`", "`radial`")
+      expect(example.lines.second).to include('type="diagram"', 'uses="diagram-script@1"')
+      expect(example).to include("diagram(sequence(", "`scenarios`", "`choices`", "missing interaction")
+    end
+
+    it "falls back to the core diagram API when the host replaces Diagram Script" do
+      catalog = Coplan::ComponentCatalog.new
+      Coplan::DiagramComponent.install(catalog)
+      catalog.library("diagram-script@1", source: "export const version = 2", example: "version")
+      allow(Coplan.configuration).to receive(:component_catalog).and_return(catalog)
+
+      [ agent_instructions_path, agent_instructions_guide_path(guide: "markdown"),
+        agent_instructions_guide_path(guide: "diagrams") ].each do |path|
+        get path
+        expect(response.body).to include("/agent-instructions/diagrams")
+        expect(response.body).not_to include("Diagram Script", "diagram-script@1", "/agent-instructions/diagrams/script")
+      end
+      expect(response.body).to include('type="diagram"', "diagram({")
+      get agent_instructions_guide_path(guide: "diagrams/script")
+      expect(response).to have_http_status(:not_found)
+    end
+
+    it "points component and diagram authors to an offline preview only on enabled hosts" do
+      %w[components diagrams api].each do |guide|
+        get agent_instructions_guide_path(guide:)
+        expect(response.body).to include("/agent-instructions/components/preview")
+      end
+      get agent_instructions_guide_path(guide: "components/preview")
+      expect(response.body).to include("/agent-tools/coplan-preview", "--check plan.md", "--source diagrams@1", "--screenshot", "data-status")
+      allow(Coplan.configuration).to receive(:components_enabled).and_return(false)
+      get agent_instructions_guide_path(guide: "components/preview")
+      expect(response).to have_http_status(:not_found)
+      get agent_instructions_guide_path(guide: "api")
+      expect(response.body).not_to include("/agent-tools/coplan-preview")
+    end
+
+    it "links the installed modules without embedding their API or source in the component guide" do
+      get agent_instructions_guide_path(guide: "components")
+      expect(response.body.split("::: {.component}").first).to include("Available component types", "installed modules")
+      expect(response.body).to include("/agent-instructions/diagrams)", "diagrams@1", "diagram-models@1", "/agent-instructions/diagrams/states)")
+      expect(response.body).not_to include("## Technical diagrams", "Diagram Script", "diagram-drawing", "diagram-layouts", "diagram-playback",
+        Coplan::DiagramComponent::SOURCE, Coplan::DiagramComponent::EXAMPLE, "diagram({")
+    end
+
+    it "serves the core and each topic independently in Markdown and HTML" do
+      Coplan::DiagramComponent::GUIDES.each do |guide|
+        get agent_instructions_guide_path(guide:, format: :md)
+        expect(response).to have_http_status(:ok)
+        expect(response.body).to include('type="diagram"', "diagram(")
+        heading = response.body.lines.first.delete_prefix("# ").strip
+        if guide == "diagrams"
+          expect(response.body).to include('layout: "trace"', 'layout: "sequence"', 'layout: "radial"', "seek(index)", "Object.keys(icons)", "draw({")
+        end
+        get agent_instructions_guide_path(guide:, format: :html)
+        expect(response).to have_http_status(:ok)
+        expect(Nokogiri::HTML(response.body).css("h1").map { |h| h.text.strip }).to include(heading)
+      end
+    end
+
+    it "does not advertise unavailable guides after a host override or when execution is disabled" do
+      catalog = Coplan::ComponentCatalog.new
+      Coplan::DiagramComponent.install(catalog)
+      allow(Coplan.configuration).to receive(:component_catalog).and_return(catalog)
+      catalog.library("diagram-states@1", source: "export const version = 2", example: "version")
+      get agent_instructions_guide_path(guide: "diagrams")
+      expect(response.body).not_to include("/agent-instructions/diagrams/states")
+      get agent_instructions_guide_path(guide: "diagrams/states")
+      expect(response).to have_http_status(:not_found)
+      catalog.type("diagram", source: "", bindings: [], example: "root.append(1)")
+      get agent_instructions_guide_path(guide: "components")
+      expect(response.body).to include("root.append(1)")
+      expect(response.body).not_to include("/agent-instructions/diagrams")
+      get agent_instructions_path
+      expect(response.body).not_to include("/agent-instructions/diagrams")
+      get agent_instructions_guide_path(guide: "markdown")
+      expect(response.body).to include("```mermaid")
+      expect(response.body).not_to include("/agent-instructions/diagrams", "Diagram Script")
+      get agent_instructions_guide_path(guide: "diagrams")
+      expect(response).to have_http_status(:not_found)
+      Coplan::DiagramComponent.install(catalog)
+      allow(Coplan.configuration).to receive(:components_enabled).and_return(false)
+      Coplan::DiagramComponent::GUIDES.each do |guide|
+        get agent_instructions_guide_path(guide:)
         expect(response).to have_http_status(:not_found)
       end
     end
@@ -54,6 +154,7 @@ RSpec.describe "Agent Instructions", type: :request do
       allow(Coplan.configuration).to receive(:component_catalog).and_return(catalog)
       get agent_instructions_guide_path(guide: "components")
       body = response.body
+      expect(body).not_to include("## Technical diagrams", "diagrams@1")
       expect(body).to include("Chart quick guide", "`````text\n#{guidance}\n`````", Coplan::ComponentCatalog::BASE_EXAMPLE)
       expect(body.index("::: {.component}")).to be < body.index('::: {.component type="chart"}')
       expect(body).to include("| `chart` | `root`, `plot` | `plot@2` |", '| `plot@2` | `"plot"` |')

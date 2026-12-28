@@ -1,0 +1,161 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Download this file from /agent-tools/coplan-preview on the target host.
+# Its current public component catalog and browser shell follow __END__.
+require "json"
+require "optparse"
+require "securerandom"
+
+# COMPONENT_IMPORTS
+
+class ComponentPreview
+  def initialize(runtime)
+    @runtime = runtime
+    @catalog = runtime.fetch("catalog")
+    @component = Regexp.new(runtime.fetch("component"))
+    @presentation = Regexp.new(runtime.fetch("presentation"))
+    @locale = "en"
+    @width = "800"
+    @theme = "light"
+  end
+
+  def run(args)
+    cli = OptionParser.new do |parser|
+      parser.banner = "Usage: ruby coplan-preview [options] plan.md > preview.html"
+      parser.on("--check", "Check component declarations and imports without running JavaScript") { @check = true }
+      parser.on("--id ID", "Select a single component") { |id| @id = id.delete_prefix("#") }
+      parser.on("--locale LANG", @runtime.fetch("labels").keys, "Language for the controls") { |lang| @locale = lang }
+      parser.on("--width PX", %w[390 800 1200], "Frame width in pixels") { |width| @width = width }
+      parser.on("--theme MODE", %w[light dark], "Color scheme") { |theme| @theme = theme }
+      parser.on("--screenshot PNG", "Render with local Chrome and selenium-webdriver") { |path| @screenshot = path }
+      parser.on("--list", "List type and module names and their source digests") do
+        @catalog.each_value { |entries| entries.each { |key, entry| puts "#{key} #{entry.fetch('sha256')}" } }
+        return
+      end
+      parser.on("--source KEY", "Print JavaScript for a type or versioned module") do |key|
+        entry = @catalog["types"][key] || @catalog["libraries"][key]
+        abort "Unknown key: #{key}" unless entry
+        print entry.fetch("source")
+        return
+      end
+      parser.on("-h", "--help") { puts parser; return }
+    end
+    cli.parse!(args)
+    abort cli.to_s unless args.length == 1 && !(@check && @screenshot)
+    abort "Choose a separate PNG path" if @screenshot && (File.extname(@screenshot) != ".png" || File.identical?(args.first, @screenshot))
+    markdown = args.first == "-" ? $stdin.read : File.read(args.first, encoding: "UTF-8")
+    abort "Expected UTF-8 Markdown" unless markdown.valid_encoding?
+    blocks = components(markdown)
+    blocks.select! { |block| block[:id] == @id } if @id
+    abort "No matching component" if blocks.empty?
+    abort "Ambiguous component ID: #{@id}" if @id && blocks.length > 1
+    @labels = @runtime.fetch("labels").fetch(@locale)
+    programs = blocks.map { |block| program(block) }
+    if @check
+      programs.each { |p| puts "Line #{p[:startLine] - 1}  #{p[:title]}  #{p[:libraries].keys.join(' ')}" }
+    else
+      preview(programs)
+    end
+  rescue OptionParser::ParseError, SystemCallError => e
+    abort e.message
+  end
+
+  private
+
+  # A deliberately small scanner for standalone markers. Fences and slide
+  # regions are examples, not programs. Once open, JavaScript is opaque.
+  def components(markdown)
+    lines = markdown.lines(chomp: true)
+    blocks = []
+    fence = nil
+    i = 0
+    while i < lines.size
+      line = lines[i]
+      i += 1
+      if fence
+        fence = nil if fence.match?(line)
+        next
+      end
+      if (match = /\A {0,3}(`{3,}|~{3,})/.match(line))
+        fence = /\A {0,3}#{match[1][0]}{#{match[1].size},}[ \t]*\z/
+        next
+      end
+      next unless line.start_with?("::: {.component", "::: {.presentation")
+      marker = @component.match(line)
+      abort "Line #{i}: invalid component marker" if !marker && line.start_with?("::: {.component")
+      next unless marker || @presentation.match?(line)
+      first = i
+      i += 1 while i < lines.size && lines[i] != ":::"
+      abort "Line #{first}: missing closing :::" if i == lines.size
+      if marker
+        pairs = marker[2].scan(/ (title|type|uses|text-comments)="([^"]*)"/)
+        abort "Line #{first}: duplicate attribute" if pairs.size != pairs.to_h.size
+        abort "Line #{first}: add blank lines around the opening marker" unless
+          (first == 1 || lines[first - 2].strip.empty?) && lines[first].strip.empty?
+        blocks << { id: marker[1], attributes: pairs.to_h, source: lines[first...i].join("\n"), startLine: first + 1 }
+      end
+      i += 1
+    end
+    blocks
+  end
+
+  def program(block)
+    attrs = block.delete(:attributes)
+    imports = Coplan::ComponentImports.resolve(attrs, @catalog) do |issue, name|
+      abort "Line #{block[:startLine] - 1}: " + @labels.fetch(issue.to_s).sub("%{name}") { name }
+    end
+    title = attrs["title"].to_s.strip
+    title = attrs["type"]&.capitalize || @labels.fetch("name") if title.empty?
+    block.merge(imports).merge(title: title)
+  end
+
+  def preview(programs)
+    digests = programs.flat_map { |p| p[:libraries].values + [ p.dig(:wrapper, "sha256") ] }.compact.to_set
+    sources = {}
+    @catalog.each_value do |entries|
+      entries.each_value { |entry| sources[entry["sha256"]] = entry["source"] if digests.include?(entry["sha256"]) }
+    end
+    nonce = SecureRandom.base64(24)
+    frame = @runtime.fetch("frame").gsub("COMPONENT_SCRIPT_NONCE", nonce)
+    payload = { programs: programs, sources: sources, frame: [ frame ].pack("m0"), labels: @labels, locale: @locale, width: @width, theme: @theme }
+    # Draft and module bytes stay data, even for literal HTML end tags.
+    json = JSON.generate(payload).gsub("<") { "\\u003c" }
+    html = @runtime.fetch("page").gsub("PREVIEW_NONCE", nonce).sub("PREVIEW_DATA") { json }
+    @screenshot ? screenshot(html) : puts(html)
+  end
+
+  def screenshot(html)
+    require "tempfile"
+    require "uri"
+    begin
+      require "selenium-webdriver"
+    rescue LoadError
+      abort "Screenshots require selenium-webdriver and Chrome. Omit --screenshot to generate HTML."
+    end
+    ENV["SE_OFFLINE"] ||= "true"
+    options = Selenium::WebDriver::Chrome::Options.new
+    options.add_argument("--headless")
+    options.add_argument("--window-size=#{@width.to_i + 64},1600")
+    driver = Selenium::WebDriver.for(:chrome, options: options)
+    Tempfile.create([ "coplan-preview", ".html" ]) do |file|
+      file.write(html)
+      file.close
+      driver.navigate.to("file://" + URI::DEFAULT_PARSER.escape(File.expand_path(file.path)))
+      wait = Selenium::WebDriver::Wait.new(timeout: 12)
+      wait.until { %w[ready error].include?(driver.find_element(css: "main").attribute("data-status")) }
+      errors = driver.find_elements(css: "figure[data-status=error] output").map(&:text)
+      abort errors.join("\n") unless errors.empty?
+      width, height = driver.execute_script("return [document.documentElement.clientWidth, Math.ceil(document.querySelector('main').getBoundingClientRect().bottom + 24)]")
+      abort "Use --id to capture a shorter preview" if height > 16000
+      image = driver.execute_cdp("Page.captureScreenshot", format: "png", captureBeyondViewport: true,
+        clip: { x: 0, y: 0, width: width, height: height, scale: 1 })
+      File.binwrite(@screenshot, image.fetch("data").unpack1("m0"))
+    end
+  ensure
+    driver&.quit
+  end
+end
+
+ComponentPreview.new(JSON.parse(DATA.read)).run(ARGV)
+__END__

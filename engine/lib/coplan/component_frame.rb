@@ -4,15 +4,19 @@ module Coplan
   class ComponentFrame
     SHELL = File.read(File.join(__dir__, "components/frame.html")).sub("/* SNAPSHOT_HELPER */") { File.read(File.join(__dir__, "components/snapshot.js")) }.freeze
 
+    def self.script_policy(nonce)
+      [
+        "default-src 'none'", "base-uri 'none'", "form-action 'none'",
+        "script-src 'nonce-#{nonce}' blob:", "style-src 'unsafe-inline'",
+        "img-src data: blob:", "connect-src 'none'", "webrtc 'block'", "worker-src 'none'", "frame-src 'none'"
+      ].join("; ")
+    end
+
     def self.call(_env)
       return [ 404, { "cache-control" => "no-store" }, [] ] unless Coplan.configuration.components_enabled
 
       nonce = SecureRandom.base64(24)
-      policy = [
-        "sandbox allow-scripts", "default-src 'none'", "base-uri 'none'", "form-action 'none'",
-        "frame-ancestors 'self'", "script-src 'nonce-#{nonce}' blob:", "style-src 'unsafe-inline'",
-        "img-src data: blob:", "connect-src 'none'", "webrtc 'block'", "worker-src 'none'", "frame-src 'none'"
-      ].join("; ")
+      policy = "sandbox allow-scripts; frame-ancestors 'self'; #{script_policy(nonce)}"
       headers = { "content-type" => "text/html; charset=utf-8", "content-security-policy" => policy,
         "connection-allowlist" => "()", "referrer-policy" => "no-referrer", "cache-control" => "no-store",
         "permissions-policy" => "camera=(), microphone=(), geolocation=(), display-capture=(), payment=(), usb=()" }

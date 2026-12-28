@@ -20,6 +20,12 @@ by 5 seconds after `slow_down`. Requests expire after 10 minutes. Rate limits
 return 429. Invalid names return 422 with `invalid_request`.
 <% end %>
 
+<% if Coplan.configuration.components_enabled -%>
+## Local component development
+
+`GET /agent-tools/coplan-preview` returns the [local preview tool](<%= @base %>/agent-instructions/components/preview) and the current public JavaScript catalog as a single Ruby script (`text/plain`, 200). It requires no Bearer token. Hosts with component execution disabled return 404.
+
+<% end -%>
 ## Tokens
 
 | Method and path | Purpose |

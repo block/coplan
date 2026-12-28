@@ -1,3 +1,5 @@
+require "coplan/component_imports"
+
 module Coplan
   # Browser-ready ES modules. Registered source is intentionally discoverable
   # in the host's authoring guide. Keep secrets and server code out of it.
@@ -9,27 +11,39 @@ module Coplan
       root.textContent = "Hello!";
     JS
 
-    attr_reader :libraries, :types
+    attr_reader :libraries, :types, :references
 
     def initialize
       @libraries = {}
       @types = {}
       @guides = {}
+      @references = {}
+      @internal = Set.new
     end
 
     NAME = /\A[a-z][a-z0-9-]*\z/
     VERSIONED = /\A[a-z][a-z0-9-]*@[a-z0-9][a-z0-9.\-]*\z/
 
-    def library(name, source:, example:)
+    def library(name, source:, example:, uses: [], internal: false, reference: nil)
       raise ArgumentError, "Expected a versioned library name" unless VERSIONED.match?(name)
+      raise ArgumentError, "Invalid module dependencies" unless uses.all? { |key| VERSIONED.match?(key) }
+      internal ? @internal.add(name) : @internal.delete(name)
+      @references[name] = reference
       libraries[name] = entry(source, example)
+      libraries[name]["uses"] = uses if uses.any?
+      libraries[name]
     end
 
-    def type(name, source:, bindings:, example:, uses: [], text_comments: true, guide: nil)
+    def public_libraries
+      libraries.except(*@internal)
+    end
+
+    def type(name, source:, bindings:, example:, uses: [], text_comments: true, guide: nil, reference: nil)
       raise ArgumentError, "Invalid component type" unless NAME.match?(name)
       raise ArgumentError, "Invalid type bindings" unless bindings.uniq == bindings && bindings.all? { |key| key.match?(/\A[a-zA-Z_$][\w$]*\z/) && key != "root" }
       raise ArgumentError, "Invalid type dependencies" unless uses.all? { |key| VERSIONED.match?(key) }
       raise ArgumentError, "Expected a boolean for text_comments" unless [ true, false ].include?(text_comments)
+      @references[name] = reference
       @guides[name] = guide
       types[name] = entry(source, example).merge("bindings" => bindings, "uses" => uses, "text_comments" => text_comments)
     end
@@ -47,12 +61,16 @@ module Coplan
       end
     end
 
+    def built_in_diagram?
+      types.dig("diagram", "source") == DiagramComponent::WRAPPER && libraries.dig("diagrams@1", "source") == DiagramComponent::SOURCE
+    end
+
     # Store only entries used by this revision. A missing entry stays missing
     # when that revision is reopened after a later host configuration change.
     def snapshot(regions)
       selected = types.slice(*regions.filter_map { |region| region.attributes["type"] })
       keys = regions.flat_map { |region| region.attributes.fetch("uses", "").split } + selected.values.flat_map { |type| type.fetch("uses") }
-      { "types" => selected, "libraries" => libraries.slice(*keys) }
+      { "types" => selected, "libraries" => libraries.slice(*ComponentImports.dependencies(keys, libraries)) }
     end
 
     def pin(regions)
@@ -71,20 +89,9 @@ module Coplan
     end
 
     def self.resolve(attributes, snapshot)
-      name = attributes["type"]
-      wrapper = snapshot.fetch("types")[name]
-      return { error: I18n.t("coplan.client.components.unknown_type", name: name) } if name && !wrapper
-
-      keys = (attributes.fetch("uses", "").split + Array(wrapper&.fetch("uses"))).uniq
-      modules = {}
-      keys.each do |key|
-        entry = snapshot.fetch("libraries")[key]
-        return { error: I18n.t("coplan.client.components.unknown_library", name: key) } unless entry
-        specifier = key.split("@").first
-        return { error: I18n.t("coplan.client.components.conflict", name: specifier) } if modules.key?(specifier)
-        modules[specifier] = entry.fetch("sha256")
+      ComponentImports.resolve(attributes, snapshot) do |issue, name|
+        I18n.t("coplan.client.components.#{issue}", name:)
       end
-      { libraries: modules, wrapper: wrapper&.slice("sha256", "bindings") }
     end
 
     private

@@ -1,0 +1,67 @@
+# Diagrams from arrows
+
+Start here when a reader needs to step through a request, see which calls overlap or track a value. For example, a [Mermaid](<%= @base %>/agent-instructions/markdown) flowchart can show every allowed transition. To explain why one of two competing writes fails, show what each writer saw at each step.
+
+`diagram-script@1` turns arrows into an ordinary [diagram specification](<%= @base %>/agent-instructions/diagrams). Pass options for styling and use the built-in player. Keep existing Mermaid that answers the question. This syntax does not parse Mermaid documents.
+
+````markdown
+::: {.component #seat-race type="diagram" uses="diagram-script@1" title="Two readers and a conditional write"}
+
+const { sequence } = await import("diagram-script")
+diagram(sequence(`
+  Web -> Seat: Read | Web=v7
+  + App -> Seat: Read | App=v7
+  Web -> Seat: Hold | Seat=v8
+  > Both readers saw v7. Only the store has advanced.
+  App -> Seat: Rejected
+  Seat --> App: Refresh | App=v8
+`, { nodes: { Web: {}, Seat: {icon:"database", value:"v7"}, App: {} }, fit:true }))
+
+:::
+````
+
+## Lines
+
+- `A -> B: Label` sends a message. The label is optional. `A --> B` draws a dashed reply. An extra arrowhead as in `->>` also works. Use `A -> A` for a local action in a sequence.
+- `A -> B -> C` adds two steps. A label applies to each hop. A leading `+` on a separate single hop joins the previous step. Sequence rows stay separate while the pulses run together.
+- `| A=ready | B=42` changes card values on that step, or the last hop of a chain. Values are plain strings. Specify a starting `value` on a node or expect a dash before its first update. Two parallel updates to the same card must agree.
+- `> Explanation` on the next line adds a caption to the current step. Leave blank lines or start a comment line with `//`. An error like `script[3]` counts lines inside the string, including an initial newline.
+- Use keys starting with a letter or underscore. Later characters may include digits and hyphens. Names are case sensitive. Use `nodes` to override labels, icons, zones, colors or drawing. Listed nodes come first, followed by inferred endpoints in order of appearance. For radial diagrams the first node is the hub.
+- Use the object API for literal pipes in labels or values, untrusted data, per-edge styles, explicit IDs or custom scheduling. Never insert untrusted text into JavaScript source.
+
+## Reuse a specification
+
+`flow(text, options)`, `radial(text, options)` and `sequence(text, options)` return objects. Supply the layout and edges through the helper. Pass other diagram options as the second argument. A sequence has controls by default. A flow or radial diagram gets controls when it has values on edges, captions or `animate:true`. Scripts start paused and run once unless overridden.
+
+```javascript
+const { flow } = await import("diagram-script")
+const pipeline = flow("Upload -> Scan -> Archive", {
+  nodes: { Upload: {icon:"browser"}, Scan: {icon:"shield"}, Archive: {icon:"storage"} }
+})
+pipeline.edges[1].color = "teal"
+diagram({ ...pipeline, animate:true })
+```
+
+## Reader choices
+
+Use [choices](<%= @base %>/agent-instructions/diagrams/playback) when a selection changes labels, topology or the number of messages. Return a fresh specification from `build`. Keep shared node definitions outside the function. For different walks over one fixed graph use `scenarios`.
+
+```javascript
+const { sequence } = await import("diagram-script")
+const nodes = { App: {icon:"browser"}, API: {icon:"api"} }
+diagram({
+  choices: { Outcome: ["Accepted", "Busy"] },
+  build({ Outcome }) {
+    return sequence(`App -> API: Send
+      API --> App: ${Outcome} | App=${Outcome}`, { nodes })
+  }
+})
+```
+
+<% if @diagram_guides.include?("diagrams/states") -%>
+## State paths
+
+Import `walks` from this module and `stateMachine` from [states](<%= @base %>/agent-instructions/diagrams/states). Use `diagram(stateMachine(walks({ First: "Ready -> Sent", Retry: "Ready -> Waiting -> Ready -> Sent" }, { states: { Sent: {final:true} } })))`. Each path starts at the same state. Use only solid arrows with optional labels. Separate labeled transitions with newlines. Identical transitions share an edge.
+<% end -%>
+
+Outside Coplan, import these helpers from `./diagrams/script.js` beside `diagrams.js`. Use `render(root, spec)` to display the result. Verify each path with the [local preview](<%= @base %>/agent-instructions/components/preview).

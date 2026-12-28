@@ -1,0 +1,39 @@
+# Models and swimlanes
+
+Use `diagram-models@1` with [Diagrams](<%= @base %>/agent-instructions/diagrams) to show entity fields, operations, cardinality labels or responsibility boundaries.
+
+## Entities and class cards
+
+````markdown
+::: {.component type="diagram" uses="diagram-models@1" title="A sale has many attempts"}
+
+const { modelCard, relationship } = await import("diagram-models")
+diagram({
+  nodes: {
+    sale: modelCard("Sale", ["PK id", "amount"]),
+    attempt: modelCard("Attempt", ["PK id", "FK sale_id"], { methods: ["retry()"], color: "teal" })
+  },
+  edges: [relationship("sale", "attempt", "1 → N", "has")]
+})
+
+:::
+````
+
+`modelCard(label, fields, options)` sizes itself to the field and method strings. Pass `methods` for operations and `color` for the header. `relationship(from, to, cardinality, label)` draws an arrow with plain text. Write the cardinality from source to destination. The library does not infer a schema or enforce database constraints.
+
+## Swimlanes
+
+Replace the script in the marker above with this one and update the title. Lane keys define row order. Every node needs one `lane`. Swimlanes run left to right and cannot be combined with zones.
+
+```javascript
+const { swimlanes } = await import("diagram-models")
+diagram(swimlanes({
+  lanes: { client: "Client", server: { label: "Server", icon: "server", color: "teal" } },
+  nodes: {
+    send: { label: "Send", lane: "client" },
+    save: { label: "Save", lane: "server" },
+    done: { label: "Confirm", lane: "client" }
+  },
+  edges: [["send", "save"], ["save", "done"]], animate: true
+}))
+```

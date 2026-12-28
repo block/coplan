@@ -1,0 +1,157 @@
+# Technical diagrams
+
+Use [Mermaid](<%= @base %>/agent-instructions/markdown) for a static overview. Use a diagram component when the reader needs to follow a change, compare paths or inspect a subsystem. Keep the conclusion in the surrounding text so it makes sense without playback.
+
+<% if @diagram_guides.include?("diagrams/script") -%>
+**Start with [Diagram Script](<%= @base %>/agent-instructions/diagrams/script) for a new diagram component.** Use `flow` for dependencies, `sequence` for ordered calls or races and `radial` for a hub with many subscribers. Here the reader can step through a retry and check the charge count.
+
+````markdown
+::: {.component #retry type="diagram" uses="diagram-script@1" title="Retrying the same payment key leaves one charge"}
+
+const { sequence } = await import("diagram-script")
+diagram(sequence(`
+  App -> Ledger: Pay A | Ledger=1 charge
+  > The ledger saves the charge. The reply times out.
+  App -> Ledger: Retry A
+  > The ledger recognizes key A and skips the write.
+  Ledger --> App: Receipt
+`))
+
+:::
+````
+
+## How to extend the example
+
+- For icons, zones, colors or labels, pass options to the helper. It returns a normal spec. You can change a single edge before calling `diagram(spec)`.
+- For concurrent messages, prefix a line with `+`. For changing values and captions, use `| Ledger=1 charge` and `> Explanation`. Use the built-in controls for replay.
+<% if @diagram_guides.include?("diagrams/states") -%>
+- For a retry loop with validated transitions, combine `walks` with [`stateMachine`](<%= @base %>/agent-instructions/diagrams/states).
+<% end -%>
+- Use the object API directly for measured spans (`trace`), explicit edge IDs or precise scheduling.
+<% else -%>
+Start with the built-in layouts and playback controls. Here a register sends a payment to a gateway that writes to a ledger.
+
+````markdown
+::: {.component #payment type="diagram" title="A device writes a payment through the cloud gateway"}
+
+diagram({
+  animate: true, autoplay: false, loop: false,
+  zones: { cloud: { label: "Payments cloud", icon: "cloud" } },
+  nodes: {
+    pos: { label: "Register", icon: "device", color: "teal" },
+    api: { label: "Gateway", zone: "cloud", icon: "gateway" },
+    db: { label: "Ledger", zone: "cloud", icon: "database", detail: "MySQL", color: "violet" }
+  },
+  edges: [
+    ["pos", "api", "TLS"],
+    ["api", "db", "Write"],
+    { from: "api", to: "pos", label: "Receipt", dashed: true }
+  ]
+})
+
+:::
+````
+<% end -%>
+
+Use [playback](<%= @base %>/agent-instructions/diagrams/playback) for alternative outcomes. Use `scenarios` for different routes over the same connections and `choices` when an input changes the labels or connections.
+
+Let the library handle routing, timers and controls. Reserve `draw` for a card that needs its own graphic, such as a sparkline. Build a Base component only if you can name a missing interaction, such as letting readers drag services to redesign the network.
+
+Use [component syntax](<%= @base %>/agent-instructions/components) with `type="diagram"`. Coplan includes `diagrams@1` automatically. In the editor choose **+ → Component → Diagram**. Give each figure a unique ID and an accessible title. Call `diagram(spec)` once per figure. [Test locally](<%= @base %>/agent-instructions/components/preview) in a narrow frame and both themes before sharing.
+
+## Extra capabilities
+
+Keep the built-in layouts for ordinary diagrams. Read the guide for the feature you need. Each optional module has a versioned key for `uses`. Import it without the version. Combine keys with spaces. All calls run inside the same isolated component frame.
+
+- [Playback and scenarios](<%= @base %>/agent-instructions/diagrams/playback) covers parallel messages, retries, live card values, captions, callbacks and reader choices. It ships with the core.
+<% { "architecture" => "Nested zones, service pools, load balancers and resource symbols", "states" => "State machines and validated transition paths", "explore" => "Node inspection, zoom and subsystem views", "models" => "Entity and class cards, relationships and swimlanes" }.each do |name, topic| -%>
+<% if @diagram_guides.include?("diagrams/#{name}") -%>
+- [<%= topic %>](<%= @base %>/agent-instructions/diagrams/<%= name %>) uses `diagram-<%= name %>@1`.
+<% end -%>
+<% end -%>
+
+## Choose a layout
+
+| `layout` | Use it for | How it places content |
+|---|---|---|
+| `"flow"` (default) | Services, deployment boundaries, pipelines, decision trees | Orders by dependency. Branches share a column. Returns and long hops use outside lanes. Groups each zone into one section. |
+| `"sequence"` | Calls, retries, callbacks | Places participants in node order and numbers messages in edge order. Send to the same key for a local action. |
+| `"radial"` | Event distribution and dependencies of one service | Places the first node at the center. Omit edges to send to every spoke. Explicit edges must connect to the center. |
+| `"trace"` | Overlapping operations and latency | Give each node numeric `start` and `end` times in milliseconds, with 0 ≤ start < end. Omit edges. The cursor moves at constant speed. Each distinct start is a playback step. |
+
+Use short, distinct string keys like `api` and `db`. JavaScript enumerates integer keys first. Keep labels short. Flow accepts `direction: "right"` or `"down"`. The default `"auto"` stacks ranks vertically in narrow frames. Wide diagrams scroll within the frame. Set `fit: true` to shrink the whole drawing instead. Check legibility at phone width. Use Expand to read a large diagram. Split dense networks into separate views when connectors or labels cross.
+
+## Nodes, edges and symbols
+
+- `nodes` is a nonempty object. A value can be a label string or `{ label, detail, icon, color, zone }`. The label defaults to the key. Use detail for a short second line on a card. Trace rows use just the label and icon.
+- A flow node's optional `zone` names a key in `zones`. Each zone takes `{ label, icon, color }`. Leave external nodes ungrouped. Node colors override zone colors. Choose `blue`, `teal`, `violet`, `pink`, `green` or `slate`. Include names so meaning survives without color.
+- Each edge is `[from, to]`, `[from, to, label]` or `{ from, to, label, dashed, color, step }`. Use node keys as endpoints. Labels are plain text. A dashed line can distinguish a reply. Color defaults to the sender's color.
+- Use `icon("cloud", 32)` to get an SVG element you can append to HTML. `Object.keys(icons)` returns the names. A node or zone also accepts `icon: { path: "M3 12h18M12 3v18" }`. Supply stroked SVG path data on a 24 × 24 grid. Remote assets and raw SVG markup are unnecessary.
+- Built-in icons are `api`, `browser`, `cache`, `chip`, `cloud`, `container`, `database`, `device`, `event`, `file`, `filter`, `function`, `gateway`, `globe`, `key`, `layers`, `lock`, `mail`, `metrics`, `network`, `queue`, `server`, `service`, `shield`, `storage`, `stream`, `terminal`, `user` and `worker`.
+
+## Playback
+
+With the object API, add `animate: true` to show messages and playback controls. Use `autoplay: false` to start paused and `loop: false` to stop at the end. Reduced motion starts paused and uses discrete highlights. Each edge defaults to its one-based position. Give edges the same positive integer `step` to run them together. Playback follows ascending steps. Use explicit steps for every edge when grouping. Set `duration` in milliseconds per step (default 1800). A trace spreads the total playback time proportionally across its time axis.
+
+These examples replace the script inside the same marker. Update the ID and title when copying the block.
+
+```javascript
+diagram({
+  layout: "sequence", animate: true, autoplay: false,
+  nodes: { app: "App", api: "API" },
+  edges: [["app", "api", "GET"], ["api", "api", "Check cache"],
+          { from: "api", to: "app", label: "200", dashed: true }]
+})
+```
+
+```javascript
+const player = diagram({
+  layout: "radial", animate: true,
+  nodes: { hub: { label: "Events", icon: "stream" }, mail: "Mail", log: "Audit", db: "Index" },
+  edges: [
+    { from: "hub", to: "mail", step: 1 },
+    { from: "hub", to: "log", step: 1 },
+    { from: "hub", to: "db", step: 2 }
+  ]
+})
+```
+
+```javascript
+diagram({
+  layout: "trace", animate: true,
+  nodes: {
+    request: { label: "Request", icon: "api", start: 0, end: 100 },
+    risk: { label: "Risk", icon: "shield", color: "violet", start: 10, end: 80 },
+    funds: { label: "Funds", icon: "database", color: "teal", start: 10, end: 55 }
+  }
+})
+```
+
+## Custom SVG cards
+
+For flow, sequence or radial nodes, provide a `width`, `height` and `draw` function. The origin is the top left inside the card. Keep the drawing inside its box. The renderer uses that size for positioning and routing. Draw again from the supplied arguments on each layout. Keep the node label meaningful for screen readers. Use the provided SVG constructors with plain text. Do not insert untrusted markup.
+
+```javascript
+diagram({
+  nodes: {
+    api: {
+      label: "API · 21 ms", width: 160, height: 72,
+      draw({group, width, height, label, color, paper, ink, rect, text, svg}) {
+        group.append(rect(0, 0, width, height, 12, paper, {stroke: color}),
+          text(16, 24, label, 14, ink),
+          svg("path", {d: "M16 56 L52 39 L85 52 L144 32", stroke: color, fill: "none"}))
+      }
+    },
+    db: "Ledger"
+  },
+  edges: [["api", "db"]]
+})
+```
+
+`draw` also receives `id`, `detail`, `muted`, `icon(name, size)` and `tint(color, percent)`. Use `rect(x, y, width, height, radius, fill, attributes)`, `text(x, y, value, fontSize, fill, attributes)` and `svg(tag, attributes, text)`. Width must be at least 48 and height at least 32. The supplied `highlight` rectangle follows playback and keyboard selection. For a custom card, set its `x`, `y`, `width`, `height` and `rx` attributes to match the visible border.
+
+## JavaScript API
+
+The player exposes `svg`, `playing`, zero-based `index`, `play()`, `pause()`, `seek(index)` (pauses), and `destroy()`. With `choices`, read the current player from the returned view’s `player` property. Destroy a previous diagram before replacing it in response to input. In a Base component use `uses="diagrams@1"`, then `const { render, icon, icons } = await import("diagrams")` and `render(root, spec)`. Call render on a mounted element so the browser can measure text. Use a single library version per region.
+
+Check the result in Preview. Verify every endpoint, label, arrow direction and timing. Component comments capture selected text, a point or a rectangle on the current view. They do not identify a persistent node or edge.

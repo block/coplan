@@ -72,7 +72,20 @@ export default class extends Controller {
       line: t("coplan.client.components.error_line", placeholders),
       block: t("coplan.client.components.error_block", placeholders)
     }
-    this.port.postMessage({...program, libraries, wrapper, theme: this.theme(), locale: document.documentElement.lang, diagnostics})
+    const messages = {diagram: {
+      back: t("coplan.client.components.diagram_back"),
+      open: t("coplan.client.components.diagram_open"),
+      reset: t("coplan.client.components.diagram_reset"),
+      scenario: t("coplan.client.components.diagram_scenario"),
+      zoomIn: t("coplan.client.components.diagram_zoom_in"),
+      zoomOut: t("coplan.client.components.diagram_zoom_out"),
+      play: t("coplan.client.components.diagram_play"),
+      replay: t("coplan.client.components.diagram_replay"),
+      pause: t("coplan.client.components.diagram_pause"),
+      previous: t("coplan.client.components.diagram_previous"),
+      next: t("coplan.client.components.diagram_next")
+    }}
+    this.port.postMessage({...program, libraries, wrapper, messages, theme: this.theme(), locale: document.documentElement.lang, diagnostics})
   }
 
   textSelection(region, start) {

@@ -11,6 +11,20 @@ en:
         collapse: Collapse component
         comment_on: Comment on %{label}
         conflict: Conflicting versions of %{name}
+        diagram: Diagram
+        diagram_back: Back
+        diagram_guide: 'Call diagram({ nodes, edges }). Give each node a unique key and a label, icon and optional detail. Connect keys with [from, to, label]. Choose layout "flow", "sequence", "radial" or "trace". Use animate: true for playback. Object.keys(icons) lists the available symbols. Choose optional modules under Modules and import them by name, for example await import("diagram-explore").'
+        diagram_next: Next step
+        diagram_open: Explore subsystem
+        diagram_pause: Pause
+        diagram_play: Play
+        diagram_previous: Previous step
+        diagram_replay: Play from start
+        diagram_reset: Reset zoom
+        diagram_scenario: Scenario
+        diagram_script_guide: For shorter scripts, choose diagram-script@1 and use const { flow } = await import("diagram-script") followed by diagram(flow("App -> API -> Store")).
+        diagram_zoom_in: Zoom in
+        diagram_zoom_out: Zoom out
         discard: Discard annotation
         dom: DOM basics on MDN
         edit: Edit
@@ -43,3 +57,11 @@ en:
         unknown_library: 'Unknown JavaScript module: %{name}'
         unknown_type: 'Unknown component type: %{name}'
         view: Component view
+    component_preview:
+      dark: Dark
+      light: Light
+      loading: Loading…
+      preview: Coplan component preview
+      ready: Rendered
+      theme: Theme
+      width: Frame width

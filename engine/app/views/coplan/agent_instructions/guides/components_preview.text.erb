@@ -1,0 +1,54 @@
+# Develop components locally
+
+Use this workflow when writing [component blocks](<%= @base %>/agent-instructions/components) in a Markdown file. The tool downloads this host’s current JavaScript and sandbox shell. Your Markdown stays on your machine. Use a trusted Coplan host. The downloaded tool is executable Ruby.
+
+## Start from a draft
+
+Save the draft as `plan.md`. Use standalone component markers at column one with blank lines around them. Give each block a unique ID such as `#outcomes`. Download a fresh copy when changing hosts or testing a library update. No token, repository checkout or server is required for the local steps.
+
+```sh
+curl -fsS "<%= @base %>/agent-tools/coplan-preview" -o coplan-preview
+ruby coplan-preview --check plan.md
+ruby coplan-preview plan.md > preview.html
+```
+
+Use Ruby 3.1 or newer. Open `preview.html` in a current browser. It works from disk. After each edit, regenerate the file and reload it. Use the two menus to change frame width and theme while keeping the component state. Test the narrow view, dark mode, keyboard controls and important state changes. Fix clipped labels, overlapping connectors and errors before sharing. Keep the generated files private. The HTML contains component code and data.
+
+`--check` lists the recognized components, opening lines and resolved imports. It exits unsuccessfully for missing types, unknown dependencies, conflicting versions, malformed markers or an empty selection. Compare the list with the components you intended to run. It cannot check JavaScript behavior or appearance. If no browser is available, report that limitation.
+
+## Inspect the actual JavaScript
+
+```sh
+ruby coplan-preview --list
+<% if @diagram_guides.include?("diagrams") -%>
+ruby coplan-preview --source diagrams@1 > diagrams.js
+ruby coplan-preview --source diagram
+<% end -%>
+```
+
+List shows the registered names and SHA-256 digests. Use `--source KEY` for one module or type wrapper. Coplan resolves bare imports through an import map. The HTML supplies the declared modules, their dependencies and the type bindings. An individual source file may depend on other entries. Use the [module catalog](<%= @base %>/agent-instructions/components) to select public modules.
+
+## Capture and test
+
+To isolate a block, pass its ID without the hash. Replace `outcomes` with an ID in your document.
+
+```sh
+ruby coplan-preview --id outcomes plan.md > single.html
+```
+
+If your machine already has the Ruby `selenium-webdriver` gem, Chrome and a matching ChromeDriver, you can capture a PNG directly. The tool defaults Selenium Manager to offline mode.
+
+```sh
+ruby coplan-preview --id outcomes --screenshot payment.png plan.md
+ruby coplan-preview --id outcomes --theme dark --width 390 --screenshot dark.png plan.md
+```
+
+Widths are 390, 800 and 1200 pixels. Themes are `light` and `dark`. The default is 800 pixels in light mode. Use `--locale` for a language enabled on the host. The screenshot command exits unsuccessfully on initialization errors or timeout. Check the exit status before using the PNG. JavaScript errors identify the source line when the browser provides it.
+
+For an agent with its own browser, open the generated HTML. Wait for `main[data-status="ready"]` or `main[data-status="error"]` with a timeout. Read errors from `figure[data-status="error"] output`. Target the component’s iframe, for example `figure#outcomes iframe`. Ready means initialization completed. Exercise buttons and inspect the rendered result for later errors. For reproducible animation frames start paused and step forward.
+
+## What the preview covers
+
+The small local scanner handles standalone blocks and skips fenced examples and presentation regions. It does not run Coplan’s full Markdown parser. Avoid embedding markers in raw HTML or nested Markdown. Check the final document in Coplan Preview for surrounding layout, host styling and comments. Saved revisions retain their original code. A new download models a new save with today’s catalog.
+
+Each script runs inside a sandboxed iframe. Offline HTML cannot replicate every HTTP security header or browser policy. Run only trusted drafts in an isolated browser profile. Keep credentials and sensitive data out of component scripts.

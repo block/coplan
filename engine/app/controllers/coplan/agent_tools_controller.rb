@@ -16,6 +16,12 @@ module Coplan
     TOOLS = %w[coplan-connect coplan-attach coplan-bridge coplan_session.rb].freeze
 
     def show
+      if params[:tool] == "coplan-preview"
+        return head :not_found unless Coplan.configuration.components_enabled
+
+        response.headers["Cache-Control"] = "no-store"
+        return render plain: ComponentPreviewTool.build, content_type: "text/plain"
+      end
       return head :not_found unless TOOLS.include?(params[:tool])
 
       # Rendered inline rather than send_file for the same reason as the

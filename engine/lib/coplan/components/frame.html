@@ -112,7 +112,7 @@
       document.head.append(runtimePolicy)
 
       const type = wrapper && await import(moduleURL(wrapper.source))
-      const context = { ...await type?.setup?.({root, title}), root }
+      const context = { ...await type?.setup?.({root, title, messages: data.messages}), root }
       const names = ["root", ...(wrapper?.bindings || [])]
       authorURL = moduleURL(`export default async function({${names.join(",")}}) {\n${source}\n}`)
       const module = await import(authorURL)
@@ -126,12 +126,16 @@
       const format = exact ? data.diagnostics.line : data.diagnostics.block
       const values = {line: exact ? startLine + line - 2 : startLine - 1, message: error?.message || String(error)}
       root.textContent = format.replace(/%\{(line|message)\}/g, (_, key) => values[key])
+      port.postMessage({error: root.textContent})
     }
     const reportSize = () => port.postMessage({height: Math.ceil(root.getBoundingClientRect().height)})
     reportSize()
     new ResizeObserver(reportSize).observe(root)
   }
-  parent.postMessage({component: location.hash.slice(1)}, new URL(location.href).origin, [channel.port2])
+  // An offline preview has opaque data: and file: origins. Only the fresh
+  // port and challenge travel here. The parent sends code on the port.
+  const target = location.protocol === "data:" ? "*" : new URL(location.href).origin
+  parent.postMessage({component: location.hash.slice(1)}, target, [channel.port2])
 })()
 </script>
 </body></html>

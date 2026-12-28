@@ -464,6 +464,56 @@ RSpec.describe Coplan::DevelopmentSeed do
       expect(plan.reload.current_content).to eq(resized)
     end
 
+    it "pins the diagram gallery and preserves local changes on re-seed" do
+      described_class.call
+      plan = seeded_plan("diagram-gallery")
+      expect(seeded_plan("demo-library").current_content).to include("(/#{plan.url_path})")
+      expect(plan.current_content).to include("#payment-path", "#retry", "#fanout", "#scanner", "#timing", "#symbols")
+      catalog = plan.current_plan_version.component_catalog
+      expect(catalog.dig("types", "diagram", "uses")).to eq([ "diagrams@1" ])
+      digest = catalog.dig("libraries", "diagrams@1", "sha256")
+      expect(Coplan::ComponentBundle.find(digest).source).to eq(Coplan::DiagramComponent::SOURCE)
+
+      Coplan::Plans::ReplaceContent.call(plan: plan, new_content: plan.current_content.sub("Terminal 04", "Terminal 05"),
+        base_revision: plan.current_revision, actor_type: "human", actor_id: plan.created_by_user_id)
+      version = plan.reload.current_plan_version
+      described_class.call
+      expect(plan.reload.current_plan_version).to eq(version)
+      expect(plan.current_content).to include("Terminal 05")
+    end
+
+    it "lists the arrow examples and keeps their pinned script on re-seed" do
+      described_class.call
+      plan = seeded_plan("diagram-script")
+      expect(seeded_plan("demo-library").current_content).to include("(/#{plan.url_path})")
+      expect(plan.current_content).to include("#seat-race", "#delivery-policy", "#job-paths", "#event-detail")
+      version = plan.current_plan_version
+      digest = version.component_catalog.dig("libraries", "diagram-script@1", "sha256")
+      expect(Coplan::ComponentBundle.find(digest).source).to eq(Coplan::DiagramComponent.source("diagrams/script.js"))
+      described_class.call
+      expect(plan.reload.current_plan_version).to eq(version)
+    end
+
+    it "pins the payment lab modules, lists the lab and preserves changes on re-seed" do
+      described_class.call
+      plan = seeded_plan("diagram-systems")
+      expect(seeded_plan("demo-library").current_content).to include("(/#{plan.url_path})")
+      expect(plan.current_content).to include("#outcomes", "#infrastructure", "#lifecycle", "#handoff", "#records", "#custom-card")
+      expect(plan.current_content).to include("/agent-instructions/components/preview", "coplan-preview --id outcomes")
+      libraries = plan.current_plan_version.component_catalog.fetch("libraries")
+      expect(libraries.keys).to match_array(%w[diagrams@1 diagram-drawing@1 diagram-layouts@1 diagram-playback@1
+        diagram-architecture@1 diagram-explore@1 diagram-states@1 diagram-models@1])
+      core = seeded_plan("diagram-gallery").current_plan_version.component_catalog.fetch("libraries")
+      expect(core.keys).to match_array(%w[diagrams@1 diagram-drawing@1 diagram-layouts@1 diagram-playback@1])
+      expect(core.fetch("diagrams@1").fetch("uses")).to match_array(core.keys - [ "diagrams@1" ])
+      Coplan::Plans::ReplaceContent.call(plan: plan, new_content: plan.current_content.sub("Terminal 04", "Terminal 06"),
+        base_revision: plan.current_revision, actor_type: "human", actor_id: plan.created_by_user_id)
+      version = plan.reload.current_plan_version
+      described_class.call
+      expect(plan.reload.current_plan_version).to eq(version)
+      expect(plan.current_content).to include("Terminal 06")
+    end
+
     it "seeds and preserves the interactive components example" do
       described_class.call
       plan = seeded_plan("interactive-components")
