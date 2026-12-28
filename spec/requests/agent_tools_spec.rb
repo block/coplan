@@ -44,12 +44,21 @@ RSpec.describe "Agent tools", type: :request do
 
           ::: {.presentation}
 
+          ```markdown
+          ::: {.component #example-in-slide}
+
+          :::
+          ```
+
           ::: {.component #in-slide type="not-installed"}
 
           :::
 
           ::: {.component #sample type="diagram"}
 
+          const example = `
+          ~~~
+          `
           diagram({nodes:{a:"<script>hi</script>"}})
 
           :::

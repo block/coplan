@@ -69,6 +69,7 @@ class ComponentPreview
     lines = markdown.lines(chomp: true)
     blocks = []
     fence = nil
+    presentation_start = nil
     i = 0
     while i < lines.size
       line = lines[i]
@@ -81,22 +82,28 @@ class ComponentPreview
         fence = /\A {0,3}#{match[1][0]}{#{match[1].size},}[ \t]*\z/
         next
       end
-      next unless line.start_with?("::: {.component", "::: {.presentation")
+      if presentation_start
+        presentation_start = nil if line == ":::"
+        next
+      end
+      if @presentation.match?(line)
+        presentation_start = i
+        next
+      end
+      next unless line.start_with?("::: {.component")
       marker = @component.match(line)
-      abort "Line #{i}: invalid component marker" if !marker && line.start_with?("::: {.component")
-      next unless marker || @presentation.match?(line)
+      abort "Line #{i}: invalid component marker" unless marker
       first = i
       i += 1 while i < lines.size && lines[i] != ":::"
       abort "Line #{first}: missing closing :::" if i == lines.size
-      if marker
-        pairs = marker[2].scan(/ (title|type|uses|text-comments)="([^"]*)"/)
-        abort "Line #{first}: duplicate attribute" if pairs.size != pairs.to_h.size
-        abort "Line #{first}: add blank lines around the opening marker" unless
-          (first == 1 || lines[first - 2].strip.empty?) && lines[first].strip.empty?
-        blocks << { id: marker[1], attributes: pairs.to_h, source: lines[first...i].join("\n"), startLine: first + 1 }
-      end
+      pairs = marker[2].scan(/ (title|type|uses|text-comments)="([^"]*)"/)
+      abort "Line #{first}: duplicate attribute" if pairs.size != pairs.to_h.size
+      abort "Line #{first}: add blank lines around the opening marker" unless
+        (first == 1 || lines[first - 2].strip.empty?) && lines[first].strip.empty?
+      blocks << { id: marker[1], attributes: pairs.to_h, source: lines[first...i].join("\n"), startLine: first + 1 }
       i += 1
     end
+    abort "Line #{presentation_start}: missing closing :::" if presentation_start
     blocks
   end
 

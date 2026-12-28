@@ -185,4 +185,4 @@ diagram({
 
 ## Try the lab locally
 
-Save this document’s Markdown as `plan.md`. Follow the [local preview guide](/agent-instructions/components/preview) to download the tool from this host. Run `ruby coplan-preview --id outcomes plan.md > single.html` and open the file. Change the width to 390 pixels and choose Dark. Try **Failover** and **Explore subsystem** again.
+Save this document’s Markdown as `plan.md`. Follow the [local preview guide]({{demo_mount_path}}/agent-instructions/components/preview) to download the tool from this host. Run `ruby coplan-preview --id outcomes plan.md > single.html` and open the file. Change the width to 390 pixels and choose Dark. Try **Failover** and **Explore subsystem** again.

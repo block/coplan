@@ -361,7 +361,7 @@ module Coplan
         definitions = DOCUMENTS + PERFORMANCE_DOCUMENTS.select do |definition|
           performance || find_seed_document(definition.fetch(:key), users.fetch("hampton"))
         end
-        plans = seed_documents(users, plan_types, definitions: definitions)
+        plans = seed_documents(users, plan_types, definitions: definitions, mount_path: uri.path)
         seed_favorites(users, plans)
         seed_bundled_images(plans)
         seed_retitled_document(plans)
@@ -454,14 +454,14 @@ module Coplan
       end
     end
 
-    def seed_documents(users, plan_types, definitions: DOCUMENTS)
+    def seed_documents(users, plan_types, mount_path:, definitions: DOCUMENTS)
       definitions.index_with do |definition|
         author = users.fetch(definition.fetch(:author))
         plan = find_seed_document(definition.fetch(:key), author)
         created = plan.nil?
 
         unless plan
-          content = document_content(definition)
+          content = document_content(definition, mount_path: mount_path)
           origin = definition.fetch(:writing_source, "ai")
           token = seed_agent_token(author) if origin == "ai"
           input_sources = case origin
@@ -873,11 +873,12 @@ module Coplan
       end
     end
 
-    def document_content(definition)
+    def document_content(definition, mount_path: "")
       return PerformanceDocument.source(definition[:performance_size]) if definition[:performance_size]
 
       key = definition[:fixture] || definition.fetch(:key)
       content = File.read(File.join(CONTENT_ROOT, "#{key}.md"))
+      content = content.gsub("{{demo_mount_path}}") { mount_path }
       content = content.gsub("{{demo_logo_url}}") { demo_logo_url }
       content = "# #{definition.fetch(:title)}\n\n#{content}"
       if %i[slideshow_deck pattern_showcase].include?(definition[:fixture])

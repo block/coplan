@@ -486,7 +486,8 @@ RSpec.describe Coplan::DevelopmentSeed do
       described_class.call
       plan = seeded_plan("diagram-script")
       expect(seeded_plan("demo-library").current_content).to include("(/#{plan.url_path})")
-      expect(plan.current_content).to include("#seat-race", "#delivery-policy", "#job-paths", "#event-detail")
+      expect(plan.current_content).to include("#seat-race", "#delivery-policy", "#job-paths", "#event-detail",
+        "(/agent-instructions/diagrams/script)", "(/agent-instructions/components/preview)")
       version = plan.current_plan_version
       digest = version.component_catalog.dig("libraries", "diagram-script@1", "sha256")
       expect(Coplan::ComponentBundle.find(digest).source).to eq(Coplan::DiagramComponent.source("diagrams/script.js"))
@@ -607,6 +608,9 @@ RSpec.describe Coplan::DevelopmentSeed do
 
     it "supports links and references for a mounted engine" do
       described_class.call(base_url: "http://localhost:3100/coplan")
+      expect(seeded_plan("diagram-script").current_content).to include("(/coplan/agent-instructions/diagrams/script)",
+        "(/coplan/agent-instructions/components/preview)")
+      expect(seeded_plan("diagram-systems").current_content).to include("(/coplan/agent-instructions/components/preview)")
       expect(seeded_plan("demo-library").current_content).to include("(/coplan/hampton/")
       reference = seeded_plan("collab-showcase").references.find_by!(reference_type: "plan")
       expect(reference.target_plan).to eq(seeded_plan("code-walkthrough"))

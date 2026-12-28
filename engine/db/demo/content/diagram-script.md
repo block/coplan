@@ -104,4 +104,4 @@ diagram(explore(radial(`
 
 :::
 
-See the [short syntax guide](/agent-instructions/diagrams/script) for parallel messages, live values and reusable choices. The [local preview tool](/agent-instructions/components/preview) can run these examples directly from the Markdown file.
+See the [short syntax guide]({{demo_mount_path}}/agent-instructions/diagrams/script) for parallel messages, live values and reusable choices. The [local preview tool]({{demo_mount_path}}/agent-instructions/components/preview) can run these examples directly from the Markdown file.
