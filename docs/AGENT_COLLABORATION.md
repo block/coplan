@@ -27,20 +27,29 @@ at-least-once with explicit ack.
 
 ## Capacity: attached agents vs. everyone else
 
-Every attached agent holds a Rack thread for the life of its connection,
-and `RAILS_MAX_THREADS` is small (3 by default). Measured on this
-codebase: with three agents attached and no budget, the app **stopped
-serving pages** — a plain page load timed out after 10s.
+Every attached agent holds a Puma request thread for the life of its
+connection. Measured on this codebase: with three agents attached and
+no budget, the app **stopped serving pages** — a plain page load timed
+out after 10s.
 
-So `AgentEventBus` caps concurrent held connections at
-`RAILS_MAX_THREADS - 2` (override with `COPLAN_MAX_AGENT_STREAMS`),
-always leaving threads for ordinary traffic. Over budget:
+So `AgentEventBus` caps concurrent held connections at **1 per Puma
+process** (`AgentEventBus::DEFAULT_CAPACITY`; a host can change it with
+`COPLAN_MAX_AGENT_STREAMS`). Over budget:
 
-- **long-poll** answers immediately with `"throttled": true` — the
-  client falls back to its own polling cadence, nothing breaks
-- **SSE** is refused with `503` + `Retry-After`, pointing at long-poll
+- **long-poll** answers immediately with `"throttled": true` and any
+  ready events — the client waits a few seconds and polls again, so
+  delivery degrades to a short poll interval instead of breaking
+- **SSE** is refused with `503` + `Retry-After`; `coplan-attach` waits
+  and reconnects
 
 With the budget on, the same three-agent load serves a page in ~25ms.
+
+The cap does not depend on `RAILS_MAX_THREADS`. It used to be
+`RAILS_MAX_THREADS - 2`, but that variable is not Puma's real pool size
+when a host sizes Puma in its own config. A host that left it unset got
+1 by accident; one that set it to 10 would have let waits hold 8 of 10
+threads. Raise the cap only if you have measured that the process has
+threads to spare.
 
 Waiting is signal-driven, not polled: `AgentEvents::Publish` signals the
 bus, so a parked long-poll returns in **~180ms** end-to-end from comment

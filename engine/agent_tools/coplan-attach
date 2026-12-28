@@ -187,9 +187,9 @@ cursor = nil
 started = Time.now
 saw_event = false
 
-# One held socket; reconnect only when the server retires the stream
-# (SSE_LIFETIME) or the network drops. Resume from the last cursor so
-# nothing is missed across a reconnect.
+# One held socket; reconnect when the server retires the stream
+# (SSE_LIFETIME), refuses it because it is busy, or the network drops.
+# Resume from the last cursor so nothing is missed across a reconnect.
 loop do
   if options[:timeout] && Time.now - started > options[:timeout]
     warn "coplan-attach: nothing after #{options[:timeout]}s"
@@ -212,6 +212,15 @@ loop do
   begin
     Net::HTTP.start(uri.hostname, uri.port, use_ssl: uri.scheme == "https", read_timeout: read_deadline) do |http|
       http.request(req) do |res|
+        if res.code == "503" && res["Retry-After"]
+          # That server process has no free slot for a held stream. Wait
+          # as it asks, then reconnect; another process may take us.
+          delay = res["Retry-After"].to_i.clamp(1, 30)
+          delay = [ delay, [ options[:timeout] - (Time.now - started), 0 ].max ].min if options[:timeout]
+          warn "coplan-attach: server busy, reconnecting in #{delay.ceil}s"
+          sleep delay
+          next
+        end
         abort "coplan-attach: server said #{res.code}" unless res.code.start_with?("2")
         id = nil
         buffer = []

@@ -23,7 +23,7 @@ This guide assumes that you have read the primer at <<%= @base %>/agent-instruct
      RESP=$(<%= @curl %> -f "<%= @base %>/api/v1/agent/events?wait=25") ||
        { echo "coplan: wait failed: token expired or server unreachable" >&2; exit 1; }
      [ "$(printf '%s' "$RESP" | jq '.events | length')" -gt 0 ] && break
-     sleep 1
+     if [ "$(printf '%s' "$RESP" | jq .throttled)" = true ]; then sleep 5; else sleep 1; fi
    done
    printf '%s\n' "$RESP" | jq .
    ```
