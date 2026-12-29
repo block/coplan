@@ -6,13 +6,12 @@
   <title>Document component</title>
   <style>
     :root { min-height: 100%; color-scheme: light dark; }
-    body { margin: 0; color: var(--coplan-text, CanvasText); accent-color: var(--coplan-primary, auto); font: 16px system-ui, sans-serif; }
-    main { display: flow-root; padding: 12px; overflow-wrap: anywhere; }
-    button, input, select { font: inherit; }
+    body { margin: 0; }
+    /* ROOT_STYLES */
   </style>
 </head>
 <body>
-<main></main>
+<main data-coplan-root></main>
 <script nonce="COMPONENT_SCRIPT_NONCE">
 (() => {
   if (parent === window || !location.hash) return
@@ -126,16 +125,12 @@
       const format = exact ? data.diagnostics.line : data.diagnostics.block
       const values = {line: exact ? startLine + line - 2 : startLine - 1, message: error?.message || String(error)}
       root.textContent = format.replace(/%\{(line|message)\}/g, (_, key) => values[key])
-      port.postMessage({error: root.textContent})
     }
     const reportSize = () => port.postMessage({height: Math.ceil(root.getBoundingClientRect().height)})
     reportSize()
     new ResizeObserver(reportSize).observe(root)
   }
-  // An offline preview has opaque data: and file: origins. Only the fresh
-  // port and challenge travel here. The parent sends code on the port.
-  const target = location.protocol === "data:" ? "*" : new URL(location.href).origin
-  parent.postMessage({component: location.hash.slice(1)}, target, [channel.port2])
+  parent.postMessage({component: location.hash.slice(1)}, new URL(location.href).origin, [channel.port2])
 })()
 </script>
 </body></html>

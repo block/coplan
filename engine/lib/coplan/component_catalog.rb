@@ -1,4 +1,4 @@
-require "coplan/component_imports"
+require "set"
 
 module Coplan
   # Browser-ready ES modules. Registered source is intentionally discoverable
@@ -70,7 +70,7 @@ module Coplan
     def snapshot(regions)
       selected = types.slice(*regions.filter_map { |region| region.attributes["type"] })
       keys = regions.flat_map { |region| region.attributes.fetch("uses", "").split } + selected.values.flat_map { |type| type.fetch("uses") }
-      { "types" => selected, "libraries" => libraries.slice(*ComponentImports.dependencies(keys, libraries)) }
+      { "types" => selected, "libraries" => libraries.slice(*self.class.dependencies(keys, libraries)) }
     end
 
     def pin(regions)
@@ -88,10 +88,32 @@ module Coplan
         .merge(ComponentBundle.sources_for(pinned.pluck("sha256").uniq))
     end
 
-    def self.resolve(attributes, snapshot)
-      ComponentImports.resolve(attributes, snapshot) do |issue, name|
-        I18n.t("coplan.client.components.#{issue}", name:)
+    # Walk dependencies from the same snapshot as the requesting region.
+    # Old revisions have no "uses" on libraries. Missing keys still reach resolve.
+    def self.dependencies(keys, libraries)
+      names = keys.to_set
+      queue = names.to_a
+      queue.each do |key|
+        Array(libraries.dig(key, "uses")).each { |child| queue << child if names.add?(child) }
       end
+      queue
+    end
+
+    def self.resolve(attributes, snapshot)
+      name = attributes["type"]
+      wrapper = snapshot.fetch("types")[name]
+      return { error: I18n.t("coplan.client.components.unknown_type", name: name) } if name && !wrapper
+
+      keys = (attributes.fetch("uses", "").split + Array(wrapper&.fetch("uses"))).uniq
+      modules = {}
+      dependencies(keys, snapshot.fetch("libraries")).each do |key|
+        entry = snapshot.fetch("libraries")[key]
+        return { error: I18n.t("coplan.client.components.unknown_library", name: key) } unless entry
+        specifier = key.split("@").first
+        return { error: I18n.t("coplan.client.components.conflict", name: specifier) } if modules.key?(specifier)
+        modules[specifier] = entry.fetch("sha256")
+      end
+      { libraries: modules, wrapper: wrapper&.slice("sha256", "bindings") }
     end
 
     private

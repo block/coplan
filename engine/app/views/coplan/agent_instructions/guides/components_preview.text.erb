@@ -1,54 +1,79 @@
-# Develop components locally
+# Run component JavaScript in your own HTML
 
-Use this workflow when writing [component blocks](<%= @base %>/agent-instructions/components) in a Markdown file. The tool downloads this host’s current JavaScript and sandbox shell. Your Markdown stays on your machine. Use a trusted Coplan host. The downloaded tool is executable Ruby.
+Write a small HTML page, open it in a browser and reload as you edit. Keep the draft on your machine. You only need the JavaScript inside the component. Leave out the Markdown markers and the rest of the document.
 
-## Start from a draft
+## Plain JavaScript
 
-Save the draft as `plan.md`. Use standalone component markers at column one with blank lines around them. Give each block a unique ID such as `#outcomes`. Download a fresh copy when changing hosts or testing a library update. No token, repository checkout or server is required for the local steps.
+For a quick check without libraries or Coplan styles, save this as `demo.html`. Replace the button code with your own.
 
-```sh
-curl -fsS "<%= @base %>/agent-tools/coplan-preview" -o coplan-preview
-ruby coplan-preview --check plan.md
-ruby coplan-preview plan.md > preview.html
+```html
+<!doctype html>
+<meta charset="utf-8">
+<main></main>
+<script type="module">
+  const root = document.querySelector("main")
+  const button = document.createElement("button")
+  button.textContent = "Try payment"
+  button.onclick = () => { button.textContent = "Paid" }
+  root.append(button)
+</script>
 ```
 
-Use Ruby 3.1 or newer. Open `preview.html` in a current browser. It works from disk. After each edit, regenerate the file and reload it. Use the two menus to change frame width and theme while keeping the component state. Test the narrow view, dark mode, keyboard controls and important state changes. Fix clipped labels, overlapping connectors and errors before sharing. Keep the generated files private. The HTML contains component code and data.
+## With Coplan styles, a type or libraries
 
-`--check` lists the recognized components, opening lines and resolved imports. It exits unsuccessfully for missing types, unknown dependencies, conflicting versions, malformed markers or an empty selection. Compare the list with the components you intended to run. It cannot check JavaScript behavior or appearance. If no browser is available, report that limitation.
+Choose the [type and modules](<%= @base %>/agent-instructions/components) your component uses. Download their JavaScript once from a trusted host. Use the same `type` and `uses` as the component marker. Omit either parameter if absent. Separate multiple module keys with `+` in the URL. Dependencies are included.
+<% if @diagram_guides.include?("diagrams/script") -%>
 
-## Inspect the actual JavaScript
+For example, for `type="diagram" uses="diagram-script@1"` run this in the same directory as `demo.html`.
 
 ```sh
-ruby coplan-preview --list
-<% if @diagram_guides.include?("diagrams") -%>
-ruby coplan-preview --source diagrams@1 > diagrams.js
-ruby coplan-preview --source diagram
+curl -fsS '<%= @base %>/agent-tools/components.js?type=diagram&uses=diagram-script@1' -o components.js
+```
+
+Replace `demo.html` with this page. The two lines inside the callback are the entire component body.
+
+```html
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Payment retry</title>
+<style>
+  :root { color-scheme: light dark; font: 16px system-ui }
+  main { max-width: 760px; margin: 2rem auto }
+</style>
+<main></main>
+<script src="./components.js"></script>
+<script type="module">
+  await Coplan.run(document.querySelector("main"), async ({ root, diagram }) => {
+    const { sequence } = await import("diagram-script")
+    diagram(sequence("App -> Ledger: Pay | Ledger=1 charge\nApp -> Ledger: Retry\nLedger --> App: Receipt"))
+  })
+</script>
+```
+
+Open the file directly. Advance twice. The ledger should still show one charge. Try a different label, reload and show the result to the reader.
+<% else -%>
+
+Save `<%= @base %>/agent-tools/components.js` as `components.js` beside your page. Add the parameters you need before downloading. Load it before your module script.
+
+```html
+<main></main>
+<script src="./components.js"></script>
+<script type="module">
+  await Coplan.run(document.querySelector("main"), async ({ root }) => {
+    root.textContent = "Ready"
+  })
+</script>
+```
 <% end -%>
-```
 
-List shows the registered names and SHA-256 digests. Use `--source KEY` for one module or type wrapper. Coplan resolves bare imports through an import map. The HTML supplies the declared modules, their dependencies and the type bindings. An individual source file may depend on other entries. Use the [module catalog](<%= @base %>/agent-instructions/components) to select public modules.
+Load one download per page, before any module scripts. It installs an import map for the selected modules. `Coplan.run` calls the type’s setup, passes `root` and the type’s named bindings to your callback, then calls its mount hook. The page title supplies the component title. Refresh the download when the type, modules or host change.
 
-## Capture and test
+The download includes the component CSS and Coplan’s default light and dark colors. For Base with styles, download `<%= @base %>/agent-tools/components.js` without parameters and use `async ({ root }) => { ... }`. Styles apply inside the root. Set `<main style="color-scheme: dark">` to force dark mode or use `light` to force light mode. Set `--coplan-primary` and other theme variables there to match a custom host.
 
-To isolate a block, pass its ID without the hash. Replace `outcomes` with an ID in your document.
+## Check the result
 
-```sh
-ruby coplan-preview --id outcomes plan.md > single.html
-```
-
-If your machine already has the Ruby `selenium-webdriver` gem, Chrome and a matching ChromeDriver, you can capture a PNG directly. The tool defaults Selenium Manager to offline mode.
-
-```sh
-ruby coplan-preview --id outcomes --screenshot payment.png plan.md
-ruby coplan-preview --id outcomes --theme dark --width 390 --screenshot dark.png plan.md
-```
-
-Widths are 390, 800 and 1200 pixels. Themes are `light` and `dark`. The default is 800 pixels in light mode. Use `--locale` for a language enabled on the host. The screenshot command exits unsuccessfully on initialization errors or timeout. Check the exit status before using the PNG. JavaScript errors identify the source line when the browser provides it.
-
-For an agent with its own browser, open the generated HTML. Wait for `main[data-status="ready"]` or `main[data-status="error"]` with a timeout. Read errors from `figure[data-status="error"] output`. Target the component’s iframe, for example `figure#outcomes iframe`. Ready means initialization completed. Exercise buttons and inspect the rendered result for later errors. For reproducible animation frames start paused and step forward.
-
-## What the preview covers
-
-The small local scanner handles standalone blocks and skips fenced examples and presentation regions. It does not run Coplan’s full Markdown parser. Avoid embedding markers in raw HTML or nested Markdown. Check the final document in Coplan Preview for surrounding layout, host styling and comments. Saved revisions retain their original code. A new download models a new save with today’s catalog.
-
-Each script runs inside a sandboxed iframe. Offline HTML cannot replicate every HTTP security header or browser policy. Run only trusted drafts in an isolated browser profile. Keep credentials and sensitive data out of component scripts.
+- Watch the browser console for syntax errors, missing imports and exceptions. Exercise the controls. Check a narrow window and both color schemes.
+- To share one offline file, put the downloaded JavaScript inside a plain `<script>` tag in place of the external script tag. Keep it before the module. Escape any literal `</script>` in your own JavaScript strings as `<\/script>` in HTML.
+- Copy only the component body into Coplan. Keep the same imports. Use Coplan Preview to check the final layout and theme.
+- Only run trusted code. Your own page has normal browser privileges. Coplan runs the component in an isolated frame with network restrictions. If you lack a browser, say that you could not verify rendering.

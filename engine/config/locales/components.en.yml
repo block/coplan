@@ -57,11 +57,3 @@ en:
         unknown_library: 'Unknown JavaScript module: %{name}'
         unknown_type: 'Unknown component type: %{name}'
         view: Component view
-    component_preview:
-      dark: Dark
-      light: Light
-      loading: Loading…
-      preview: Coplan component preview
-      ready: Rendered
-      theme: Theme
-      width: Frame width

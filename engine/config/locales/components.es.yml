@@ -57,11 +57,3 @@ es:
         unknown_library: 'Módulo de JavaScript desconocido: %{name}'
         unknown_type: 'Tipo de componente desconocido: %{name}'
         view: Vista del componente
-    component_preview:
-      dark: Oscuro
-      light: Claro
-      loading: Cargando…
-      preview: Vista previa de componentes de Coplan
-      ready: Renderizado
-      theme: Tema
-      width: Ancho del marco

@@ -185,4 +185,4 @@ diagram({
 
 ## Try the lab locally
 
-Save this document’s Markdown as `plan.md`. Follow the [local preview guide]({{demo_mount_path}}/agent-instructions/components/preview) to download the tool from this host. Run `ruby coplan-preview --id outcomes plan.md > single.html` and open the file. Change the width to 390 pixels and choose Dark. Try **Failover** and **Explore subsystem** again.
+Follow the [local HTML guide]({{demo_mount_path}}/agent-instructions/components/preview). Download `components.js` with `type=diagram&uses=diagram-architecture@1+diagram-explore@1`. Put the JavaScript from the first example inside the `Coplan.run` callback. Open your page, narrow the window and try **Failover** and **Explore subsystem** again.

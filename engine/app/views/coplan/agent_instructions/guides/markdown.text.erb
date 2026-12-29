@@ -75,20 +75,18 @@ Readers see a preview of the section on hover. Coplan does not link a bare `§3.
 
 Coplan adds content links, including links in footnotes, to the plan's References section. Iframe src URLs describe embedded content and do not become references. Do not add these links again through the API. See "References" in <<%= @base %>/agent-instructions/creating>.
 
+<% if Coplan.configuration.components_enabled -%>
+## Interactive JavaScript components
+
+Use a [JavaScript component](<%= @base %>/agent-instructions/components) for an interactive example, calculator, animation or small app. Write plain JavaScript against `root` or use an installed type and its libraries. [Try the code in your own HTML](<%= @base %>/agent-instructions/components/preview) before saving.
+<% if @diagram_guides.include?("diagrams") -%>
+For interactive technical diagrams, the [diagram library](<%= @base %>/agent-instructions/diagrams) supplies layouts, symbols and playback.
+<% end -%>
+
+<% end -%>
 ## Diagrams
 
-Start with the question the reader needs to answer. Keep an existing diagram if it answers that question. Respect a requested format.
-
-- **What are the options?** Use a list or table if it says enough. Readers can comment on individual table cells.
-- **What connects to what?** Use Mermaid for a static overview or a complete map of allowed transitions. Choose a Mermaid flowchart when reviewers need to comment on a node or an edge. Other Mermaid diagrams take comments on the whole diagram.
-<% if @diagram_guides.include?("diagrams") -%>
-- **Why did the retry succeed?** Use a diagram component when readers need to step through messages, track changing values or compare outcomes.
-
-<% if @diagram_guides.include?("diagrams/script") -%>
-For a new diagram component, start with [Diagram Script](<%= @base %>/agent-instructions/diagrams/script).
-<% end -%>
-Check the [built-in layouts and modules](<%= @base %>/agent-instructions/diagrams) before writing custom drawing or playback code. Component comments capture text, a point or an area in the current frame. They do not follow a node or edge through playback.
-<% end -%>
+Use Mermaid for a static overview. Keep an existing diagram if it answers the reader's question. Use a short list or table when that is enough. Readers can comment on a node or an edge of a Mermaid flowchart, on other Mermaid diagrams as a whole, and on individual table cells.
 
 Write Mermaid in a `mermaid` fence. The source stays editable with the rest of the plan.
 
@@ -100,12 +98,6 @@ flowchart LR
 ```
 ````
 
-<% if Coplan.configuration.components_enabled -%>
-## Interactive JavaScript components
-
-For a calculator or interactive demo, check the [available component types and modules](<%= @base %>/agent-instructions/components) before building your own.
-
-<% end -%>
 ## Math
 
 Write LaTeX math between dollar signs. Coplan typesets it with KaTeX:

@@ -158,7 +158,7 @@ Fetch a guide when your task needs it. Each guide is Markdown, like this page.
 | Slide decks inside a plan (`::: {.presentation}` regions) | <<%= @base %>/agent-instructions/presentations> |
 <% if Coplan.configuration.components_enabled -%>
 | Interactive JavaScript components, types, and modules | <<%= @base %>/agent-instructions/components> |
-| Develop and test Markdown components locally | <<%= @base %>/agent-instructions/components/preview> |
+| Run component JavaScript in your own HTML | <<%= @base %>/agent-instructions/components/preview> |
 <% @diagram_guides.each do |guide| -%>
 | <%= guide == "diagrams" ? "Technical diagrams and layout selection" : "Diagrams · #{guide.split('/').last.capitalize}" %> | <<%= @base %>/agent-instructions/<%= guide %>> |
 <% end -%>

@@ -500,7 +500,7 @@ RSpec.describe Coplan::DevelopmentSeed do
       plan = seeded_plan("diagram-systems")
       expect(seeded_plan("demo-library").current_content).to include("(/#{plan.url_path})")
       expect(plan.current_content).to include("#outcomes", "#infrastructure", "#lifecycle", "#handoff", "#records", "#custom-card")
-      expect(plan.current_content).to include("/agent-instructions/components/preview", "coplan-preview --id outcomes")
+      expect(plan.current_content).to include("/agent-instructions/components/preview", "components.js", "Coplan.run")
       libraries = plan.current_plan_version.component_catalog.fetch("libraries")
       expect(libraries.keys).to match_array(%w[diagrams@1 diagram-drawing@1 diagram-layouts@1 diagram-playback@1
         diagram-architecture@1 diagram-explore@1 diagram-states@1 diagram-models@1])

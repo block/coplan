@@ -53,9 +53,10 @@ RSpec.describe "Agent Instructions", type: :request do
       expect(rules).to include("Mermaid", "Diagram Script", "/agent-instructions/diagrams/script")
 
       get agent_instructions_guide_path(guide: "markdown")
-      advice = response.body.split("## Diagrams").last.split("```mermaid").first
-      expect(advice).to include("Keep an existing diagram", "a node or an edge", "step through messages",
-        "/agent-instructions/diagrams/script", "current frame")
+      components, diagrams = response.body.split("## Diagrams", 2)
+      expect(components).to include("## Interactive JavaScript components", "plain JavaScript", "/agent-instructions/components",
+        "/agent-instructions/diagrams", "/agent-instructions/components/preview")
+      expect(diagrams).to include("Keep an existing diagram", "a node or an edge", "```mermaid")
 
       get agent_instructions_guide_path(guide: "diagrams")
       advice, example = response.body.split("````markdown", 2)
@@ -87,12 +88,13 @@ RSpec.describe "Agent Instructions", type: :request do
         expect(response.body).to include("/agent-instructions/components/preview")
       end
       get agent_instructions_guide_path(guide: "components/preview")
-      expect(response.body).to include("/agent-tools/coplan-preview", "--check plan.md", "--source diagrams@1", "--screenshot", "data-status")
+      expect(response.body).to include("/agent-tools/components.js?type=diagram&uses=diagram-script@1", "Coplan.run", "browser console")
+      expect(response.body).not_to include("coplan-preview", "plan.md", "selenium", "ruby")
       allow(Coplan.configuration).to receive(:components_enabled).and_return(false)
       get agent_instructions_guide_path(guide: "components/preview")
       expect(response).to have_http_status(:not_found)
       get agent_instructions_guide_path(guide: "api")
-      expect(response.body).not_to include("/agent-tools/coplan-preview")
+      expect(response.body).not_to include("/agent-tools/components.js")
     end
 
     it "links the installed modules without embedding their API or source in the component guide" do

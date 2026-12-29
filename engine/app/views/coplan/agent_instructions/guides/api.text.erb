@@ -23,7 +23,7 @@ return 429. Invalid names return 422 with `invalid_request`.
 <% if Coplan.configuration.components_enabled -%>
 ## Local component development
 
-`GET /agent-tools/coplan-preview` returns the [local preview tool](<%= @base %>/agent-instructions/components/preview) and the current public JavaScript catalog as a single Ruby script (`text/plain`, 200). It requires no Bearer token. Hosts with component execution disabled return 404.
+`GET /agent-tools/components.js` downloads JavaScript for [local HTML pages](<%= @base %>/agent-instructions/components/preview) as `text/plain` (200). No token is needed. Optional query parameters `type` and `uses` match the component marker. Encode spaces between module keys as `+`. The response includes scoped component CSS, default theme colors, the selected type and modules with their dependencies. Disabled hosts return 404, non-string parameters return 400 and unknown or conflicting modules or types return 422. Only send module names and the type. Keep your component code local.
 
 <% end -%>
 ## Tokens
