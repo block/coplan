@@ -1,6 +1,7 @@
 module Coplan
   # Public GET assets, independent of host authentication, sessions and plan
-  # data. Only the JavaScript response may be embedded across origins.
+  # data. Only components.js permits cross-origin reads, including its
+  # plain-text 4xx errors. HTML examples are served as attachments.
   class ComponentAssets
     TOOLS = File.expand_path("../../agent_tools", __dir__)
     BUTTON = File.read(File.join(TOOLS, "button.html")).freeze
