@@ -28,8 +28,12 @@ RSpec.describe "Agent tools", type: :request do
         expect(response.body).to include('"libraries":{}', '"wrapper":null')
         get "/agent-tools/components.js?uses%5B%5D=diagram-script@1"
         expect(response).to have_http_status(:bad_request)
+        expect(response.headers["Access-Control-Allow-Origin"]).to eq("*")
         get "/agent-tools/components.js", params: { type: "unknown" }
         expect(response.status).to eq(422)
+        expect(response.headers["Access-Control-Allow-Origin"]).to eq("*")
+        expect(response.media_type).to eq("text/plain")
+        expect(response.body).to include("unknown")
         get "/agent-tools/components.js", params: { uses: "missing@1" }
         expect(response.status).to eq(422)
         catalog = Coplan::ComponentCatalog.new
@@ -40,6 +44,7 @@ RSpec.describe "Agent tools", type: :request do
         allow(Coplan.configuration).to receive(:components_enabled).and_return(false)
         get "/agent-tools/components.js"
         expect(response).to have_http_status(:not_found)
+        expect(response.headers["Access-Control-Allow-Origin"]).to eq("*")
         expect(response.body).to be_empty
       end
     end
@@ -60,6 +65,7 @@ RSpec.describe "Agent tools", type: :request do
       allow(Coplan.configuration).to receive(:component_catalog).and_return(Coplan::ComponentCatalog.new)
       get "/agent-tools/payment-retry.html"
       expect(response).to have_http_status(:not_found)
+      expect(response.headers["Access-Control-Allow-Origin"]).to be_nil
       get "/agent-tools/button.html"
       expect(response).to have_http_status(:ok)
       allow(Coplan.configuration).to receive(:components_enabled).and_return(false)

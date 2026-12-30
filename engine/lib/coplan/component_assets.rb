@@ -11,10 +11,19 @@ module Coplan
     HEADERS = { "cache-control" => "no-store", "x-content-type-options" => "nosniff" }.freeze
 
     def self.call(env)
+      request = ActionDispatch::Request.new(env)
+      tool = request.path_parameters[:tool]
+      status, headers, body = response(tool, request)
+      if tool == "components.js"
+        headers = headers.merge("access-control-allow-origin" => "*", "cross-origin-resource-policy" => "cross-origin")
+      end
+      [ status, headers, body ]
+    end
+
+    def self.response(tool, request)
       return error(404) unless Coplan.configuration.components_enabled
 
-      request = ActionDispatch::Request.new(env)
-      case request.path_parameters[:tool]
+      case tool
       when "button.html"
         example("button.html", BUTTON)
       when "payment-retry.html"
@@ -25,9 +34,7 @@ module Coplan
         end
       when "components.js"
         bundle(request.query_parameters.slice("type", "uses")) do |script|
-          headers = HEADERS.merge("content-type" => "text/javascript; charset=utf-8",
-            "access-control-allow-origin" => "*", "cross-origin-resource-policy" => "cross-origin")
-          [ 200, headers, [ script ] ]
+          [ 200, HEADERS.merge("content-type" => "text/javascript; charset=utf-8"), [ script ] ]
         end
       else
         error(404)
