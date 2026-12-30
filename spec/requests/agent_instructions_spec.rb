@@ -89,7 +89,12 @@ RSpec.describe "Agent Instructions", type: :request do
       end
       get agent_instructions_guide_path(guide: "components/preview")
       expect(response.body).to include("/agent-tools/components.js?type=diagram&uses=diagram-script@1", "Coplan.run", "browser console")
+      expect(response.body).to include("/agent-tools/button.html", "/agent-tools/payment-retry.html", 'crossorigin="anonymous"')
       expect(response.body).not_to include("coplan-preview", "plan.md", "selenium", "ruby")
+      allow(Coplan.configuration).to receive(:component_catalog).and_return(Coplan::ComponentCatalog.new)
+      get agent_instructions_guide_path(guide: "components/preview")
+      expect(response.body).to include("/agent-tools/button.html", "/agent-tools/components.js")
+      expect(response.body).not_to include("payment-retry.html", "diagram-script@1")
       allow(Coplan.configuration).to receive(:components_enabled).and_return(false)
       get agent_instructions_guide_path(guide: "components/preview")
       expect(response).to have_http_status(:not_found)

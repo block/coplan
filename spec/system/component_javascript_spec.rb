@@ -1,9 +1,9 @@
 require "rails_helper"
 
 RSpec.describe "Component JavaScript in a local HTML file", type: :system do
-  def download(params = {})
+  def download(params = {}, file = "components.js")
     client = ActionDispatch::Integration::Session.new(Rails.application)
-    client.get("/agent-tools/components.js", params:)
+    client.get("/agent-tools/#{file}", params:)
     expect(client.response.status).to eq(200)
     client.response.body
   end
@@ -18,19 +18,29 @@ RSpec.describe "Component JavaScript in a local HTML file", type: :system do
     end
   end
 
-  it "runs both pages copied directly from the served guide without a web server" do
+  def check_retry
+    expect(page).to have_css("[data-value]", text: "1 charge")
+    expect(find("main").style("padding")["padding"]).to eq("12px")
+    2.times { click_button "Next step" }
+    expect(page).to have_text("3 / 3")
+    expect(page).to have_css("[data-value]", text: "1 charge")
+  end
+
+  it "loads one remote script from an HTML file copied directly from the served guide" do
     visit agent_instructions_guide_path(guide: "components/preview", format: :html)
     base, diagram = all('pre[lang="html"] code', count: 2).map(&:text)
+    expect(base).to eq(download({}, "button.html").strip)
+    expect(diagram).to include('crossorigin="anonymous"')
     open_page(base) do
       click_button "Try payment"
       expect(page).to have_button("Paid")
     end
-    open_page(diagram, download(type: "diagram", uses: "diagram-script@1")) do
-      expect(page).to have_css("[data-value]", text: "1 charge")
-      2.times { click_button "Next step" }
-      expect(page).to have_text("3 / 3")
-      expect(page).to have_css("[data-value]", text: "1 charge")
-    end
+    open_page(diagram) { check_retry }
+  end
+
+  it "runs the linked offline example and a separately saved bundle from disk" do
+    open_page(download({}, "payment-retry.html")) { check_retry }
+    open_page(Coplan::ComponentAssets::RETRY, download(type: "diagram", uses: "diagram-script@1")) { check_retry }
   end
 
   it "styles only the component and supports both themes without any libraries" do

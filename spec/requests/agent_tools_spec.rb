@@ -8,9 +8,14 @@ RSpec.describe "Agent tools", type: :request do
       before { allow(Coplan::AgentToolsController).to receive(:allow_forgery_protection).and_return(true) }
 
       it "downloads only the selected host code and transitive imports" do
-        get "/agent-tools/components.js", params: { type: "diagram", uses: "diagram-script@1 diagram-explore@1" }
+        get "/agent-tools/components.js", params: { type: "diagram", uses: "diagram-script@1 diagram-explore@1" },
+          headers: { "Origin" => "https://docs.example.org" }
         expect(response).to have_http_status(:ok)
-        expect(response.media_type).to eq("text/plain")
+        expect(response.media_type).to eq("text/javascript")
+        expect(response.headers["Access-Control-Allow-Origin"]).to eq("*")
+        expect(response.headers["Cross-Origin-Resource-Policy"]).to eq("cross-origin")
+        expect(response.headers["Access-Control-Allow-Credentials"]).to be_nil
+        expect(response.headers["Set-Cookie"]).to be_nil
         expect(response.body).to include("window.Coplan")
         data = JSON.parse(response.body.partition("\n})(").last.delete_suffix(")\n"))
         expect(data.fetch("wrapper").fetch("source")).to eq(Coplan::DiagramComponent::WRAPPER)
@@ -37,6 +42,29 @@ RSpec.describe "Agent tools", type: :request do
         expect(response).to have_http_status(:not_found)
         expect(response.body).to be_empty
       end
+    end
+
+    it "offers fixed HTML downloads with the diagram bundle embedded only on supported hosts" do
+      get "/agent-tools/components.js", params: { type: "diagram", uses: "diagram-script@1" }
+      script = response.body
+      %w[button.html payment-retry.html].each do |file|
+        get "/agent-tools/#{file}"
+        expect(response).to have_http_status(:ok)
+        expect(response.media_type).to eq("text/html")
+        expect(response.headers["Content-Disposition"]).to eq(%(attachment; filename="#{file}"))
+        expect(response.headers["Access-Control-Allow-Origin"]).to be_nil
+        expect(response.body).not_to include("script src=")
+      end
+      expect(response.body).to include("<script>#{script}</script>")
+
+      allow(Coplan.configuration).to receive(:component_catalog).and_return(Coplan::ComponentCatalog.new)
+      get "/agent-tools/payment-retry.html"
+      expect(response).to have_http_status(:not_found)
+      get "/agent-tools/button.html"
+      expect(response).to have_http_status(:ok)
+      allow(Coplan.configuration).to receive(:components_enabled).and_return(false)
+      get "/agent-tools/button.html"
+      expect(response).to have_http_status(:not_found)
     end
 
     it "serves the attach script" do

@@ -1,4 +1,5 @@
 require "coplan/component_frame"
+require "coplan/component_assets"
 
 Coplan::Engine.routes.draw do
   # --- The shape of this file ----------------------------------------
@@ -239,6 +240,8 @@ Coplan::Engine.routes.draw do
   # coplan_session.rb reaches the controller instead of being peeled off
   # as a format. Root-level for the same reason as agent-instructions:
   # it's a published address.
+  get "agent-tools/:tool", to: Coplan::ComponentAssets, format: false,
+    constraints: { tool: /components\.js|button\.html|payment-retry\.html/ }
   get "agent-tools/:tool", to: "agent_tools#show", as: :agent_tool,
     format: false, constraints: { tool: /[A-Za-z0-9_.-]+/ }
 

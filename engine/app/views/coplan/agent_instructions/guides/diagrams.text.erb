@@ -3,7 +3,7 @@
 Use [Mermaid](<%= @base %>/agent-instructions/markdown) for a static overview. Use a diagram component when the reader needs to follow a change, compare paths or inspect a subsystem. Keep the conclusion in the surrounding text so it makes sense without playback.
 
 <% if @diagram_guides.include?("diagrams/script") -%>
-**Start with [Diagram Script](<%= @base %>/agent-instructions/diagrams/script) for a new diagram component.** Use `flow` for dependencies, `sequence` for ordered calls or races and `radial` for a hub with many subscribers. Here the reader can step through a retry and check the charge count.
+**Start with [Diagram Script](<%= @base %>/agent-instructions/diagrams/script) for a new diagram component.** Use `flow` for dependencies, `sequence` for ordered calls or races and `radial` for a hub with many subscribers. Here the reader can step through a retry and check the charge count. [Download a shorter HTML version](<%= @base %>/agent-tools/payment-retry.html).
 
 ````markdown
 ::: {.component #retry type="diagram" uses="diagram-script@1" title="Retrying the same payment key leaves one charge"}

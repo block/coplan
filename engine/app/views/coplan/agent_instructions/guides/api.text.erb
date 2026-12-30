@@ -23,7 +23,13 @@ return 429. Invalid names return 422 with `invalid_request`.
 <% if Coplan.configuration.components_enabled -%>
 ## Local component development
 
-`GET /agent-tools/components.js` downloads JavaScript for [local HTML pages](<%= @base %>/agent-instructions/components/preview) as `text/plain` (200). No token is needed. Optional query parameters `type` and `uses` match the component marker. Encode spaces between module keys as `+`. The response includes scoped component CSS, default theme colors, the selected type and modules with their dependencies. Disabled hosts return 404, non-string parameters return 400 and unknown or conflicting modules or types return 422. Only send module names and the type. Keep your component code local.
+`GET /agent-tools/components.js` serves one classic script for [local HTML pages](<%= @base %>/agent-instructions/components/preview) as `text/javascript` (200). It allows anonymous cross-origin requests. Optional query parameters `type` and `uses` match the component marker. Encode spaces between module keys as `+`. The response includes scoped CSS, default theme colors, the selected type and modules with their dependencies. Non-string parameters return 400. Unknown types, missing modules or conflicting versions return 422.
+
+`GET /agent-tools/button.html` downloads a plain HTML example.
+<% if @diagram_guides.include?("diagrams/script") -%>
+`GET /agent-tools/payment-retry.html` downloads a standalone example with its diagram script and styles embedded.
+<% end -%>
+These files need no token. Disabled hosts and unavailable examples return 404. Keep your component code local.
 
 <% end -%>
 ## Tokens

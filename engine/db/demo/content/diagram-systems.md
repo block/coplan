@@ -185,4 +185,4 @@ diagram({
 
 ## Try the lab locally
 
-Follow the [local HTML guide]({{demo_mount_path}}/agent-instructions/components/preview). Download `components.js` with `type=diagram&uses=diagram-architecture@1+diagram-explore@1`. Put the JavaScript from the first example inside the `Coplan.run` callback. Open your page, narrow the window and try **Failover** and **Explore subsystem** again.
+Follow the [local HTML guide]({{demo_mount_path}}/agent-instructions/components/preview). Load [components.js]({{demo_mount_path}}/agent-tools/components.js?type=diagram&uses=diagram-architecture@1+diagram-explore@1) with the architecture and exploration modules. Put the JavaScript from the first example inside the `Coplan.run` callback. Open your page, narrow the window and try **Failover** and **Explore subsystem** again.

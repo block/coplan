@@ -1,64 +1,32 @@
 # Run component JavaScript in your own HTML
 
-Write a small HTML page, open it in a browser and reload as you edit. Keep the draft on your machine. You only need the JavaScript inside the component. Leave out the Markdown markers and the rest of the document.
+Use the JavaScript inside the component. Leave the Markdown markers and the rest of the document on your machine. Edit the HTML, open it directly in a browser and reload after each change.
 
 ## Plain JavaScript
 
-For a quick check without libraries or Coplan styles, save this as `demo.html`. Replace the button code with your own.
+[Download button.html](<%= @base %>/agent-tools/button.html) or copy this page. It runs offline without libraries or Coplan styles.
 
 ```html
-<!doctype html>
-<meta charset="utf-8">
-<main></main>
-<script type="module">
-  const root = document.querySelector("main")
-  const button = document.createElement("button")
-  button.textContent = "Try payment"
-  button.onclick = () => { button.textContent = "Paid" }
-  root.append(button)
-</script>
+<%= raw Coplan::ComponentAssets::BUTTON.chomp %>
 ```
 
 ## With Coplan styles, a type or libraries
 
-Choose the [type and modules](<%= @base %>/agent-instructions/components) your component uses. Download their JavaScript once from a trusted host. Use the same `type` and `uses` as the component marker. Omit either parameter if absent. Separate multiple module keys with `+` in the URL. Dependencies are included.
 <% if @diagram_guides.include?("diagrams/script") -%>
+<% bundle = "#{@base}/agent-tools/components.js?type=diagram&uses=diagram-script@1" -%>
+[Download payment-retry.html](<%= @base %>/agent-tools/payment-retry.html) for a single offline file with the JavaScript and CSS included. Open it and advance twice. The ledger should still show one charge.
 
-For example, for `type="diagram" uses="diagram-script@1"` run this in the same directory as `demo.html`.
-
-```sh
-curl -fsS '<%= @base %>/agent-tools/components.js?type=diagram&uses=diagram-script@1' -o components.js
-```
-
-Replace `demo.html` with this page. The two lines inside the callback are the entire component body.
+For a short page that loads [components.js](<%= raw bundle %>) from this host, copy this example. The two lines inside the callback are the component body. The page makes one request for the diagram type, Diagram Script, their dependencies and styles.
 
 ```html
-<!doctype html>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Payment retry</title>
-<style>
-  :root { color-scheme: light dark; font: 16px system-ui }
-  main { max-width: 760px; margin: 2rem auto }
-</style>
-<main></main>
-<script src="./components.js"></script>
-<script type="module">
-  await Coplan.run(document.querySelector("main"), async ({ root, diagram }) => {
-    const { sequence } = await import("diagram-script")
-    diagram(sequence("App -> Ledger: Pay | Ledger=1 charge\nApp -> Ledger: Retry\nLedger --> App: Receipt"))
-  })
-</script>
+<%= raw Coplan::ComponentAssets::RETRY.sub(Coplan::ComponentAssets::SCRIPT_TAG) { %(<script crossorigin="anonymous" src="#{ERB::Util.html_escape(bundle)}"></script>) }.chomp %>
 ```
-
-Open the file directly. Advance twice. The ledger should still show one charge. Try a different label, reload and show the result to the reader.
 <% else -%>
-
-Save `<%= @base %>/agent-tools/components.js` as `components.js` beside your page. Add the parameters you need before downloading. Load it before your module script.
+Load [components.js](<%= @base %>/agent-tools/components.js) from this host for Base with styles.
 
 ```html
 <main></main>
-<script src="./components.js"></script>
+<script crossorigin="anonymous" src="<%= @base %>/agent-tools/components.js"></script>
 <script type="module">
   await Coplan.run(document.querySelector("main"), async ({ root }) => {
     root.textContent = "Ready"
@@ -67,13 +35,20 @@ Save `<%= @base %>/agent-tools/components.js` as `components.js` beside your pag
 ```
 <% end -%>
 
-Load one download per page, before any module scripts. It installs an import map for the selected modules. `Coplan.run` calls the type’s setup, passes `root` and the type’s named bindings to your callback, then calls its mount hook. The page title supplies the component title. Refresh the download when the type, modules or host change.
+Choose the [type and modules](<%= @base %>/agent-instructions/components) from the component marker. Set `type` and `uses` in the script URL to match. Separate multiple module keys with `+`. For Base with styles alone use [components.js without parameters](<%= @base %>/agent-tools/components.js) and `async ({ root }) => { ... }`.
 
-The download includes the component CSS and Coplan’s default light and dark colors. For Base with styles, download `<%= @base %>/agent-tools/components.js` without parameters and use `async ({ root }) => { ... }`. Styles apply inside the root. Set `<main style="color-scheme: dark">` to force dark mode or use `light` to force light mode. Set `--coplan-primary` and other theme variables there to match a custom host.
+Load the script once, before any module scripts. It installs an import map. `Coplan.run` calls the type’s setup, passes `root` and the named bindings to your callback, then calls its mount hook. The page title supplies the component title.
+
+The script includes the same component CSS as Coplan and supplies default theme colors. You don't need a separate stylesheet. The styles apply inside the root. Use `<main style="color-scheme: dark">` or `light` to check both themes. The example's page styles just set the surrounding layout and theme.
+
+## Remote or offline
+
+- Use a trusted HTTPS host for a remote script. The host sees the request for the libraries. The loader keeps your draft local. A host login page, network restrictions or a page policy that blocks remote scripts, inline code, styles or `blob:` modules can prevent rendering.
+- Remote URLs use the current host catalog. A key such as `@1` selects a registered version. Hosts can replace its code. To keep the exact bytes, save the script beside the HTML and use `<script src="./components.js"></script>`. Remove `crossorigin` for a local file.
+- To share one file, paste the downloaded JavaScript inside a plain `<script>` tag before the module. Escape any literal `</script>` in your own JavaScript strings as `<\/script>` in HTML.
 
 ## Check the result
 
-- Watch the browser console for syntax errors, missing imports and exceptions. Exercise the controls. Check a narrow window and both color schemes.
-- To share one offline file, put the downloaded JavaScript inside a plain `<script>` tag in place of the external script tag. Keep it before the module. Escape any literal `</script>` in your own JavaScript strings as `<\/script>` in HTML.
+- Watch the browser console for syntax errors, missing imports and exceptions. Exercise the controls and check a narrow window. If you lack a browser, say that you could not verify rendering.
 - Copy only the component body into Coplan. Keep the same imports. Use Coplan Preview to check the final layout and theme.
-- Only run trusted code. Your own page has normal browser privileges. Coplan runs the component in an isolated frame with network restrictions. If you lack a browser, say that you could not verify rendering.
+- Only run trusted code. Your page has normal browser privileges. Coplan runs components in an isolated frame with network restrictions.

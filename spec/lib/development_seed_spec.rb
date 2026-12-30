@@ -610,7 +610,8 @@ RSpec.describe Coplan::DevelopmentSeed do
       described_class.call(base_url: "http://localhost:3100/coplan")
       expect(seeded_plan("diagram-script").current_content).to include("(/coplan/agent-instructions/diagrams/script)",
         "(/coplan/agent-instructions/components/preview)")
-      expect(seeded_plan("diagram-systems").current_content).to include("(/coplan/agent-instructions/components/preview)")
+      expect(seeded_plan("diagram-systems").current_content).to include("(/coplan/agent-instructions/components/preview)",
+        "(/coplan/agent-tools/components.js?type=diagram&uses=diagram-architecture@1+diagram-explore@1)")
       expect(seeded_plan("demo-library").current_content).to include("(/coplan/hampton/")
       reference = seeded_plan("collab-showcase").references.find_by!(reference_type: "plan")
       expect(reference.target_plan).to eq(seeded_plan("code-walkthrough"))
