@@ -1,0 +1,28 @@
+# Explore a diagram
+
+Wrap a [diagram specification](<%= @base %>/agent-instructions/diagrams) with `explore(spec)`. Put a short `inspect` explanation or a nested `subsystem` specification on each node that a reader can open.
+
+````markdown
+::: {.component type="diagram" uses="diagram-explore@1" title="Checkout and gateway internals"}
+
+const { explore } = await import("diagram-explore")
+diagram(explore({
+  nodes: {
+    app: { label: "Checkout", icon: "browser", inspect: "Sends the sale once." },
+    api: {
+      label: "Gateway", icon: "gateway", inspect: "Routes authenticated calls.",
+      subsystem: {
+        nodes: { auth: "Verify", worker: "Process" },
+        edges: [["auth", "worker"]], animate: true
+      }
+    }
+  },
+  edges: [["app", "api"]]
+}))
+
+:::
+````
+
+The first inspectable node is selected initially. Readers can click a node or use Tab and Enter or Space. Selecting text still supports comments. The zoom controls cover 100% to 300%. Scroll the viewport when enlarged. Reset returns to the original size.
+
+Opening a subsystem pauses the parent. Back or Escape returns to it. Each child starts fresh. Use a short label and keep child diagrams small. For additional modules list all keys in the same `uses` attribute, separated by spaces. Call `explore` last, after building the other specification.

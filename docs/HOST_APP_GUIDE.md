@@ -27,7 +27,21 @@ Before enabling components in another host, verify the deployment in a staging b
 
 The shell blocks remote resources and fetch, disables peer connections, and sends a deny-all connection policy where supported. Check the browsers your readers use. Complete network isolation varies by browser, and author code can consume CPU in the reader’s tab. Hosts that require guaranteed zero egress can keep source-only rendering.
 
-Base is the only built-in component type and uses standard browser JavaScript. Hosts can register additional types and browser-ready ES modules at boot. The catalog, examples, and registered source appear in the public `/agent-instructions/components` guide. Bundle only code intended for delivery to readers. A type may export async `setup({root, title})` returning its declared bindings and `mount({root, ...bindings})` to render the result. Both run inside the same frame as the author script.
+Base uses standard browser JavaScript. Choose **+ → Component → Diagram** for a runnable example. Diagram includes `diagrams@1`. The [diagram reference](../engine/app/views/coplan/agent_instructions/guides/diagrams.text.erb) is served at `/agent-instructions/diagrams`. Follow its links for playback and the optional script, architecture, states, explore and models modules. The [arrow syntax guide](../engine/app/views/coplan/agent_instructions/guides/diagrams_script.text.erb) covers compact flow and sequence scripts, live values and reusable paths. Registering a replacement `diagram` or `diagrams@1` disables the built-in guides.
+
+The [standalone entry point](../engine/lib/coplan/components/diagrams.js) exports `render`, `icon` and `icons`. Serve it with its sibling [diagrams directory](../engine/lib/coplan/components/diagrams) as native browser ES modules. No build step is needed. Call `render(element, spec)` on a mounted container. It inherits CSS `color-scheme`. An optional third argument supplies translated controls such as `{play, pause, previous, next, scenario, zoomIn, zoomOut, reset, back, open}`. The Diagram type supplies these automatically.
+
+```js
+import { render } from "./diagrams.js"
+import { explore } from "./diagrams/explore.js"
+
+const player = render(document.querySelector("main"), explore({
+  nodes: { app: "Register", api: { label: "Gateway", inspect: "Checks the payment key." } },
+  edges: [["app", "api", "TLS"]], animate: true
+}))
+```
+
+Hosts can register additional types and browser-ready ES modules at boot. The catalog, host examples and host source appear in the public `/agent-instructions/components` guide. Bundle only code intended for delivery to readers. A type may export async `setup({root, title, messages})` returning its declared bindings and `mount({root, ...bindings})` to render the result. Both run inside the same frame as the author script.
 
 ```ruby
 Coplan.configure do |config|
@@ -42,6 +56,12 @@ end
 ```
 
 The visual editor lists registered types under **+ → Component**. Supply a runnable author script in `example:` to seed new blocks. Optional plain-text `guide:` explains the type in the editor’s quick guide and the agent reference.
+
+Types and libraries can declare versioned dependencies with `uses: ["backoff@1"]`. Import dependencies by bare name, e.g. `import { delay } from "backoff"`. Mark a helper library `internal: true` to omit it from authoring menus and the guide. Its code is still public to readers. Coplan resolves dependencies recursively within each component. Missing dependencies and conflicting versions produce a source fallback.
+
+Enabled hosts serve `/agent-tools/components.js` as a public classic script. The [local development guide](../engine/app/views/coplan/agent_instructions/guides/components_preview.text.erb) at `/agent-instructions/components/preview` links to self-contained HTML samples. The script includes scoped CSS, default theme colors and the dependencies selected by the `type` and `uses` query parameters. Only the script permits anonymous cross-origin loads. The endpoint reads the public catalog without consulting plans or sessions. Keep secrets out of registered code.
+
+Use HTTPS and allow the script through any host-wide authentication proxy if other sites should embed it. An embedding page must allow the script origin, inline styles and import maps, and `blob:` modules. The script runs with that page's privileges. Remote embeds track the current catalog even when a host replaces code under the same module key. Save the JavaScript or a standalone example to keep a specific revision.
 
 Install the engine migration when upgrading. Each revision pins the digests of its selected modules and type wrappers. The engine stores identical host bundle source once across revisions. Authoring examples come from the current host configuration. Removing a registered type keeps previously saved revisions readable from their snapshots. Before editing and saving a document that uses the retired type, convert those blocks to Base or register a compatible type under the same name. Old revisions without a catalog display source. Disabling execution also disables the frame endpoint.
 

@@ -1,4 +1,5 @@
 require "coplan/component_catalog"
+require "coplan/diagram_component"
 
 module Coplan
   class Configuration
@@ -180,6 +181,7 @@ module Coplan
 
     def initialize
       @component_catalog = ComponentCatalog.new
+      DiagramComponent.install(@component_catalog)
       @components_enabled = false
       @authenticate = nil
       @ui_locales = %i[en].freeze

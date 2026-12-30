@@ -6,13 +6,12 @@
   <title>Document component</title>
   <style>
     :root { min-height: 100%; color-scheme: light dark; }
-    body { margin: 0; color: var(--coplan-text, CanvasText); accent-color: var(--coplan-primary, auto); font: 16px system-ui, sans-serif; }
-    main { display: flow-root; padding: 12px; overflow-wrap: anywhere; }
-    button, input, select { font: inherit; }
+    body { margin: 0; }
+    /* ROOT_STYLES */
   </style>
 </head>
 <body>
-<main></main>
+<main data-coplan-root></main>
 <script nonce="COMPONENT_SCRIPT_NONCE">
 (() => {
   if (parent === window || !location.hash) return
@@ -112,7 +111,7 @@
       document.head.append(runtimePolicy)
 
       const type = wrapper && await import(moduleURL(wrapper.source))
-      const context = { ...await type?.setup?.({root, title}), root }
+      const context = { ...await type?.setup?.({root, title, messages: data.messages}), root }
       const names = ["root", ...(wrapper?.bindings || [])]
       authorURL = moduleURL(`export default async function({${names.join(",")}}) {\n${source}\n}`)
       const module = await import(authorURL)

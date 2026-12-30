@@ -1,0 +1,10 @@
+:where([data-coplan-root]) {
+  display: flow-root;
+  padding: 12px;
+  overflow-wrap: anywhere;
+  font: 16px system-ui, sans-serif;
+  color: var(--coplan-text, CanvasText);
+  accent-color: var(--coplan-primary, auto);
+}
+
+:where([data-coplan-root]) :is(button, input, select) { font: inherit; }

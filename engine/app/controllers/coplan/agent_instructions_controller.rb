@@ -38,6 +38,8 @@ module Coplan
       "presentations" => "presentations",
       "embeds" => "embeds",
       "components" => "components",
+      "components/preview" => "components_preview",
+      **DiagramComponent::GUIDES.index_with { |guide| guide.tr("/", "_") },
       "creating" => "creating",
       "editing" => "editing",
       "comments" => "comments",
@@ -66,8 +68,15 @@ module Coplan
     end
 
     def guide
-      template = GUIDES[params[:guide].to_s]
-      unless template && (template != "components" || Coplan.configuration.components_enabled)
+      key = params[:guide].to_s
+      template = GUIDES[key]
+      if key == "components"
+        catalog = Coplan.configuration.component_catalog
+        @component_references = catalog.references.compact.select { |_, guide| @diagram_guides.include?(guide) }
+      elsif DiagramComponent::GUIDES.include?(key)
+        template = nil unless @diagram_guides.include?(key)
+      end
+      unless template && (!%w[components components/preview].include?(key) || Coplan.configuration.components_enabled)
         return render plain: "# Unknown guide\n\nThe guide list is at #{@base}/agent-instructions\n",
           status: :not_found, content_type: "text/markdown"
       end
@@ -91,6 +100,9 @@ module Coplan
     end
 
     def prepare_instructions
+      @diagram_guides = DiagramComponent::GUIDES.select do |guide|
+        Coplan.configuration.components_enabled && DiagramComponent.available?(Coplan.configuration.component_catalog, guide)
+      end
       @auth_instructions = Coplan.configuration.agent_auth_instructions
       @curl = Coplan.configuration.agent_curl_prefix
       @request_auth_available = Coplan.configuration.api_authenticate.present?

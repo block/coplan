@@ -1,0 +1,69 @@
+# Diagram playback and scenarios
+
+[Diagrams](<%= @base %>/agent-instructions/diagrams) include playback. Give each connection a unique string `id` and define `scenarios` to replay alternative routes over the same layout. Include every possible connection in the base graph. Use meaningful scenario names in the reader’s language.
+
+````markdown
+::: {.component type="diagram" title="Payment processing with and without the cache"}
+
+const player = diagram({
+  nodes: { app: "Client", api: "Gateway", cache: "Cache", db: "Ledger" },
+  edges: [
+    { id: "send", from: "app", to: "api" },
+    { id: "check", from: "api", to: "cache" },
+    { id: "write", from: "api", to: "db" },
+    { id: "reply", from: "api", to: "app", dashed: true }
+  ],
+  scenarios: {
+    "Normal": ["send", "check", "write", "reply"],
+    "Cache down": ["send", { edges: ["write"], label: "Check the key in the ledger", duration: 2400 }, "reply"],
+    "Retry": ["send", "check", "send", "check", "reply"]
+  },
+  duration: 1500, loop: false
+})
+
+:::
+````
+
+- A string plays one edge. An array inside a path plays simultaneous edges. For example, `["send", ["check", "write"], "reply"]` runs the two middle operations together. Repeat an ID to reuse a connection.
+- An object takes `edges` (a nonempty array), optional `label` for the control bar, and optional positive `duration` in milliseconds. The default lasts 1800 ms. A scenario starts at its first step. Switching scenarios resets the clock, keeps the play or pause state and dims unused connections.
+- Without scenarios, set `animate: true`. Use the same positive `step` on multiple edges to run them together. Scenarios supply their own order. Trace uses numeric span times and cannot take scenarios.
+- Use `autoplay: false` to start paused and `loop: false` to stop at the end. Reduced motion starts paused with discrete highlights. Keep key facts visible when paused.
+- Call `player.choose("Retry")` to change scenarios. Read `player.scenario`, `player.playing` and `player.index`. Use `player.seek(0)` to pause at the first step, `player.play()` to continue or `player.pause()` to freeze. Destroy the player with `player.destroy()` before replacing it.
+
+These are authored examples. A route does not execute business logic or contact any service.
+
+## Values, captions and callbacks
+
+An ordinary node can have an initial `value` (string or finite number). Put `values` and `note` on an edge or a scenario step object. Step values override the edge values. Changes persist through the walk. A jump, replay or scenario switch restores the correct snapshot. Values are available on standard flow, radial and sequence cards. Use `onStep` for custom drawings and traces.
+
+```javascript
+const player = diagram({
+  animate: true, autoplay: false, loop: false, startAt: 1,
+  nodes: { app: "App", store: { label:"Store", value:0 } },
+  edges: [
+    { from:"app", to:"store", label:"Write", values:{store:1} },
+    { from:"app", to:"store", label:"Retry", note:"The retry leaves the count at one." }
+  ],
+  onStep({ index, values }) { root.dataset.count = String(values.store) }
+})
+```
+
+`startAt` is a zero-based starting step for every scenario. A positive starting step adds a Play from start control. `onStep({ index, scenario, summary, note, values })` runs on first display and when the selected step changes, including playback, seeking and scenario changes. A resize does not repeat it. Read the current immutable snapshot from `player.values`. Keep callbacks independent of the player variable during the initial render.
+
+## Rebuild from choices
+
+Use `choices` for independent controls that change the diagram itself. Each group has a visible name and a list of unique strings. The first item starts selected. The diagram replaces its child player when a choice changes.
+
+```javascript
+const view = diagram({
+  choices: { Channel:["Email", "SMS"], Status:["Ready", "Blocked"] },
+  build({ Channel, Status }) {
+    return { nodes:{ send:Channel, result:Status }, edges:[["send","result"]] }
+  }
+})
+view.select({ Channel:"SMS" })
+```
+
+The outer handle exposes `selection`, `select(patch)`, `player` and `destroy()`. Read `view.player` again after a change. Put layout, animation, exploration and callbacks on the specification returned by `build`. Use plain `scenarios` to keep the same layout and player.
+
+For a conditional group, replace its array with `{ options:["Yes","No"], when: ({ Channel }) => Channel === "SMS" }`. Hidden groups remember their selection. The builder still receives every key, so explicitly ignore inactive fields. Set `caption` on a returned diagram for a persistent plain-text explanation beneath it. A step’s `note` changes with playback.

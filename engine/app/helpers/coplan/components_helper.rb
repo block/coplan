@@ -1,7 +1,9 @@
 module Coplan
   module ComponentsHelper
     def render_component_region(region, catalog:, interactive:)
-      title = region.attributes["title"].presence || region.attributes["type"]&.capitalize || t("coplan.client.components.name")
+      name = region.attributes["type"]
+      fallback = name == "diagram" && Coplan.configuration.component_catalog.built_in_diagram? ? t("coplan.client.components.diagram") : name&.capitalize
+      title = region.attributes["title"].presence || fallback || t("coplan.client.components.name")
       modules = ComponentCatalog.resolve(region.attributes, catalog) if catalog
       issue = modules&.fetch(:error, nil)
       enabled = Coplan.configuration.components_enabled && modules && !issue

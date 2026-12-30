@@ -294,6 +294,25 @@ RSpec.describe "Document components", type: :request do
     expect(ranges).to include([ "table_cell", markdown.index(" Later "), markdown.index(" Later ") + 7 ])
   end
 
+  it "resolves transitive imports per region, tolerates cycles and keeps earlier snapshots independent" do
+    regions = Coplan::ContentRegions::Split.call(content).regions.select { |region| region.kind == :component }
+    attrs = regions.first.attributes
+    legacy = catalog.snapshot(regions)
+    catalog.library("maths@1", source: "export const delay = 1", example: "", uses: %w[shared@1 units@1])
+    catalog.library("shared@1", source: "export const shared = 1", example: "", uses: %w[maths@1], internal: true)
+    expect(catalog.public_libraries).not_to have_key("shared@1")
+    snapshot = catalog.snapshot(regions)
+    expect(snapshot["libraries"].keys).to match_array(%w[maths@1 shared@1 units@1])
+    expect(Coplan::ComponentCatalog.resolve(attrs, snapshot).fetch(:libraries).keys).to match_array(%w[maths shared units])
+    expect(Coplan::ComponentCatalog.resolve(attrs, legacy).fetch(:libraries).keys).to match_array(%w[maths units])
+    expect(Coplan::ComponentCatalog.resolve({ "type" => "retry" }, snapshot).fetch(:libraries).keys).to eq([ "units" ])
+
+    catalog.library("shared@1", source: "", example: "", uses: %w[units@2])
+    expect(Coplan::ComponentCatalog.resolve(attrs, catalog.snapshot(regions))[:error]).to include("Unknown JavaScript module: units@2")
+    catalog.library("units@2", source: "", example: "")
+    expect(Coplan::ComponentCatalog.resolve(attrs, catalog.snapshot(regions))[:error]).to include("Conflicting versions of units")
+  end
+
   it "keeps source visible for an unknown library, conflicts, and disabled execution" do
     sign_in_as(user)
     catalog.library("units@2", source: "export const version = 2", example: "version")

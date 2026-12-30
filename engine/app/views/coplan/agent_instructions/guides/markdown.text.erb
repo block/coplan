@@ -78,12 +78,17 @@ Coplan adds content links, including links in footnotes, to the plan's Reference
 <% if Coplan.configuration.components_enabled -%>
 ## Interactive JavaScript components
 
-Use a component region for a generated diagram, calculator, or interactive demo. Find the syntax and available JavaScript modules at <<%= @base %>/agent-instructions/components>.
+Use a [JavaScript component](<%= @base %>/agent-instructions/components) for an interactive example, calculator, animation or small app. Write plain JavaScript against `root` or use an installed type and its libraries. [Try the code in your own HTML](<%= @base %>/agent-instructions/components/preview) before saving.
+<% if @diagram_guides.include?("diagrams") -%>
+For interactive technical diagrams, the [diagram library](<%= @base %>/agent-instructions/diagrams) supplies layouts, symbols and playback.
+<% end -%>
 
 <% end -%>
 ## Diagrams
 
-Write Mermaid in a `mermaid` fence. Coplan shows the diagram, and the source stays editable with the rest of the plan:
+Use Mermaid for a static overview. Keep an existing diagram if it answers the reader's question. Use a short list or table when that is enough. Readers can comment on a node or an edge of a Mermaid flowchart, on other Mermaid diagrams as a whole, and on individual table cells.
+
+Write Mermaid in a `mermaid` fence. The source stays editable with the rest of the plan.
 
 ````markdown
 ```mermaid
@@ -92,8 +97,6 @@ flowchart LR
   API --> Database
 ```
 ````
-
-Use a diagram for architecture, data flow, sequences, or state. Do not use a diagram when a short list says the same thing. Readers can comment on a node or an edge of a diagram, and on a cell of a table.
 
 ## Math
 
@@ -215,6 +218,6 @@ When a paragraph starts with an image, text in that paragraph wraps beside it fr
 - The maximum size is 25 MB per file. Allowed types are PNG, JPEG, GIF, WebP, PDF, TXT, MD, CSV, JSON, and ZIP. Coplan returns `422` for other files.
 - Only the plan author can upload or delete attachments. Any reader can list and download them.
 - List the attachments: `GET <%= @base %>/api/v1/plans/$PLAN_ID/attachments`. Delete one: `DELETE <%= @base %>/api/v1/plans/$PLAN_ID/attachments/$ATTACHMENT_ID`.
-- If a Mermaid diagram can show the content, use Mermaid instead of an image. A person can edit Mermaid; nobody can edit an image of a diagram.
+- Prefer editable diagram source to a screenshot so the next author can update it.
 
 Document outline: section headings H1 through H6 appear in the outline. The leading document title is omitted because it is already in the top bar. Long outlines fold by heading hierarchy. Clicking a heading toggles its branch and navigates to it. Clicked branches stay as the reader set them when navigating elsewhere. Automatically opened branches close when the reader leaves; manually opened branches stay open.

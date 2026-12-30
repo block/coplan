@@ -90,6 +90,15 @@ module Coplan
       { key: "writing-word-edit", author: "hampton", type: "General", title: "Writing sources: one word changes the meaning",
         tags: %w[demo provenance], visibility: "published", folder: "Demo content/Writing sources", group: "Writing sources", writing_source: "ai",
         showcase: "Hover the human-added word not to see Hampton, version, and time" },
+      { key: "diagram-script", author: "hampton", type: "Design Doc", title: "Diagrams from arrows",
+        tags: %w[demo diagrams javascript], visibility: "published", folder: "Demo content/Diagrams", group: "Diagrams",
+        showcase: "Change the winner of a seat reservation race, compare delivery rules, follow state paths and open an event bus" },
+      { key: "diagram-systems", author: "hampton", type: "Design Doc", title: "Payment systems lab",
+        tags: %w[demo diagrams javascript], visibility: "published", folder: "Demo content/Diagrams", group: "Diagrams",
+        showcase: "Switch payment outcomes, inspect a gateway, follow retries and explore infrastructure, swimlanes and custom SVG cards" },
+      { key: "diagram-gallery", author: "hampton", type: "Design Doc", title: "Diagrams in motion",
+        tags: %w[demo diagrams javascript], visibility: "published", folder: "Demo content/Diagrams", group: "Diagrams",
+        showcase: "Trace a payment across the cloud boundary, step through a retry, and watch a live event fan out to six consumers" },
       { key: "diagram-comments", author: "hampton", type: "Design Doc", title: "Flowchart: comment on nodes and connections",
         tags: %w[demo diagrams], visibility: "published", folder: "Demo content/Diagrams", group: "Diagrams",
         showcase: "Flowchart with seeded node and edge discussions; press C to select an element" },
@@ -352,7 +361,7 @@ module Coplan
         definitions = DOCUMENTS + PERFORMANCE_DOCUMENTS.select do |definition|
           performance || find_seed_document(definition.fetch(:key), users.fetch("hampton"))
         end
-        plans = seed_documents(users, plan_types, definitions: definitions)
+        plans = seed_documents(users, plan_types, definitions: definitions, mount_path: uri.path)
         seed_favorites(users, plans)
         seed_bundled_images(plans)
         seed_retitled_document(plans)
@@ -445,14 +454,14 @@ module Coplan
       end
     end
 
-    def seed_documents(users, plan_types, definitions: DOCUMENTS)
+    def seed_documents(users, plan_types, mount_path:, definitions: DOCUMENTS)
       definitions.index_with do |definition|
         author = users.fetch(definition.fetch(:author))
         plan = find_seed_document(definition.fetch(:key), author)
         created = plan.nil?
 
         unless plan
-          content = document_content(definition)
+          content = document_content(definition, mount_path: mount_path)
           origin = definition.fetch(:writing_source, "ai")
           token = seed_agent_token(author) if origin == "ai"
           input_sources = case origin
@@ -864,11 +873,12 @@ module Coplan
       end
     end
 
-    def document_content(definition)
+    def document_content(definition, mount_path: "")
       return PerformanceDocument.source(definition[:performance_size]) if definition[:performance_size]
 
       key = definition[:fixture] || definition.fetch(:key)
       content = File.read(File.join(CONTENT_ROOT, "#{key}.md"))
+      content = content.gsub("{{demo_mount_path}}") { mount_path }
       content = content.gsub("{{demo_logo_url}}") { demo_logo_url }
       content = "# #{definition.fetch(:title)}\n\n#{content}"
       if %i[slideshow_deck pattern_showcase].include?(definition[:fixture])

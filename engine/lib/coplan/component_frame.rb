@@ -2,7 +2,10 @@ module Coplan
   # A fixed Rack response deliberately outside host authentication, templates,
   # Turbo and session callbacks. No plan bytes or request parameters enter it.
   class ComponentFrame
-    SHELL = File.read(File.join(__dir__, "components/frame.html")).sub("/* SNAPSHOT_HELPER */") { File.read(File.join(__dir__, "components/snapshot.js")) }.freeze
+    ROOT_STYLES = File.read(File.join(__dir__, "components/root.css")).freeze
+    SHELL = File.read(File.join(__dir__, "components/frame.html"))
+      .sub("/* ROOT_STYLES */") { ROOT_STYLES }
+      .sub("/* SNAPSHOT_HELPER */") { File.read(File.join(__dir__, "components/snapshot.js")) }.freeze
 
     def self.call(_env)
       return [ 404, { "cache-control" => "no-store" }, [] ] unless Coplan.configuration.components_enabled

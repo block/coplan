@@ -11,6 +11,20 @@ es:
         collapse: Contraer componente
         comment_on: Comentar %{label}
         conflict: Versiones incompatibles de %{name}
+        diagram: Diagrama
+        diagram_back: Volver
+        diagram_guide: 'Llama a diagram({ nodes, edges }). Asigna a cada nodo una clave única, una etiqueta (label), un icono (icon) y un detalle opcional (detail). Conecta las claves con [from, to, label]. Elige "flow", "sequence", "radial" o "trace" para layout. Usa animate: true para activar la reproducción. Object.keys(icons) muestra los símbolos disponibles. Elige los módulos opcionales en Módulos e impórtalos por nombre, por ejemplo con await import("diagram-explore").'
+        diagram_next: Paso siguiente
+        diagram_open: Explorar subsistema
+        diagram_pause: Pausar
+        diagram_play: Reproducir
+        diagram_previous: Paso anterior
+        diagram_replay: Reproducir desde el principio
+        diagram_reset: Restablecer el zoom
+        diagram_scenario: Escenario
+        diagram_script_guide: Para escribir menos código, elige diagram-script@1 y usa const { flow } = await import("diagram-script") seguido de diagram(flow("App -> API -> Store")).
+        diagram_zoom_in: Acercar
+        diagram_zoom_out: Alejar
         discard: Descartar anotación
         dom: Introducción al DOM en MDN
         edit: Editar

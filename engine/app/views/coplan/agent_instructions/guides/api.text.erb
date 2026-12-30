@@ -20,6 +20,18 @@ by 5 seconds after `slow_down`. Requests expire after 10 minutes. Rate limits
 return 429. Invalid names return 422 with `invalid_request`.
 <% end %>
 
+<% if Coplan.configuration.components_enabled -%>
+## Local component development
+
+`GET /agent-tools/components.js` serves one classic script for [local HTML pages](<%= @base %>/agent-instructions/components/preview) as `text/javascript` (200). It allows anonymous cross-origin requests. Optional query parameters `type` and `uses` match the component marker. Encode spaces between module keys as `+`. The response includes scoped CSS, default theme colors, the selected type and modules with their dependencies. Non-string parameters return 400. Unknown types, missing modules or conflicting versions return 422.
+
+`GET /agent-tools/button.html` downloads a plain HTML example.
+<% if @diagram_guides.include?("diagrams/script") -%>
+`GET /agent-tools/payment-retry.html` downloads a standalone example with its diagram script and styles embedded.
+<% end -%>
+These files need no token. Disabled hosts and unavailable examples return 404. Keep your component code local.
+
+<% end -%>
 ## Tokens
 
 | Method and path | Purpose |

@@ -1,0 +1,28 @@
+# State machines
+
+Use `diagram-states@1` with [Diagrams](<%= @base %>/agent-instructions/diagrams) to show named paths through a finite state machine. The module checks every path before display.
+
+````markdown
+::: {.component type="diagram" uses="diagram-states@1" title="Payment authorization and retry"}
+
+const { stateMachine } = await import("diagram-states")
+diagram(stateMachine({
+  initial: "ready",
+  states: { ready: "Ready", auth: "Authorizing", paid: { label: "Paid", final: true } },
+  transitions: {
+    send: ["ready", "auth", "Submit"],
+    timeout: ["auth", "ready", "Timeout"],
+    ok: ["auth", "paid", "Approved"]
+  },
+  paths: {
+    "Success": ["send", "ok"],
+    "Retry": ["send", "timeout", "send", "ok"]
+  }
+}))
+
+:::
+````
+
+Each transition is `[from, to, label]`. The label defaults to its key. Define at least one named path. Every path begins at `initial` and names transitions in order. A transition must start at the current state. A final state has no outgoing transitions. A path can end before a terminal state.
+
+The initial state has a filled dot. Terminal states have a double outline. The current state has a heavy outline. Step zero shows the initial state. Each following step selects the destination of one transition. The player starts paused and stops at the last step. Set `autoplay: true` or `loop: true` to change this. See [playback](<%= @base %>/agent-instructions/diagrams/playback) for the player API.

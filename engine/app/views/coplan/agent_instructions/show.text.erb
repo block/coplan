@@ -140,6 +140,11 @@ These rules apply to everything you write. A plan type's description or template
 - **Write plainly.** Use short sentences, active voice, and plain verbs: "use", not "leverage"; "check", not "perform validation of".
 - **Do not sell.** Do not use words such as "robust", "seamless", "comprehensive", "elegant", "crucially", or "delve". Write like a runbook, not a keynote.
 - **Use structure.** Use a list or a table when the content is a list or has rows.
+<% if @diagram_guides.include?("diagrams/script") -%>
+- **Reuse diagram tools.** Use Mermaid for a static overview. For an interactive technical diagram, start with [Diagram Script](<%= @base %>/agent-instructions/diagrams/script). Check the [diagram guide](<%= @base %>/agent-instructions/diagrams) before writing custom JavaScript.
+<% elsif @diagram_guides.include?("diagrams") -%>
+- **Reuse diagram tools.** Use Mermaid for a static overview. For an interactive technical diagram, start with the [diagram guide](<%= @base %>/agent-instructions/diagrams).
+<% end -%>
 - **Be brief.** Write the shortest document that does the job.
 
 ## Guides
@@ -153,6 +158,10 @@ Fetch a guide when your task needs it. Each guide is Markdown, like this page.
 | Slide decks inside a plan (`::: {.presentation}` regions) | <<%= @base %>/agent-instructions/presentations> |
 <% if Coplan.configuration.components_enabled -%>
 | Interactive JavaScript components, types, and modules | <<%= @base %>/agent-instructions/components> |
+| Run component JavaScript in your own HTML | <<%= @base %>/agent-instructions/components/preview> |
+<% @diagram_guides.each do |guide| -%>
+| <%= guide == "diagrams" ? "Technical diagrams and layout selection" : "Diagrams · #{guide.split('/').last.capitalize}" %> | <<%= @base %>/agent-instructions/<%= guide %>> |
+<% end -%>
 <% end -%>
 | Embedded pages | <<%= @base %>/agent-instructions/embeds> |
 | Plan types, folders, tags, references, visibility, archiving | <<%= @base %>/agent-instructions/creating> |

@@ -554,9 +554,9 @@ RSpec.describe "Interactive components", type: :system do
     expect(input.value).to eq(large)
   end
 
-  { "Base" => nil, "Receipt" => "receipt" }.each do |label, type|
+  { "Base" => nil, "Diagram" => "diagram", "Receipt" => "receipt" }.each do |label, type|
     it "inserts #{label} with focused starter code and an in-place guide" do
-      if type
+      if type == "receipt"
         catalog = Coplan::ComponentCatalog.new
         wrapper = <<~JS
           export function setup() { return { receipt: {} } }
@@ -571,7 +571,7 @@ RSpec.describe "Interactive components", type: :system do
       click_button "Insert content", enable_aria_label: true
       click_button "Component", exact: true
       within("[aria-label='Component types']") do
-        expect(all("button").map(&:text)).to eq(type ? [ "Base", "Receipt" ] : [ "Base" ])
+        expect(all("button").map(&:text)).to eq(type == "receipt" ? [ "Base", "Receipt" ] : [ "Base", "Diagram" ])
         click_button label, exact: true
       end
       block = find(".document-editor__component")
@@ -589,7 +589,7 @@ RSpec.describe "Interactive components", type: :system do
       expect(block.find("textarea").value).to eq(starter)
       block.click_button("Preview", exact: true)
       within_frame(block.find("iframe")) do
-        expect(find("main")).to have_text(type ? "Total: 250" : "Hello!")
+        expect(find("main")).to have_text({ nil => "Hello!", "receipt" => "Total: 250", "diagram" => "Store" }.fetch(type))
       end
       click_button "Raw", exact: true
       raw = find('[aria-label="Markdown source"]')

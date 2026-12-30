@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Try payment</title>
+<main></main>
+<script type="module">
+  const root = document.querySelector("main")
+  const button = document.createElement("button")
+  button.textContent = "Try payment"
+  button.onclick = () => { button.textContent = "Paid" }
+  root.append(button)
+</script>

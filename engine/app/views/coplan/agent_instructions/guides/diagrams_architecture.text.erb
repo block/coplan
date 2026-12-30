@@ -1,0 +1,30 @@
+# Architecture diagrams
+
+Use [flow](<%= @base %>/agent-instructions/diagrams) for service networks. A zone groups nodes. Its optional `parent` names another zone. Give each node the deepest zone containing it. Parents must exist and cannot form cycles. Leave outside clients ungrouped.
+
+Choose **Modules → diagram-architecture@1** for resource symbols and helpers. Nested zones alone work in core.
+
+````markdown
+::: {.component type="diagram" uses="diagram-architecture@1" title="Public ingress and a private API pool"}
+
+const { resources, loadBalancer, pool } = await import("diagram-architecture")
+diagram({
+  zones: {
+    region: { label: "East", icon: resources.region },
+    vpc: { label: "Application VPC", parent: "region", icon: resources.vpc },
+    private: { label: "Private subnet", parent: "vpc", icon: "lock", color: "teal" }
+  },
+  nodes: {
+    lb: loadBalancer("Ingress", { zone: "vpc" }),
+    api: pool("API", 3, { zone: "private", detail: "Pods" }),
+    db: { label: "Ledger", zone: "private", icon: "database" }
+  },
+  edges: [["lb", "api"], ["api", "db"]], animate: true
+})
+
+:::
+````
+
+- `loadBalancer(label, options)` returns a normal node. `pool(label, count, options)` draws a stack with a positive integer replica count. Pass `zone`, `color`, `icon`, `width`, `height` or `detail` in options. Increase the width for long names. Use individual nodes to show independent failures.
+- `resources` supplies original SVG symbols for `region`, `vpc`, `subnet`, `balancer`, `cluster`, `pod`, `ingress`, `replica`, `topic`, `bucket`, `firewall`, `function`, `tunnel`, `rack`, `shard` and `mesh`. Pass a value such as `resources.bucket` as the icon. These are generic resource symbols. Name the provider in the label.
+- Inspect both the narrow view and Expand. For densely connected networks, show the main boundaries first and put the internals in a separate diagram.

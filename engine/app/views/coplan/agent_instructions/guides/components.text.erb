@@ -1,6 +1,8 @@
 # Interactive components
 
-Use an interactive component for a diagram, animation, or small app that belongs in a document. Put JavaScript inside a top-level Markdown region. Leave blank lines around the markers. The script receives a DOM element named `root`. Append HTML, SVG, or a canvas to it.
+A component runs your JavaScript in its own frame. Use it for an interactive example, a calculator, a diagram or a small app. Base gives you `root` to draw HTML, SVG or a canvas. Check **Available component types** and the installed modules below for reusable tools.
+
+Put JavaScript inside a top-level Markdown region. Leave blank lines around the markers. The script receives a DOM element named `root`. This Base example adds a button to it.
 
 ````markdown
 ::: {.component}
@@ -18,9 +20,11 @@ Each reader starts with fresh state. A component can respond to input and animat
 
 Coplan handles comments on rendered HTML and SVG text. Canvas drawings support point and area comments. Text comments are enabled by default in Base. Use `text-comments="on"` or `text-comments="off"` on the marker to override the type’s setting. See the [comments guide](<%= @base %>/agent-instructions/comments) for the selection coordinates, quoted text, and image attachments.
 
+Use the [local preview guide](<%= @base %>/agent-instructions/components/preview) to run the same JavaScript in your own HTML page and check it in a browser before saving.
+
 ## Available component types
 
-A **type** gives the script named objects and can render the result after the script finishes. Base is the built-in type. It uses plain JavaScript and omits the type attribute. The table lists every type available here. Add an optional ID such as `#retry-path` for a deep link. In the visual editor, choose + → Component → a type. The new block opens in Edit with its starter code. Open Quick guide beside the type selector for the examples below.
+A **type** gives the script named objects and can render the result after the script finishes. Base uses plain JavaScript and omits the type attribute. The table lists every type available here. Add an optional ID such as `#retry-path` for a deep link. In the visual editor, choose + → Component → a type. The new block opens in Edit with its starter code. Open Quick guide beside the type selector for a starter example. Follow a linked name for its library guide.
 
 <%= raw Coplan::ComponentCatalog::ROOT_GUIDE.sub("<main>", "`<main>`") %> [DOM basics on MDN](<%= Coplan::ComponentCatalog::DOM_REFERENCE_URL %>)
 
@@ -29,10 +33,11 @@ A **type** gives the script named objects and can render the result after the sc
 |---|---|---|
 | Base (omit `type`) | `root` | — |
 <% catalog.types.each do |name, entry| -%>
-| `<%= name %>` | <%= (["root"] + entry.fetch("bindings")).map { |key| "`#{key}`" }.join(", ") %> | <%= entry.fetch("uses").map { |key| "`#{key}`" }.join(", ").presence || "—" %> |
+| <%= @component_references[name] ? "[`#{name}`](#{@base}/agent-instructions/#{@component_references[name]})" : "`#{name}`" %> | <%= (["root"] + entry.fetch("bindings")).map { |key| "`#{key}`" }.join(", ") %> | <%= entry.fetch("uses").map { |key| "`#{key}`" }.join(", ").presence || "—" %> |
 <% end -%>
 
 <% catalog.authoring_types.each do |name, type| -%>
+<% next if catalog.references[name] -%>
 ### <%= type.fetch("label") %> quick guide
 
 <% fence = "`" * [ 4, (type.values_at("guide", "example").join.scan(/`+/).map(&:length).max || 0) + 1 ].max -%>
@@ -55,23 +60,24 @@ A **type** gives the script named objects and can render the result after the sc
 
 A **module** is bundled JavaScript that your script can import. List module keys in the Markdown attribute `uses`, separated by spaces. For example, if the table below includes `backoff@1`, `uses="backoff@1"` makes `await import("backoff")` available. A type includes the modules listed in its table row. Each saved document version retains the module code it used.
 
-<% if catalog.libraries.any? -%>
+<% if catalog.public_libraries.any? -%>
 Choose optional modules from this table or from the Modules picker in the editor.
 
 | Module key for `uses` | Name for `await import()` |
 |---|---|
-<% catalog.libraries.each_key do |key| -%>
-| `<%= key %>` | `"<%= key.split("@").first %>"` |
+<% catalog.public_libraries.each_key do |key| -%>
+| <%= @component_references[key] ? "[`#{key}`](#{@base}/agent-instructions/#{@component_references[key]})" : "`#{key}`" %> | `"<%= key.split("@").first %>"` |
 <% end -%>
 
 <% else -%>
 No JavaScript modules are available here.
 <% end -%>
 
-<% if catalog.types.any? || catalog.libraries.any? -%>
+<% examples = { "Type" => catalog.types, "Module" => catalog.public_libraries }.transform_values { |entries| entries.reject { |key, _| catalog.references[key] } } -%>
+<% if examples.values.any?(&:any?) -%>
 ## Examples and implementation
 
-<% { "Type" => catalog.types, "Module" => catalog.libraries }.each do |kind, entries| -%>
+<% examples.each do |kind, entries| -%>
 <% entries.each do |name, entry| -%>
 ### <%= kind %> `<%= name %>`
 

@@ -59,6 +59,9 @@ shipped types, including Scratchpad, PRD, Test Plan, and Handoff.
 | usage-week | Open Usage analytics as Hampton, select seven days, and inspect daily edits by people, Claude, and Codex |
 | writing-legacy-unknown | Pre-identity history repaired as Unknown; recorded agent identities are preserved |
 | writing-moved | Original authorship survives reordering, including separate cut and paste autosaves |
+| diagram-script | Diagrams from arrows. Step through a seat reservation race with live values, vary a delivery policy, replay a retry and open a nested sequence. |
+| diagram-systems | Payment systems lab. Switch outcomes on a fixed graph, inspect nodes, drill into the gateway, zoom, step through a state machine, and explore subnets, swimlanes, data models and SVG templates. Try the component JavaScript in a local HTML page. |
+| diagram-gallery | Diagrams in motion. Follow a payment across zones, step through retries, watch parallel subscribers, inspect a custom barcode, compare trace spans and browse the SVG icon library |
 | diagram-comments | Flowchart node and edge discussions; browse, press C, select an element, expand |
 | entity-relationships / class-model | ER and class diagrams with whole-diagram discussions |
 | mobile-checkout / long-title | State and sequence diagrams with whole-diagram discussions |
